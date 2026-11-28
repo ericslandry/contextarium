@@ -1,6 +1,6 @@
 # Contextarium for GitHub Copilot Canvas
 
-Contextarium 0.5.1 upgrades the existing `contextarium@contextarium` plugin. The package uses the existing extension directory and `contextarium-experiment` Canvas ID. It includes the spatial runtime and bundled skills. Copilot loads them from the installed package without a separate checkout or build.
+Contextarium 0.5.2 upgrades the existing `contextarium@contextarium` plugin. The package uses the existing extension directory and `contextarium-experiment` Canvas ID. It includes the spatial runtime and bundled skills. Copilot loads them from the installed package without a separate checkout or build.
 
 ## Install or update in Copilot Desktop
 
@@ -13,7 +13,7 @@ The separate `contextarium-redesign` preview can be uninstalled when you have fi
 
 ## Background model
 
-Contextarium inherits the background model by default. To test an override, ask Copilot to list the available Contextarium background models and set one for the session. The setting applies to the next composition. See the [background model experiment](BACKGROUND-MODEL-EXPERIMENT.md).
+Contextarium tries MAI Code 2 Flash first, then Claude Haiku 4.5, followed by Gemini 3.8 Flash. It requests minimal or low reasoning when offered. If all three are unavailable, the canvas reports the problem before starting a workflow. You can ask Copilot to set a canvas-only override or restore automatic fast model selection for the session. See the [background model experiment](BACKGROUND-MODEL-EXPERIMENT.md).
 
 ## Share feedback
 

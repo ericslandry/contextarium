@@ -1,7 +1,10 @@
 
 import { setTimeout as delay } from 'node:timers/promises';
 
-export const fixture = { jobs: [], subscribers: new Set(), runs: new Map(), plans: new Map() };
+export const fixture = {
+  jobs: [], subscribers: new Set(), runs: new Map(), plans: new Map(),
+  models: [{ id: 'mai-code-2-flash', name: 'MAI Code 2 Flash', supportedReasoningEfforts: ['minimal'], supportedContextTiers: ['default'] }],
+};
 export const createCanvas = attributes => attributes;
 export const defineWorkflow = definition => definition;
 
@@ -14,9 +17,7 @@ export async function joinSession({ canvases, workflows }) {
       fixture.subscribers.add(listener);
       return () => fixture.subscribers.delete(listener);
     },
-    rpc: { model: { list: async () => ({ list: [
-      { id: 'mai-code-2-flash', name: 'MAI Code 2 Flash', supportedReasoningEfforts: ['minimal'], supportedContextTiers: ['default'] },
-    ] }) } },
+    rpc: { model: { list: async () => ({ list: fixture.models }) } },
     workflow: {
       async start(workflow, options) {
         const runId = String(fixture.runs.size + 1);

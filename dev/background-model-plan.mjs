@@ -1,8 +1,5 @@
-export const candidates = [
-  { id: 'mai-code-2-flash', name: 'MAI Code 2 Flash' },
-  { id: 'claude-haiku-4.5', name: 'Claude Haiku 4.5' },
-  { id: 'gemini-3.8-flash', name: 'Gemini 3.8 Flash' },
-];
+import { matchingFastModels } from '../prototype/runtime/background-model.mjs';
+export { fastModelCandidates as candidates } from '../prototype/runtime/background-model.mjs';
 
 export const workloads = [
   {
@@ -23,14 +20,7 @@ export const workloads = [
 ];
 
 export function eligibleProfiles(models) {
-  const profiles = [{ id: 'inherited', name: 'Inherited model', settings: { model: null } }];
-  for (const candidate of candidates) {
-    const model = models.find(model => model.id === candidate.id);
-    if (!model) continue;
-    const reasoningEffort = ['minimal', 'low'].find(effort => model.supportedReasoningEfforts?.includes(effort));
-    profiles.push({ ...candidate, settings: { model: candidate.id, ...(reasoningEffort ? { reasoningEffort } : {}) } });
-  }
-  return profiles;
+  return [{ id: 'inherited', name: 'Inherited model', settings: { model: null } }, ...matchingFastModels(models)];
 }
 
 export function benchmarkMatrix(profiles) {

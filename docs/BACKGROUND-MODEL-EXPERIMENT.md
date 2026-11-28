@@ -11,7 +11,7 @@ The local plugin was discovered by the standalone SDK, but its launch was denied
 ## Configure the background agent
 
 - `list_background_models` reads the native session catalog. It returns selectable model IDs and supported reasoning efforts and context tiers. Price-category entries are informational.
-- `set_background_model` accepts `{ "model": "<id>", "reasoningEffort": "minimal", "contextTier": "default" }`. Effort and tier are optional. Pass `{ "model": null }` to restore inherited behavior. Configuration is session-local and applies to the next composition. The action leaves the conversation model untouched and queues no work.
+- `set_background_model` accepts `{ "model": "<id>", "reasoningEffort": "minimal", "contextTier": "default" }`. Effort and tier are optional. Pass `{ "mode": "fast" }` to restore automatic fast selection, or `{ "model": null }` to explicitly use inherited routing for a baseline run. Configuration is session-local and applies to the next composition. The action leaves the conversation model untouched and queues no work.
 - `inspect_workspace` exposes the request configuration, requested and resolved child settings when available, and timing for queueing, admission, execution and publication. `modelMatch` is `null` if the SDK cannot establish either side. `false` identifies a different resolved ID and the runner stops scheduling that profile.
 
 ## Benchmark protocol
@@ -28,7 +28,7 @@ The inherited run uses no overrides. For each explicit model, the runner request
 | Routing and cost | Requested and resolved model, effort and context tier. Report run and direct-agent usage in nano-AIU when the SDK supplies it. |
 | Visual quality and correctness | Save the workspace and screenshots at 1280 × 800 and 430 × 660. Review the visuals with the model name hidden for readability, hierarchy and factual correctness. The interactive test also checks the backlog sequence `0, 3, 6, 0, 0`, reset arrivals, and an observable SVG change. |
 
-Treat a candidate as promising if it achieves a median improvement of at least 30% in paired time-to-useful-visual across the three workloads, while all three outputs meet the same quality and correctness criteria as the baseline. One sample per cell is a screening run. Use the recorded timings to decide whether a repeated comparison is worth a separate budget. Keep the inherited default until results are reviewed.
+Treat a candidate as promising if it achieves a median improvement of at least 30% in paired time-to-useful-visual across the three workloads, while all three outputs meet the same quality and correctness criteria as the baseline. One sample per cell is a screening run. Use the recorded timings to decide whether a repeated comparison is worth a separate budget. The 0.5.2 production default follows candidate availability and preference order pending benchmarks.
 
 ## Run commands and approval
 
