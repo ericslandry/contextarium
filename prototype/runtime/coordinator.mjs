@@ -14,7 +14,7 @@ export class Coordinator {
   configure(automatic) {
     const changed = this.#automatic !== automatic;
     this.#automatic = automatic;
-    if (!automatic && this.#pending?.kind === 'conversation') {
+    if (!automatic && this.#pending?.request.kind === 'conversation') {
       this.#pending = undefined;
       clearTimeout(this.#timer);
     }
@@ -32,8 +32,8 @@ export class Coordinator {
     this.#context = [...this.#context.slice(-3), turn];
     if (!this.#automatic) return;
     this.workspace.advanceContext();
-    if (this.#pending?.kind !== 'explicit') {
-      this.#pending = { kind: 'conversation' };
+    if (this.#pending?.request.kind !== 'explicit') {
+      this.#pending = { request: { kind: 'conversation' }, queuedAt: Date.now() };
       this.#schedule(this.delay);
     }
     if (this.#active?.kind === 'conversation') this.#active.controller.abort(new Error('Superseded by a newer conversation turn'));
@@ -42,7 +42,7 @@ export class Coordinator {
   request(intent, context = '') {
     if (this.#closed) return false;
     this.workspace.advanceContext();
-    this.#pending = { kind: 'explicit', intent, context };
+    this.#pending = { request: { kind: 'explicit', intent, context }, queuedAt: Date.now() };
     this.#active?.controller.abort(new Error('Superseded by a newer visualization request'));
     this.#schedule(0);
     return true;
@@ -57,22 +57,25 @@ export class Coordinator {
 
   async #run() {
     if (!this.#pending || this.#closed) return;
-    const request = this.#pending;
+    const { request, queuedAt } = this.#pending;
     this.#pending = undefined;
     const ticket = this.workspace.ticket();
     const presentation = this.presentation();
     const controller = new AbortController();
+    const timing = { queuedAt, composingAt: Date.now(), publishedAt: null, publicationStatus: null };
     this.#active = { controller, kind: request.kind };
     this.onStatus('Composing', 'busy');
     try {
       const candidate = await this.compose({
         request, workspace: this.workspace.snapshot(), presentation, conversation: structuredClone(this.#context),
-      }, controller.signal);
+      }, controller.signal, timing);
       if (controller.signal.aborted) return;
       const result = this.workspace.commit(ticket, candidate, presentation);
-      if (result.status === 'stale' && request.kind === 'explicit' && this.#pending?.kind !== 'explicit' &&
+      timing.publicationStatus = result.status;
+      if (result.status === 'committed') timing.publishedAt = Date.now();
+      if (result.status === 'stale' && request.kind === 'explicit' && this.#pending?.request.kind !== 'explicit' &&
           this.workspace.ticket().generation === ticket.generation) {
-        this.#pending = request;
+        this.#pending = { request, queuedAt: Date.now() };
       }
       const showResult = result.status === 'committed' || (result.status === 'unchanged' && request.kind === 'explicit');
       this.onStatus(result.status === 'committed' ? 'Workspace updated' :
@@ -80,11 +83,14 @@ export class Coordinator {
     } catch (error) {
       if (!controller.signal.aborted) {
         const message = error instanceof Error ? error.message : String(error);
+        timing.publicationStatus = 'error';
+        timing.publicationError = message;
         this.onStatus(message || 'Composition failed', 'error');
       }
     } finally {
       this.#active = undefined;
-      if (this.#pending) this.#schedule(this.#pending.kind === 'explicit' ? 0 : this.delay);
+      if (controller.signal.aborted) timing.publicationStatus = 'cancelled';
+      if (this.#pending) this.#schedule(this.#pending.request.kind === 'explicit' ? 0 : this.delay);
     }
   }
 

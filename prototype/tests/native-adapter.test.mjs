@@ -77,10 +77,19 @@ test('native adapter publishes workflow results, reports failures, and recovers 
     assert.equal(Object.hasOwn(fixture.jobs[0].agent, 'tools'), false);
     assert.equal(fixture.workflow.meta.limits.timeoutSeconds, 330);
     assert.equal(fixture.jobs[0].agent.timeoutSeconds, 300);
+    assert.equal(Object.hasOwn(fixture.jobs[0].agent, 'model'), false);
+    assert.deepEqual((await invoke('list_background_models', {})).models.map(model => model.id), ['mai-code-2-flash']);
+    await assert.rejects(() => invoke('set_background_model', { model: 'unavailable' }), /not selectable/);
+    await assert.rejects(() => invoke('set_background_model', { model: 'mai-code-2-flash', reasoningEffort: 'high' }), /does not advertise/);
+    const settings = { model: 'mai-code-2-flash', reasoningEffort: 'minimal', contextTier: 'default' };
+    assert.deepEqual(await invoke('set_background_model', settings), { backgroundAgent: settings });
+    assert.equal(fixture.jobs.length, 1);
     assert.deepEqual(await invoke('set_automatic_composition', { enabled: false }), { automatic: false });
     assert.deepEqual(await invoke('request_visualization', { intent: 'Show the reading room' }), { status: 'queued' });
     const secondJob = await eventually(() => fixture.jobs[1]);
     assert.equal(secondJob.args.request.intent, 'Show the reading room');
+    for (const [key, value] of Object.entries(settings)) assert.equal(secondJob.agent[key], value);
+    assert.doesNotMatch(secondJob.prompt, /mai-code-2-flash|agentOptions/);
     event('user.message', { interactionId: 'ack', messageId: 'ack-user', content: 'Show the reading room' });
     event('assistant.turn_start', { interactionId: 'ack', turnId: 'ack-turn', agentMode: 'interactive' });
     event('assistant.message', { interactionId: 'ack', messageId: 'ack-reply', content: 'Queued' });
@@ -88,6 +97,7 @@ test('native adapter publishes workflow results, reports failures, and recovers 
     const explicitUpdate = await eventually(() => events.find(message => message.type === 'delta' && message.revision === 2));
     assert.equal(explicitUpdate.upsert[0].id, 'result-2');
     assert.equal(fixture.jobs.length, 2);
+    assert.deepEqual((await inspect()).backgroundAgent, settings);
 
     const beforeFailure = (await inspect()).workspace;
     const timeoutError = 'Workflow agent reached its execution deadline';
@@ -113,7 +123,11 @@ test('native adapter publishes workflow results, reports failures, and recovers 
     assert.equal((await inspect()).lastWorkflow.status, 'completed');
     delayedDetail.resolve({
       status: 'error', approved: { timeoutSeconds: 330 }, consumed: { activeMs: 303_000, nanoAiu: 10_000 },
-      agents: [{ model: { resolved: 'fixture-model' }, activeMs: 300_000, consumedNanoAiu: 10_000 }],
+      agents: [{
+        model: { requested: 'mai-code-2-flash', resolved: 'fixture-model' },
+        reasoningEffort: { requested: 'minimal', resolved: 'low' }, context: { requestedTier: 'default', resolvedTier: 'default' },
+        startedAt: 100, completedAt: 300_100, activeMs: 300_000, consumedNanoAiu: 10_000,
+      }],
     });
     const diagnostics = await eventually(async () => {
       const value = await inspect();
@@ -124,6 +138,14 @@ test('native adapter publishes workflow results, reports failures, and recovers 
     assert.equal(diagnostics.lastWorkflowFailure.approvedTimeoutSeconds, 330);
     assert.equal(diagnostics.lastWorkflowFailure.consumedNanoAiu, 10_000);
     assert.deepEqual(diagnostics.lastWorkflowFailure.agents, [{ model: 'fixture-model', activeMs: 300_000, consumedNanoAiu: 10_000 }]);
+    assert.deepEqual(diagnostics.lastWorkflowFailure.agentDetails[0], {
+      requestedModel: 'mai-code-2-flash', resolvedModel: 'fixture-model', modelMatch: false,
+      requestedReasoningEffort: 'minimal', resolvedReasoningEffort: 'low', requestedContextTier: 'default', resolvedContextTier: 'default',
+      startedAt: 100, completedAt: 300_100, activeMs: 300_000, consumedNanoAiu: 10_000,
+    });
+    assert.equal(diagnostics.lastWorkflow.timing.publicationStatus, 'committed');
+    assert.ok(diagnostics.lastWorkflow.timing.publishedAt >= diagnostics.lastWorkflow.timing.queuedAt);
+    assert.deepEqual(await invoke('set_background_model', { model: null }), { backgroundAgent: {} });
 
     const waitError = 'Workflow status RPC disconnected';
     fixture.plans.set('Lost wait', { waitError: new Error(waitError) });
