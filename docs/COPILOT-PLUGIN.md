@@ -1,6 +1,6 @@
 # Contextarium for GitHub Copilot Canvas
 
-Contextarium 0.5.0 upgrades the existing `contextarium@contextarium` plugin. The package uses the existing extension directory and `contextarium-experiment` Canvas ID. It includes the spatial runtime and bundled skills. Copilot loads them from the installed package without a separate checkout or build.
+Contextarium 0.5.1 upgrades the existing `contextarium@contextarium` plugin. The package uses the existing extension directory and `contextarium-experiment` Canvas ID. It includes the spatial runtime and bundled skills. Copilot loads them from the installed package without a separate checkout or build.
 
 ## Install or update in Copilot Desktop
 
@@ -10,6 +10,10 @@ Contextarium 0.5.0 upgrades the existing `contextarium@contextarium` plugin. The
 4. The canvas starts empty and automatic composition starts paused. Ask Copilot to visualize something from the conversation or to enable automatic composition. These actions can use Copilot model requests.
 
 The separate `contextarium-redesign` preview can be uninstalled when you have finished with its sessions. Export any work you want to preserve before closing an active session. Its workspace exports are compatible with 0.3.1.
+
+## Background model
+
+Contextarium inherits the background model by default. To test an override, ask Copilot to list the available Contextarium background models and set one for the session. The setting applies to the next composition. See the [background model experiment](BACKGROUND-MODEL-EXPERIMENT.md).
 
 ## Share feedback
 
