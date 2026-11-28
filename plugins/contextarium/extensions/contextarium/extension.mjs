@@ -1,6 +1,7 @@
 
 import { readFile } from 'node:fs/promises';
 import { createCanvas, defineWorkflow, joinSession } from '@github/copilot-sdk/extension';
+import { matchingFastModels } from '../../../../prototype/runtime/background-model.mjs';
 import { Coordinator } from '../../../../prototype/runtime/coordinator.mjs';
 import { observeForeground } from '../../../../prototype/runtime/foreground.mjs';
 import { startWorkspaceServer } from '../../../../prototype/runtime/server.mjs';
@@ -64,7 +65,8 @@ let presentation;
 let activity = { text: 'Automatic composition paused', kind: 'idle' };
 let lastWorkflow = null;
 let lastWorkflowFailure = null;
-let backgroundAgent = {};
+const fastDefault = Object.freeze({ mode: 'fast' });
+let backgroundAgent = null;
 let shutDown = false;
 let activated = false;
 
@@ -96,7 +98,14 @@ async function modelCatalog() {
   };
 }
 
-async function configureBackgroundAgent({ model, reasoningEffort, contextTier } = {}) {
+async function configureBackgroundAgent({ model, reasoningEffort, contextTier, mode } = {}) {
+  if (mode !== undefined) {
+    if (mode !== 'fast' || model !== undefined || reasoningEffort !== undefined || contextTier !== undefined) {
+      throw new Error('Supply only mode "fast" to restore automatic fast model selection');
+    }
+    backgroundAgent = null;
+    return { backgroundAgent: fastDefault };
+  }
   if (model !== null && (typeof model !== 'string' || !model)) throw new Error('Supply a model ID or null to inherit');
   if (reasoningEffort != null && (typeof reasoningEffort !== 'string' || !reasoningEffort)) {
     throw new Error('Supply a reasoning effort or null');
@@ -160,7 +169,7 @@ async function collectRunDetail(diagnostic, cancellation) {
 }
 
 async function compose(input, signal, timing) {
-  const agentOptions = backgroundAgent;
+  let agentOptions = backgroundAgent;
   const compact = {
     ...input,
     workspace: {
@@ -185,8 +194,16 @@ async function compose(input, signal, timing) {
       .then(result => ({ result }), error => ({ error: errorMessage(error) }));
   };
   try {
+    signal.throwIfAborted();
+    if (agentOptions === null) {
+      const { models } = await modelCatalog();
+      signal.throwIfAborted();
+      agentOptions = matchingFastModels(models)[0]?.settings ?? null;
+      if (!agentOptions) throw new Error('No fast canvas model is available in this Copilot session');
+    }
+    const admitting = performance.now();
     run = await session.workflow.start(workflow, { args: { ...compact, agentOptions }, notifyOnComplete: false, logPhaseNames: false });
-    admissionMs = Math.round(performance.now() - started);
+    admissionMs = Math.round(performance.now() - admitting);
     signal.addEventListener('abort', cancel, { once: true });
     if (signal.aborted) cancel();
     signal.throwIfAborted();
@@ -206,7 +223,7 @@ async function compose(input, signal, timing) {
       status: signal.aborted ? 'cancelled' : result?.status ?? 'error',
       hostStatus: result?.status ?? null,
       elapsedMs: Math.round(performance.now() - started),
-      admissionMs, timing, agentOptions,
+      admissionMs, timing, agentOptions: agentOptions ?? {},
       error: result?.error ?? (signal.aborted ? null : failureMessage ?? null),
       reason: result?.reason ?? (signal.aborted ? errorMessage(signal.reason) : null),
       failure: result?.failure ?? null,
@@ -232,7 +249,7 @@ const canvas = createCanvas({
       inputSchema: emptyInput,
       handler: async () => ({
         workspace: workspace.snapshot(), presentation: presentation ?? null, guide, status: activity.text,
-        backgroundAgent, lastUsage: lastWorkflow?.agents ?? null, lastWorkflow, lastWorkflowFailure,
+        backgroundAgent: backgroundAgent ?? fastDefault, lastUsage: lastWorkflow?.agents ?? null, lastWorkflow, lastWorkflowFailure,
       }),
     },
     {
@@ -243,12 +260,12 @@ const canvas = createCanvas({
     },
     {
       name: 'set_background_model',
-      description: 'Set the Contextarium background agent model or inherit the session default. Only use on explicit user request. This does not switch the conversation model or start work.',
+      description: 'Set a canvas-only model override, explicitly inherit Copilot routing with model null, or restore automatic fast selection with mode fast. Only use on explicit user request.',
       inputSchema: {
-        type: 'object', additionalProperties: false, required: ['model'],
+        type: 'object', additionalProperties: false,
         properties: {
           model: { type: ['string', 'null'] }, reasoningEffort: { type: ['string', 'null'] },
-          contextTier: { enum: ['default', 'long_context', null] },
+          contextTier: { enum: ['default', 'long_context', null] }, mode: { enum: ['fast'] },
         },
       },
       handler: ({ input }) => configureBackgroundAgent(input),

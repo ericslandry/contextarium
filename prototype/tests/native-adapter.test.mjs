@@ -56,6 +56,7 @@ test('native adapter publishes workflow results, reports failures, and recovers 
     assert.equal(initial.workspace.revision, 0);
     assert.deepEqual(initial.workspace.compositions, []);
     assert.equal(initial.status, 'Automatic composition paused');
+    assert.deepEqual(initial.backgroundAgent, { mode: 'fast' });
     const snapshot = await eventually(() => events.find(message => message.type === 'snapshot'));
     assert.deepEqual(snapshot.snapshot.compositions, []);
     await assert.rejects(() => invoke('request_visualization', {}), /Provide a visualization intent/);
@@ -77,7 +78,8 @@ test('native adapter publishes workflow results, reports failures, and recovers 
     assert.equal(Object.hasOwn(fixture.jobs[0].agent, 'tools'), false);
     assert.equal(fixture.workflow.meta.limits.timeoutSeconds, 330);
     assert.equal(fixture.jobs[0].agent.timeoutSeconds, 300);
-    assert.equal(Object.hasOwn(fixture.jobs[0].agent, 'model'), false);
+    assert.equal(fixture.jobs[0].agent.model, 'mai-code-2-flash');
+    assert.equal(fixture.jobs[0].agent.reasoningEffort, 'minimal');
     assert.deepEqual((await invoke('list_background_models', {})).models.map(model => model.id), ['mai-code-2-flash']);
     await assert.rejects(() => invoke('set_background_model', { model: 'unavailable' }), /not selectable/);
     await assert.rejects(() => invoke('set_background_model', { model: 'mai-code-2-flash', reasoningEffort: 'high' }), /does not advertise/);
@@ -152,6 +154,7 @@ test('native adapter publishes workflow results, reports failures, and recovers 
     await invoke('request_visualization', { intent: 'Lost wait' });
     await eventually(() => events.some(message => message.type === 'status' && message.kind === 'error' && message.text === waitError));
     assert.equal(fixture.jobs[4].cancelCount, 1);
+    assert.equal(Object.hasOwn(fixture.jobs[4].agent, 'model'), false);
     assert.equal((await inspect()).workspace.revision, 3);
 
     const budgetFailure = { type: 'workflow_limit_reached', kind: 'timeoutSeconds', value: 330, runId: '6' };
@@ -170,8 +173,24 @@ test('native adapter publishes workflow results, reports failures, and recovers 
     assert.equal(replacement.upsert[0].id, 'result-8');
     assert.equal((await inspect()).workspace.compositions.some(item => item.id === 'result-7'), false);
 
+    assert.deepEqual(await invoke('set_background_model', { mode: 'fast' }), { backgroundAgent: { mode: 'fast' } });
+    fixture.models = [{ id: 'conversation-model' }];
+    const beforeUnavailable = (await inspect()).workspace;
+    await invoke('request_visualization', { intent: 'Unavailable fast model' });
+    await eventually(() => events.some(message => message.type === 'status' && message.kind === 'error' &&
+      message.text === 'No fast canvas model is available in this Copilot session'));
+    assert.equal(fixture.jobs.length, 8);
+    assert.equal((await inspect()).lastWorkflowFailure.runId, null);
+    assert.deepEqual((await inspect()).workspace, beforeUnavailable);
+
+    fixture.models = [{ id: 'gemini-3.8-flash' }, { id: 'claude-haiku-4.5', supportedReasoningEfforts: ['medium', 'low'] }];
+    await invoke('request_visualization', { intent: 'Use the first available fast alternative' });
+    await eventually(() => events.find(message => message.type === 'delta' && message.revision === 5));
+    assert.equal(fixture.jobs[8].agent.model, 'claude-haiku-4.5');
+    assert.equal(fixture.jobs[8].agent.reasoningEffort, 'low');
+
     await invoke('request_visualization', { intent: 'Cancel this update on shutdown' });
-    const shutdownJob = await eventually(() => fixture.jobs[8]);
+    const shutdownJob = await eventually(() => fixture.jobs[9]);
     event('session.shutdown');
     await eventually(() => shutdownJob.controller.signal.aborted);
     assert.equal(shutdownJob.cancelCount, 1);
