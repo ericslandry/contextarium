@@ -14,6 +14,9 @@ export async function joinSession({ canvases, workflows }) {
       fixture.subscribers.add(listener);
       return () => fixture.subscribers.delete(listener);
     },
+    rpc: { model: { list: async () => ({ list: [
+      { id: 'mai-code-2-flash', name: 'MAI Code 2 Flash', supportedReasoningEfforts: ['minimal'], supportedContextTiers: ['default'] },
+    ] }) } },
     workflow: {
       async start(workflow, options) {
         const runId = String(fixture.runs.size + 1);

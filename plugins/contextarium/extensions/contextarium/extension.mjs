@@ -42,8 +42,13 @@ const workflow = defineWorkflow({
   },
   async run(ctx) {
     ctx.phase('Compose the workspace');
-    return ctx.agent(guide + '\n\nCurrent session input (JSON):\n' + JSON.stringify(ctx.args), {
+    const { agentOptions, ...input } = ctx.args;
+    const { model, reasoningEffort, contextTier } = agentOptions ?? {};
+    return ctx.agent(guide + '\n\nCurrent session input (JSON):\n' + JSON.stringify(input), {
       schema, timeoutSeconds: 300,
+      ...(model == null ? {} : { model }),
+      ...(reasoningEffort == null ? {} : { reasoningEffort }),
+      ...(contextTier == null ? {} : { contextTier }),
     });
   },
 });
@@ -59,6 +64,7 @@ let presentation;
 let activity = { text: 'Automatic composition paused', kind: 'idle' };
 let lastWorkflow = null;
 let lastWorkflowFailure = null;
+let backgroundAgent = {};
 let shutDown = false;
 let activated = false;
 
@@ -77,6 +83,44 @@ function workflowError({ status, error, reason, failure }) {
   return 'Workflow ' + status + (failure?.type ? ' (' + failure.type + ')' : '');
 }
 
+async function modelCatalog() {
+  const { list, modelPriceCategories } = await session.rpc.model.list({});
+  return {
+    models: list.filter(model => typeof model?.id === 'string').map(model => ({
+      id: model.id, name: model.name ?? model.id,
+      supportedReasoningEfforts: model.supportedReasoningEfforts ?? [],
+      supportedContextTiers: model.supportedContextTiers ?? ['default', ...(
+        model.billing?.tokenPrices?.longContext ? ['long_context'] : [])],
+    })),
+    priceCategories: modelPriceCategories ?? [],
+  };
+}
+
+async function configureBackgroundAgent({ model, reasoningEffort, contextTier } = {}) {
+  if (model !== null && (typeof model !== 'string' || !model)) throw new Error('Supply a model ID or null to inherit');
+  if (reasoningEffort != null && (typeof reasoningEffort !== 'string' || !reasoningEffort)) {
+    throw new Error('Supply a reasoning effort or null');
+  }
+  if (contextTier != null && !['default', 'long_context'].includes(contextTier)) throw new Error('Invalid context tier');
+  if (model) {
+    const { models } = await modelCatalog();
+    const available = models.find(entry => entry.id === model);
+    if (!available) throw new Error('Background model is not selectable in this session: ' + model);
+    if (reasoningEffort && !available.supportedReasoningEfforts.includes(reasoningEffort)) {
+      throw new Error('Background model does not advertise reasoning effort ' + reasoningEffort + ': ' + model);
+    }
+    if (contextTier && !available.supportedContextTiers.includes(contextTier)) {
+      throw new Error('Background model does not advertise context tier ' + contextTier + ': ' + model);
+    }
+  }
+  backgroundAgent = {
+    ...(model == null ? {} : { model }),
+    ...(reasoningEffort == null ? {} : { reasoningEffort }),
+    ...(contextTier == null ? {} : { contextTier }),
+  };
+  return { backgroundAgent };
+}
+
 async function collectRunDetail(diagnostic, cancellation) {
   if (cancellation) {
     const { result, error } = await cancellation;
@@ -90,18 +134,33 @@ async function collectRunDetail(diagnostic, cancellation) {
     diagnostic.activeMs = detail.consumed?.activeMs ?? null;
     diagnostic.consumedNanoAiu = detail.consumed?.nanoAiu ?? null;
     diagnostic.approvedTimeoutSeconds = detail.approved?.timeoutSeconds ?? null;
+    diagnostic.hostTimes = { createdAt: detail.createdAt ?? null, startedAt: detail.startedAt ?? null, completedAt: detail.completedAt ?? null };
     diagnostic.failure ??= detail.terminal?.failure ?? null;
     diagnostic.error ??= detail.terminal?.error ?? null;
     diagnostic.reason ??= detail.terminal?.reason ?? null;
     diagnostic.agents = detail.agents?.map(({ model, activeMs, consumedNanoAiu }) => ({
       model: model?.resolved ?? model?.requested ?? null, activeMs, consumedNanoAiu: consumedNanoAiu ?? null,
     })) ?? null;
+    diagnostic.agentDetails = detail.agents?.map(({ model, reasoningEffort, context, startedAt, completedAt, activeMs, consumedNanoAiu }) => {
+      const requestedModel = model?.requested ?? diagnostic.agentOptions.model ?? null;
+      const resolvedModel = model?.resolved ?? null;
+      return {
+        requestedModel, resolvedModel, modelMatch: requestedModel && resolvedModel ? requestedModel === resolvedModel : null,
+        requestedReasoningEffort: reasoningEffort?.requested ?? diagnostic.agentOptions.reasoningEffort ?? null,
+        resolvedReasoningEffort: reasoningEffort?.resolved ?? null,
+        requestedContextTier: context?.requestedTier ?? diagnostic.agentOptions.contextTier ?? null,
+        resolvedContextTier: context?.resolvedTier ?? null,
+        startedAt: startedAt ?? null, completedAt: completedAt ?? null, activeMs: activeMs ?? null,
+        consumedNanoAiu: consumedNanoAiu ?? null,
+      };
+    }) ?? null;
   } catch (error) {
     diagnostic.detailError = errorMessage(error);
   }
 }
 
-async function compose(input, signal) {
+async function compose(input, signal, timing) {
+  const agentOptions = backgroundAgent;
   const compact = {
     ...input,
     workspace: {
@@ -116,6 +175,7 @@ async function compose(input, signal) {
     },
   };
   const started = performance.now();
+  let admissionMs = null;
   let run;
   let result;
   let failureMessage;
@@ -125,7 +185,8 @@ async function compose(input, signal) {
       .then(result => ({ result }), error => ({ error: errorMessage(error) }));
   };
   try {
-    run = await session.workflow.start(workflow, { args: compact, notifyOnComplete: false, logPhaseNames: false });
+    run = await session.workflow.start(workflow, { args: { ...compact, agentOptions }, notifyOnComplete: false, logPhaseNames: false });
+    admissionMs = Math.round(performance.now() - started);
     signal.addEventListener('abort', cancel, { once: true });
     if (signal.aborted) cancel();
     signal.throwIfAborted();
@@ -145,6 +206,7 @@ async function compose(input, signal) {
       status: signal.aborted ? 'cancelled' : result?.status ?? 'error',
       hostStatus: result?.status ?? null,
       elapsedMs: Math.round(performance.now() - started),
+      admissionMs, timing, agentOptions,
       error: result?.error ?? (signal.aborted ? null : failureMessage ?? null),
       reason: result?.reason ?? (signal.aborted ? errorMessage(signal.reason) : null),
       failure: result?.failure ?? null,
@@ -170,8 +232,26 @@ const canvas = createCanvas({
       inputSchema: emptyInput,
       handler: async () => ({
         workspace: workspace.snapshot(), presentation: presentation ?? null, guide, status: activity.text,
-        lastUsage: lastWorkflow?.agents ?? null, lastWorkflow, lastWorkflowFailure,
+        backgroundAgent, lastUsage: lastWorkflow?.agents ?? null, lastWorkflow, lastWorkflowFailure,
       }),
+    },
+    {
+      name: 'list_background_models',
+      description: 'Read model IDs and options available to this Copilot session without starting a composition.',
+      inputSchema: emptyInput,
+      handler: modelCatalog,
+    },
+    {
+      name: 'set_background_model',
+      description: 'Set the Contextarium background agent model or inherit the session default. Only use on explicit user request. This does not switch the conversation model or start work.',
+      inputSchema: {
+        type: 'object', additionalProperties: false, required: ['model'],
+        properties: {
+          model: { type: ['string', 'null'] }, reasoningEffort: { type: ['string', 'null'] },
+          contextTier: { enum: ['default', 'long_context', null] },
+        },
+      },
+      handler: ({ input }) => configureBackgroundAgent(input),
     },
     {
       name: 'request_visualization',
