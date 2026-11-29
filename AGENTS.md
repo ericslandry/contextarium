@@ -2,7 +2,7 @@
 
 Use the [redesign](docs/REDESIGN.md) and [current architecture](docs/REDESIGN-PROTOTYPE.md) when changing product boundaries. Contextarium is a native GitHub Copilot Canvas plugin.
 
-- Preserve stable composition IDs, human camera precedence, and the marketplace, plugin, extension and Canvas identities.
+- Preserve stable composition IDs, human camera precedence, and the `contextarium` marketplace, `cx` plugin, `plugins/contextarium/extensions/` extension, and `contextarium-experiment` Canvas identities.
 - Keep the session workspace authority and browser presentation state separate. Reject stale work and publish coherent revisions.
 - Allow trusted HTML, CSS, SVG and JavaScript as described by the redesign. Preserve Copilot permission enforcement. The renderer does not dispatch native operations.
 - Keep the [authoring skill](prototype/skills/contextarium/SKILL.md) the shared source of agent authoring instructions.

@@ -5,7 +5,7 @@
   },
   "plugins": [
     {
-      "name": "contextarium",
+      "name": "cx",
       "description": "Open and compose Contextarium spatial workspaces in GitHub Copilot Canvas.",
       "source": "."
     }
