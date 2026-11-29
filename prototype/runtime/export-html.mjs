@@ -1,0 +1,56 @@
+import { readFile } from 'node:fs/promises';
+
+const fontFiles = [
+  'bricolage-grotesque.woff2',
+  'ibm-plex-sans.woff2',
+  'ibm-plex-mono.woff2',
+  'ibm-plex-mono-medium.woff2',
+];
+
+const fontDataCache = new Map();
+
+const escapeHtml = text => String(text).replace(/[&<>"']/g, ch => ({
+  '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+}[ch]));
+
+const safeJson = value => JSON.stringify(value)
+  .replace(/</g, '\\u003c')
+  .replace(/>/g, '\\u003e')
+  .replace(/\u2028/g, '\\u2028')
+  .replace(/\u2029/g, '\\u2029');
+
+async function inlineCssFonts(css) {
+  let result = css;
+  for (const name of fontFiles) {
+    let encoded = fontDataCache.get(name);
+    if (!encoded) {
+      encoded = (await readFile(new URL('./fonts/' + name, import.meta.url))).toString('base64');
+      fontDataCache.set(name, encoded);
+    }
+    result = result.replaceAll("url('" + name + "')", "url('data:font/woff2;base64," + encoded + "')");
+  }
+  return result;
+}
+
+export async function exportStandaloneHtml(workspaceDocument) {
+  const [template, rawCss, rawEnv, rawSpatial] = await Promise.all([
+    readFile(new URL('./index.html', import.meta.url), 'utf8'),
+    readFile(new URL('./spatial.css', import.meta.url), 'utf8'),
+    readFile(new URL('./environment.mjs', import.meta.url), 'utf8'),
+    readFile(new URL('./spatial.mjs', import.meta.url), 'utf8'),
+  ]);
+  const css = (await inlineCssFonts(rawCss)).replace(/<\/style/gi, '<\\/style');
+  const envJs = rawEnv.replace(/^\s*export\s+(?=function\b|const\b|let\b|class\b)/gm, '');
+  const spatialJs = rawSpatial.replace(/^\s*import\s+\{[^}]*\}\s+from\s+['"]\.\/environment\.mjs['"];?\s*$/m, '');
+  const bundleJs = (envJs + '\n' + spatialJs).replace(/<\/script/gi, '<\\/script');
+  const firstTitle = workspaceDocument?.compositions?.[0]?.title;
+  const title = firstTitle ? `${firstTitle} — Contextarium` : 'Contextarium Explainer';
+
+  return template
+    .replace(/<title>[\s\S]*?<\/title>/, `<title>${escapeHtml(title)}</title>`)
+    .replace(/<link\s+rel="stylesheet"\s+href="spatial\.css"\s*\/?>/, () => `<style>\n${css}\n</style>`)
+    .replace(
+      /<script\s+type="module"\s+src="spatial\.mjs"><\/script>/,
+      () => `<script>window.__CONTEXTARIUM_STANDALONE__ = ${safeJson(workspaceDocument)};</script>\n<script>(() => {\n"use strict";\n${bundleJs}\n})();</script>`,
+    );
+}

@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { readFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import { setTimeout as delay } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
 
@@ -399,7 +399,7 @@ async function main() {
   const baseUrl = flags.url ?? process.env.CONTEXTARIUM_URL;
   const token = flags.token ?? process.env.CONTEXTARIUM_TOKEN;
   if (!command || !baseUrl || !token) {
-    console.error('Usage: CONTEXTARIUM_URL=... CONTEXTARIUM_TOKEN=... node prototype/runtime/push.mjs <inspect|commit|card|control|status|diff|pr> [...]');
+    console.error('Usage: CONTEXTARIUM_URL=... CONTEXTARIUM_TOKEN=... node prototype/runtime/push.mjs <inspect|commit|card|control|status|diff|pr|export-html> [...]');
     process.exit(1);
   }
   if (command === 'inspect') {
@@ -471,6 +471,17 @@ async function main() {
       baseUrl,
       token,
     });
+    return;
+  }
+  if (command === 'export-html') {
+    const out = rest[0] ?? 'contextarium-explainer.html';
+    const response = await fetch(baseUrl.replace(/\/+$/, '') + '/export.html', {
+      headers: { Authorization: 'Bearer ' + token },
+    });
+    if (!response.ok) throw new Error('HTML export failed (' + response.status + ')');
+    const html = await response.text();
+    await writeFile(out, html, 'utf8');
+    console.log(JSON.stringify({ exported: out, bytes: Buffer.byteLength(html) }));
     return;
   }
   throw new Error('Unknown command: ' + command);

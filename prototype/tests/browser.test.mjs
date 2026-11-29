@@ -4,6 +4,7 @@ import { spawn } from 'node:child_process';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { once } from 'node:events';
 import { test } from 'node:test';
 import { setTimeout as wait } from 'node:timers/promises';
@@ -111,6 +112,9 @@ test('browser renders both scenes, publishes without stealing the camera, and cl
       assert.equal(await evaluate("document.querySelector('#surface-relay').dataset.lod"), 'near');
       assert.equal(await evaluate("document.querySelectorAll('#world-links .world-link').length"), 3);
       assert.equal(await evaluate("getComputedStyle(document.querySelector('#surface-relay')).zIndex"), '0');
+      const standaloneHtml = await (await fetch(demo.url + 'export.html')).text();
+      const standalonePath = join(dir, 'explainer.html');
+      await writeFile(standalonePath, standaloneHtml, 'utf8');
       await eventually(() => present('#activity[data-kind="idle"]'), 'quiet canvas while idle');
       await screenshot('relay-overview');
       const step = await evaluate(`(() => {
@@ -275,6 +279,22 @@ test('browser renders both scenes, publishes without stealing the camera, and cl
         const focused = document.querySelector('#surface-demo-update').getBoundingClientRect();
         resolve(Math.abs((focused.left + focused.right) / 2 - innerWidth / 2) < 1);
       })))`), true);
+
+      // Open the exported standalone HTML file directly via file:// with no server involved.
+      await resize(1280, 800);
+      await rpc('Page.navigate', { url: pathToFileURL(standalonePath).href });
+      await eventually(() => present('#surface-relay'), 'standalone HTML renders offline');
+      await eventually(() => present('#activity[data-kind="idle"]'), 'standalone HTML has no connecting banner');
+      assert.equal(await evaluate("document.querySelector('#follow').hidden"), true);
+      assert.equal(await evaluate("document.querySelector('#import').hidden"), true);
+      assert.equal(await evaluate("document.querySelector('#story').hidden"), false);
+      assert.equal(await evaluate("document.querySelector('#beat-index').textContent"), '1 / 4');
+      assert.equal(await evaluate("document.querySelectorAll('#world-links .world-link').length"), 3);
+      await evaluate("document.querySelector('[data-step]').click()");
+      assert.equal(await evaluate("document.querySelector('[data-queue]').value"), '1');
+      await evaluate("document.querySelector('#beat-next').click()");
+      assert.equal(await evaluate("document.querySelector('#beat-index').textContent"), '2 / 4');
+      await eventually(() => evaluate("document.querySelector('#surface-sensor-detail').dataset.lod === 'near'"), 'standalone semantic zoom works offline');
       assert.deepEqual(errors, []);
     } finally {
       socket?.close();

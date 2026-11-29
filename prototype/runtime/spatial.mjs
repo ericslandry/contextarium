@@ -30,6 +30,7 @@ const mounted = new Map();
 const minZoom = 0.002;
 const maxZoom = 64;
 const clamp = (value, low, high) => Math.min(high, Math.max(low, value));
+const standaloneDoc = window.__CONTEXTARIUM_STANDALONE__ ?? null;
 const endpoint = name => new URL(name, location.href);
 
 let rendererId;
@@ -261,7 +262,7 @@ async function post(name, body) {
 }
 
 function report() {
-  if (!rendererId || pendingReport) return;
+  if (standaloneDoc || !rendererId || pendingReport) return;
   pendingReport = setTimeout(() => {
     pendingReport = 0;
     const { width, height } = viewport.getBoundingClientRect();
@@ -760,7 +761,17 @@ function connect() {
   };
   stream.onerror = () => showActivity('Reconnecting', 'busy');
 }
-connect();
+if (standaloneDoc) {
+  byId('follow').hidden = true;
+  byId('menu-follow-sep').hidden = true;
+  byId('import').hidden = true;
+  byId('export-html').hidden = true;
+  byId('demo').hidden = true;
+  showActivity('', 'idle');
+  reconcile({ generation: 0, revision: 0, ...standaloneDoc });
+} else {
+  connect();
+}
 
 function atZoom(zoom, clientX, clientY) {
   const box = viewport.getBoundingClientRect();
@@ -1006,17 +1017,37 @@ beacon.onclick = () => {
   clearOffscreenBeacon();
   focus(id, true);
 };
+function downloadBlob(blob, filename) {
+  const url = URL.createObjectURL(blob);
+  const download = document.createElement('a');
+  download.href = url;
+  download.download = filename;
+  download.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+byId('export-html').onclick = async () => {
+  closeMenu();
+  try {
+    const response = await fetch(endpoint('export.html'));
+    if (!response.ok) throw new Error('HTML export unavailable');
+    downloadBlob(await response.blob(), 'contextarium-explainer.html');
+  } catch (error) { showActivity(error.message, 'error'); }
+};
 byId('export').onclick = async () => {
   closeMenu();
   try {
+    if (standaloneDoc) {
+      const payload = {
+        format: 'contextarium-workspace', version: 1,
+        compositions: [...items.values()],
+        ...(beats.length ? { beats } : {}),
+        ...(links.length ? { links } : {}),
+      };
+      return downloadBlob(new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' }), 'contextarium-workspace.json');
+    }
     const response = await fetch(endpoint('export'));
     if (!response.ok) throw new Error('Export unavailable');
-    const url = URL.createObjectURL(await response.blob());
-    const download = document.createElement('a');
-    download.href = url;
-    download.download = 'contextarium-workspace.json';
-    download.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    downloadBlob(await response.blob(), 'contextarium-workspace.json');
   } catch (error) { showActivity(error.message, 'error'); }
 };
 byId('import').onclick = () => { closeMenu(); byId('file').click(); };

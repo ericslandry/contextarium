@@ -277,6 +277,13 @@ test('transport serves revisioned snapshots and exposes only renderer operations
     assert.match(first, /"type":"snapshot".*"generation":1.*"id":"new"/);
     await reader.cancel();
     assert.equal((await (await fetch(address + 'export')).json()).compositions[0].id, 'new');
+    const htmlExport = await fetch(address + 'export.html');
+    assert.equal(htmlExport.status, 200);
+    assert.match(htmlExport.headers.get('content-type'), /text\/html/);
+    const htmlBody = await htmlExport.text();
+    assert.match(htmlBody, /window\.__CONTEXTARIUM_STANDALONE__/);
+    assert.match(htmlBody, /data:font\/woff2;base64,/);
+    assert.doesNotMatch(htmlBody, /href="spatial\.css"|src="spatial\.mjs"/);
     server.closeView('view');
     assert.equal((await fetch(address)).status, 404);
     const reopened = server.open('second');

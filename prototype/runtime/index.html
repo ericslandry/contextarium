@@ -27,9 +27,10 @@
         <summary aria-label="Workspace menu" title="Workspace options">⋯</summary>
         <div class="menu-panel">
           <button id="follow" class="menu-toggle" type="button" aria-pressed="true" title="Automatically fly to Copilot updates"><span>Auto-focus updates</span><span class="toggle-state" aria-hidden="true">On</span></button>
-          <hr>
+          <hr id="menu-follow-sep">
           <button id="import" type="button" title="Open a trusted executable workspace">Import workspace…</button>
-          <button id="export" type="button">Export workspace</button>
+          <button id="export-html" type="button" title="Download a self-contained offline playable HTML file">Export playable HTML</button>
+          <button id="export" type="button">Export JSON</button>
           <input id="file" type="file" accept=".json,application/json" hidden>
           <div id="demo" class="menu-demo" hidden>
             <hr>

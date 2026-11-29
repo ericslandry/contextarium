@@ -1,8 +1,8 @@
 # Contextarium roadmap
 
-## Current baseline (0.5.7)
+## Current baseline (0.5.9)
 
-- Native GitHub Copilot Canvas plugin (`contextarium@contextarium`, Canvas ID `contextarium-experiment`) with standalone browser demo from the same runtime.
+- Native GitHub Copilot Canvas plugin (`contextarium@contextarium`, Canvas ID `contextarium-experiment`) with standalone browser demo and single-file **Export playable HTML** (self-contained offline spatial explainer with embedded fonts, Story Play mode, semantic zoom, links, and interactive JS).
 - Session-owned authoritative workspace (`prototype/runtime/workspace.mjs`) with generation/revision/freshness fencing, manual import/export, and separate browser-owned presentation state.
 - Shared-document HTML/CSS/SVG/JavaScript spatial renderer with `z` layering, zero-overhead `data-lod` semantic zoom, opt-in `.ct-*` defaults, smooth live transitions, `data-focus` spatial portals, and auto-routing interactive `links` (clickable labels, curves, and endpoint dots).
 - Guided Story Beats (`Prev / Next` + cinematic Play/Pause film mode), clickable update invitations, directional off-screen update compass, active-work progress sweep + live elapsed timer + ambient dust drift, and streamlined quiet navigation chrome.

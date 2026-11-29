@@ -2,6 +2,7 @@
 import { createServer } from 'node:http';
 import { randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
+import { exportStandaloneHtml } from './export-html.mjs';
 
 const files = {
   '': ['index.html', 'text/html; charset=utf-8'],
@@ -83,6 +84,15 @@ export async function startWorkspaceServer({ workspace, activity, onImport, onPr
         const apiRoute = url.pathname.slice(5);
         if (request.method === 'GET' && apiRoute === 'workspace') {
           return json(response, 200, { workspace: workspace.snapshot(), presentation: latestPresentation });
+        }
+        if (request.method === 'GET' && apiRoute === 'export.html') {
+          const html = await exportStandaloneHtml(workspace.export());
+          response.writeHead(200, {
+            'Content-Type': 'text/html; charset=utf-8',
+            'Cache-Control': 'no-store',
+            'Content-Disposition': 'attachment; filename="contextarium-explainer.html"',
+          });
+          return response.end(html);
         }
         if (request.method !== 'POST') return json(response, 404, { error: 'Unknown external bridge route' });
         const body = await requestJson(request);
@@ -202,6 +212,17 @@ export async function startWorkspaceServer({ workspace, activity, onImport, onPr
         return;
       }
       if (request.method === 'GET' && route === 'export') return json(response, 200, workspace.export());
+      if (request.method === 'GET' && route === 'export.html') {
+        const html = await exportStandaloneHtml(workspace.export());
+        response.writeHead(200, {
+          'Content-Type': 'text/html; charset=utf-8',
+          'Cache-Control': 'no-store',
+          'Content-Disposition': 'attachment; filename="contextarium-explainer.html"',
+          'X-Content-Type-Options': 'nosniff',
+          'Referrer-Policy': 'no-referrer',
+        });
+        return response.end(html);
+      }
       if (request.method !== 'POST') return json(response, 404, { error: 'Unknown workspace route' });
       if (request.headers.origin !== origin) return json(response, 403, { error: 'Wrong workspace origin' });
       if (route === 'presentation') {
