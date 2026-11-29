@@ -1,15 +1,13 @@
 # Contextarium for GitHub Copilot Canvas
 
-Contextarium 0.5.15 upgrades the existing `contextarium@contextarium` plugin. The package uses the existing extension directory and `contextarium-experiment` Canvas ID. It includes the spatial runtime and bundled skills. Copilot loads them from the installed package without a separate checkout or build.
+Contextarium (`contextarium@contextarium`, currently `0.5.15`) bundles the spatial canvas runtime and `/cx*` skills directly in the plugin package — Copilot Desktop loads everything with no separate checkout or build.
 
 ## Install or update in Copilot Desktop
 
-1. In **Customize → Add → Manage marketplaces**, add `ericslandry/contextarium`. If the **contextarium** marketplace is already registered, use **Refresh catalog**. The historical `copilot-plugin` source branch is also a release channel.
-2. Install **contextarium** from the marketplace, or use **Update** on the installed plugin.
-3. In **Customize → Installed → Canvas**, choose **Contextarium**, labelled **Plugin: contextarium:contextarium**. Open a fresh session with **New session → No repository**. Existing sessions can still have their prior Canvas open.
-4. The canvas starts empty and automatic composition starts paused. Ask Copilot to visualize something from the conversation or to enable automatic composition. These actions can use Copilot model requests.
-
-The separate `contextarium-redesign` preview can be uninstalled when you have finished with its sessions. Export any work you want to preserve before closing an active session. Its workspace exports are compatible with 0.3.1.
+1. In **Customize → Add → Manage marketplaces**, add `ericslandry/contextarium`. If the **contextarium** marketplace is already registered, click **Refresh catalog**.
+2. Install **contextarium** from the marketplace, or click **Update** on an existing install.
+3. In **Customize → Installed → Canvas**, choose **Contextarium** (`Plugin: contextarium:contextarium`), then open a fresh session.
+4. The canvas starts empty and automatic composition starts paused. Ask Copilot to visualize something, use a `/cx*` command, or enable automatic mode (`smart` or `always`).
 
 ## Background model
 
@@ -35,11 +33,9 @@ Use `/contextarium:feedback <details>` in the Copilot app to draft a bug report 
 
 The canvas activity indicator shows the error or termination reason Copilot returns. The existing workspace is preserved, and a later composition request can proceed. The native `inspect_workspace` action reports the most recent attempt and the most recent failure for this session. Copilot's Dynamic Workflow details also show run time and usage when available.
 
-## Workspace compatibility and rollback
+## Saving & exporting workspaces
 
-Open older declarative scene exports with the [0.2.0 browser viewer](https://github.com/ericslandry/contextarium/tree/release/contextarium-0.2.0). Exported redesign workspaces use a different document format and have no automatic converter. Keep the original files when moving between versions. The import confirmation identifies executable workspaces.
-
-The [0.2.0 rollback source](https://github.com/ericslandry/contextarium/tree/release/contextarium-0.2.0) retains the old plugin and scene reader. If replacing your marketplace registration to use that source, Copilot Desktop may require uninstalling its currently installed plugin first. Export active workspaces before replacing a registration.
+From the canvas **`⋯`** menu, use **Export JSON** / **Import JSON** to save and reload workspaces (imports prompt for confirmation because workspace files contain executable HTML/CSS/JS), or **Export playable HTML** to save a single self-contained offline HTML explainer.
 
 ## Manage with Copilot CLI
 

@@ -57,8 +57,10 @@ node --test prototype/tests/*.test.mjs
 
 Set `CONTEXTARIUM_BROWSER` if Chromium/Edge is not at the default Windows Edge path.
 
-## Documentation map
+## Documentation
 
-- **Using Contextarium:** [Copilot plugin guide](docs/COPILOT-PLUGIN.md) · [Local demo & controls](prototype/README.md) · [Roadmap](docs/ROADMAP.md)
-- **Authoring & Architecture:** [Architecture & security](docs/ARCHITECTURE.md) · [Canonical authoring skill](prototype/skills/contextarium/SKILL.md)
-- **Compatibility & history:** Older declarative scenes (`0.2.0` format) remain viewable via the [0.2.0 release branch](https://github.com/ericslandry/contextarium/tree/release/contextarium-0.2.0). Historical validation reports and design research remain preserved in git history (see [commit `2d550b2`](https://github.com/ericslandry/contextarium/tree/2d550b2/docs/history)).
+- [Copilot plugin guide](docs/COPILOT-PLUGIN.md) — Install, `/cx*` commands, background model, and troubleshooting
+- [Local demo & controls](prototype/README.md) — Run offline demos, camera shortcuts, and exports
+- [Architecture & security](docs/ARCHITECTURE.md) — System design, invariants, and trust boundaries
+- [Authoring guide](prototype/skills/contextarium/SKILL.md) — Shared spatial composition instructions
+- [Roadmap](docs/ROADMAP.md) — Current baseline and upcoming work
