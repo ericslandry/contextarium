@@ -64,7 +64,8 @@ function validateBeats(beats, compositions) {
     }
     const caption = text(entry.caption, 'beat caption', 220).trim();
     if (!caption) throw new Error('Beat caption cannot be empty');
-    return { id, caption };
+    const narration = entry.narration == null ? '' : text(entry.narration, 'beat narration', 600).trim();
+    return narration ? { id, caption, narration } : { id, caption };
   });
 }
 

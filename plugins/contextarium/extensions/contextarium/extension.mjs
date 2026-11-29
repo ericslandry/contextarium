@@ -37,10 +37,11 @@ const schema = {
       items: {
         type: 'object',
         additionalProperties: false,
-        required: ['id', 'caption'],
+        required: ['id', 'caption', 'narration'],
         properties: {
           id: { type: ['string', 'null'] },
           caption: { type: 'string' },
+          narration: { type: ['string', 'null'] },
         },
       },
     },

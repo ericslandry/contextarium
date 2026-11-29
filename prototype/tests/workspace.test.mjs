@@ -6,6 +6,7 @@ import { Workspace } from '../runtime/workspace.mjs';
 import { Coordinator, isVisualArtifact } from '../runtime/coordinator.mjs';
 import { observeForeground } from '../runtime/foreground.mjs';
 import { startWorkspaceServer } from '../runtime/server.mjs';
+import { exportStandaloneHtml } from '../runtime/export-html.mjs';
 import { apiRequest, buildGitDiffCandidate, buildPrCandidate, parsePrTarget } from '../runtime/push.mjs';
 
 const card = (id, props = {}) => ({ id, title: id, x: 0, y: 0, width: 200, height: 120, html: '<h1>' + id + '</h1>', ...props });
@@ -34,17 +35,21 @@ test('authority commits coherent candidates and rejects stale and invalid result
   assert.throws(() => workspace.commit(nextTicket, { ...delta(), links: [{ from: 'map', to: 'map', label: '' }] }), /Self-link/);
   assert.deepEqual(workspace.commit(nextTicket, {
     ...delta([card('aside', { parent: 'map' })], [], 'aside'),
-    beats: [{ id: null, caption: 'Start at overview' }, { id: 'aside', caption: 'Inspect the aside' }],
+    beats: [
+      { id: null, caption: 'Start at overview', narration: 'Begin with the whole map.' },
+      { id: 'aside', caption: 'Inspect the aside' },
+    ],
     links: [{ from: 'map', to: 'aside', label: 'branches' }],
   }, { follow: false, rendererId: 'view-a', epoch: 3 }), { status: 'committed', revision: 2 });
   assert.equal(updates[1].guidance, null);
   assert.equal(updates[1].focusId, 'aside');
   assert.equal(updates[1].beats.length, 2);
+  assert.equal(updates[1].beats[0].narration, 'Begin with the whole map.');
   assert.equal(updates[1].links.length, 1);
   assert.equal(workspace.export().beats.length, 2);
   assert.deepEqual(workspace.export().links, [{ from: 'map', to: 'aside', label: 'branches' }]);
   assert.equal(workspace.commit(workspace.ticket(), delta([], ['aside'])).status, 'committed');
-  assert.deepEqual(workspace.export().beats, [{ id: null, caption: 'Start at overview' }]);
+  assert.deepEqual(workspace.export().beats, [{ id: null, caption: 'Start at overview', narration: 'Begin with the whole map.' }]);
   assert.equal(workspace.export().links, undefined);
   assert.equal(new Workspace('b', document()).commit(workspace.ticket(), delta([card('leak')])).status, 'stale');
   const beforeImport = workspace.ticket();
@@ -376,4 +381,22 @@ test('PR watcher parses targets and produces live delta updates for commits, CI 
   assert.deepEqual(second.candidate.remove, ['pr-13-area-docs']);
   assert.equal(workspace.commit(workspace.ticket(), second.candidate, { follow: false, rendererId: 'v', epoch: 1 }).status, 'committed');
   assert.equal(workspace.export().compositions.some(c => c.id === 'pr-13-area-docs'), false);
+});
+
+test('exportStandaloneHtml supports narration slot and embedded audio timeline', async () => {
+  const doc = {
+    format: 'contextarium-workspace', version: 1,
+    beats: [{ id: null, caption: 'Overview', narration: 'Welcome to the spatial explainer.' }],
+    compositions: [card('intro')],
+  };
+  const silentHtml = await exportStandaloneHtml(doc);
+  assert.match(silentHtml, /<!-- CONTEXTARIUM_NARRATION_SLOT -->/);
+  assert.doesNotMatch(silentHtml, /id="contextarium-narration"/);
+  const narratedHtml = await exportStandaloneHtml(doc, {
+    src: 'data:audio/mpeg;base64,//uQxAAAA',
+    total: 2.5,
+    beats: [{ start: 0, end: 2.5 }],
+  });
+  assert.match(narratedHtml, /id="contextarium-narration"/);
+  assert.match(narratedHtml, /window\.__CONTEXTARIUM_NARRATION__/);
 });

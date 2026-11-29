@@ -32,7 +32,7 @@ async function inlineCssFonts(css) {
   return result;
 }
 
-export async function exportStandaloneHtml(workspaceDocument) {
+export async function exportStandaloneHtml(workspaceDocument, narration = null) {
   const [template, rawCss, rawEnv, rawSpatial] = await Promise.all([
     readFile(new URL('./index.html', import.meta.url), 'utf8'),
     readFile(new URL('./spatial.css', import.meta.url), 'utf8'),
@@ -45,12 +45,15 @@ export async function exportStandaloneHtml(workspaceDocument) {
   const bundleJs = (envJs + '\n' + spatialJs).replace(/<\/script/gi, '<\\/script');
   const firstTitle = workspaceDocument?.compositions?.[0]?.title;
   const title = firstTitle ? `${firstTitle} — Contextarium` : 'Contextarium Explainer';
+  const narrationTag = narration
+    ? `<script id="contextarium-narration">window.__CONTEXTARIUM_NARRATION__ = ${safeJson(narration)};</script>`
+    : '<!-- CONTEXTARIUM_NARRATION_SLOT -->';
 
   return template
     .replace(/<title>[\s\S]*?<\/title>/, `<title>${escapeHtml(title)}</title>`)
     .replace(/<link\s+rel="stylesheet"\s+href="spatial\.css"\s*\/?>/, () => `<style>\n${css}\n</style>`)
     .replace(
       /<script\s+type="module"\s+src="spatial\.mjs"><\/script>/,
-      () => `<script>window.__CONTEXTARIUM_STANDALONE__ = ${safeJson(workspaceDocument)};</script>\n<script>(() => {\n"use strict";\n${bundleJs}\n})();</script>`,
+      () => `<script id="contextarium-data">window.__CONTEXTARIUM_STANDALONE__ = ${safeJson(workspaceDocument)};</script>\n${narrationTag}\n<script>(() => {\n"use strict";\n${bundleJs}\n})();</script>`,
     );
 }

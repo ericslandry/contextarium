@@ -287,6 +287,7 @@ test('browser renders both scenes, publishes without stealing the camera, and cl
       await eventually(() => present('#activity[data-kind="idle"]'), 'standalone HTML has no connecting banner');
       assert.equal(await evaluate("document.querySelector('#follow').hidden"), true);
       assert.equal(await evaluate("document.querySelector('#import').hidden"), true);
+      assert.equal(await evaluate("document.querySelector('#beat-mute').hidden"), true);
       assert.equal(await evaluate("document.querySelector('#story').hidden"), false);
       assert.equal(await evaluate("document.querySelector('#beat-index').textContent"), '1 / 4');
       assert.equal(await evaluate("document.querySelectorAll('#world-links .world-link').length"), 3);
@@ -295,6 +296,27 @@ test('browser renders both scenes, publishes without stealing the camera, and cl
       await evaluate("document.querySelector('#beat-next').click()");
       assert.equal(await evaluate("document.querySelector('#beat-index').textContent"), '2 / 4');
       await eventually(() => evaluate("document.querySelector('#surface-sensor-detail').dataset.lod === 'near'"), 'standalone semantic zoom works offline');
+
+      // Inject a synthetic silent MP3 narration payload and confirm the mute toggle and audio clock controls wire cleanly.
+      const silentMp3Frame = Buffer.concat([Buffer.from([0xff, 0xf3, 0x40, 0xc4]), Buffer.alloc(140)]);
+      const narrationScript = '<script id="contextarium-narration">window.__CONTEXTARIUM_NARRATION__ = ' + JSON.stringify({
+        src: 'data:audio/mpeg;base64,' + Buffer.concat([silentMp3Frame, silentMp3Frame]).toString('base64'),
+        total: 4.0,
+        beats: [{ start: 0, end: 1.0 }, { start: 1.0, end: 2.0 }, { start: 2.0, end: 3.0 }, { start: 3.0, end: 4.0 }],
+      }) + ';</script>';
+      const narratedPath = join(dir, 'explainer-narrated.html');
+      await writeFile(narratedPath, standaloneHtml.replace('<!-- CONTEXTARIUM_NARRATION_SLOT -->', narrationScript), 'utf8');
+      await rpc('Page.navigate', { url: pathToFileURL(narratedPath).href });
+      await eventually(() => present('#surface-relay'), 'narrated standalone HTML renders offline');
+      assert.equal(await evaluate("document.querySelector('#beat-mute').hidden"), false);
+      await evaluate("document.querySelector('#beat-mute').click()");
+      assert.equal(await evaluate("document.querySelector('#beat-mute').getAttribute('aria-pressed')"), 'true');
+      await evaluate("document.querySelector('#beat-mute').click()");
+      assert.equal(await evaluate("document.querySelector('#beat-mute').getAttribute('aria-pressed')"), 'false');
+      await evaluate("document.querySelector('#beat-play').click()");
+      assert.equal(await evaluate("document.querySelector('#beat-play').getAttribute('aria-pressed')"), 'true');
+      await evaluate("document.querySelector('#beat-play').click()");
+      assert.equal(await evaluate("document.querySelector('#beat-play').getAttribute('aria-pressed')"), 'false');
       assert.deepEqual(errors, []);
     } finally {
       socket?.close();

@@ -13,6 +13,7 @@ const beaconArrow = byId('beacon-arrow');
 const beaconLabel = byId('beacon-label');
 const story = byId('story');
 const beatPlay = byId('beat-play');
+const beatMute = byId('beat-mute');
 const beatPrev = byId('beat-prev');
 const beatNext = byId('beat-next');
 const beatCurrent = byId('beat-current');
@@ -31,6 +32,7 @@ const minZoom = 0.002;
 const maxZoom = 64;
 const clamp = (value, low, high) => Math.min(high, Math.max(low, value));
 const standaloneDoc = window.__CONTEXTARIUM_STANDALONE__ ?? null;
+const narrationConfig = window.__CONTEXTARIUM_NARRATION__ ?? null;
 const endpoint = name => new URL(name, location.href);
 
 let rendererId;
@@ -49,6 +51,15 @@ let beatIndex = -1;
 let beatDetached = false;
 let playing = false;
 let playTimer = 0;
+let audioSyncFrame = 0;
+let narrationMuted = false;
+const narrationAudio = narrationConfig?.src && Array.isArray(narrationConfig.beats) && narrationConfig.beats.length
+  ? Object.assign(new Audio(narrationConfig.src), { preload: 'auto' })
+  : null;
+if (narrationAudio) {
+  beatMute.hidden = false;
+  narrationAudio.addEventListener('ended', () => { if (playing) stopPlayback(); });
+}
 let history = [];
 let historyIndex = -1;
 let animation = 0;
@@ -280,17 +291,30 @@ function syncFollowButton() {
 function stopPlayback() {
   clearTimeout(playTimer);
   playTimer = 0;
+  cancelAnimationFrame(audioSyncFrame);
+  audioSyncFrame = 0;
+  if (narrationAudio && !narrationAudio.paused) narrationAudio.pause();
   playing = false;
-  story.classList.remove('playing');
+  story.classList.remove('playing', 'audio-clock');
   story.style.removeProperty('--beat-dwell');
+  story.style.removeProperty('--beat-progress');
   beatPlay.setAttribute('aria-pressed', 'false');
   beatPlay.setAttribute('aria-label', 'Play walkthrough');
   beatPlay.textContent = '▶';
 }
 
+function beatDurationMs(index, beat) {
+  const timed = narrationConfig?.beats?.[index];
+  if (timed && Number.isFinite(timed.start) && Number.isFinite(timed.end) && timed.end > timed.start) {
+    return Math.max(800, Math.round((timed.end - timed.start) * 1000));
+  }
+  return motion.matches ? 2800 : Math.min(6000, Math.max(3600, 2400 + beat.caption.length * 32));
+}
+
 function scheduleBeatAdvance(beat) {
   if (!playing) return;
-  const dwell = motion.matches ? 2800 : Math.min(6000, Math.max(3600, 2400 + beat.caption.length * 32));
+  const dwell = beatDurationMs(beatIndex, beat);
+  story.classList.remove('audio-clock');
   story.style.setProperty('--beat-dwell', dwell + 'ms');
   story.classList.remove('playing');
   void story.offsetWidth;
@@ -302,6 +326,63 @@ function scheduleBeatAdvance(beat) {
     if (beatIndex < beats.length - 1) goToBeat(beatIndex + 1, { keepPlaying: true });
     else stopPlayback();
   }, dwell);
+}
+
+function syncAudioClock() {
+  if (!playing || !narrationAudio || narrationAudio.paused) {
+    audioSyncFrame = 0;
+    return;
+  }
+  const t = narrationAudio.currentTime;
+  const timedBeats = narrationConfig.beats;
+  let active = 0;
+  for (let i = 0; i < timedBeats.length && i < beats.length; i++) {
+    if (t >= timedBeats[i].start - 0.05) active = i;
+  }
+  if (active !== beatIndex) {
+    const targetBeat = beats[active];
+    beatIndex = active;
+    if (targetBeat.id === null) overview(false, true);
+    else focus(targetBeat.id, false);
+    beatDetached = false;
+    updateStory();
+  }
+  const slot = timedBeats[active];
+  if (slot && slot.end > slot.start) {
+    story.style.setProperty('--beat-progress', String(clamp((t - slot.start) / (slot.end - slot.start), 0, 1)));
+  }
+  audioSyncFrame = requestAnimationFrame(syncAudioClock);
+}
+
+function startNarratedPlayback(startIndex) {
+  if (!narrationAudio || narrationMuted) return false;
+  const slot = narrationConfig.beats[startIndex];
+  const targetBeat = beats[startIndex];
+  if (!slot || !targetBeat) return false;
+  beatIndex = startIndex;
+  if (targetBeat.id === null) overview(true, true);
+  else focus(targetBeat.id, true);
+  beatDetached = false;
+  playing = true;
+  beatPlay.setAttribute('aria-pressed', 'true');
+  beatPlay.setAttribute('aria-label', 'Pause walkthrough');
+  beatPlay.textContent = '❚❚';
+  story.classList.add('playing', 'audio-clock');
+  story.style.setProperty('--beat-progress', '0');
+  updateStory();
+  narrationAudio.muted = false;
+  narrationAudio.currentTime = Math.max(0, slot.start);
+  const promise = narrationAudio.play();
+  if (promise && typeof promise.catch === 'function') {
+    promise.catch(() => {
+      if (!playing) return;
+      story.classList.remove('audio-clock');
+      scheduleBeatAdvance(targetBeat);
+    });
+  }
+  cancelAnimationFrame(audioSyncFrame);
+  audioSyncFrame = requestAnimationFrame(syncAudioClock);
+  return true;
 }
 
 function takeControl() {
@@ -353,8 +434,14 @@ function setBeats(nextBeats, reset = false) {
 
 function goToBeat(index, { keepPlaying = false } = {}) {
   if (index < 0 || index >= beats.length) return;
+  if (keepPlaying && narrationAudio && !narrationMuted) {
+    if (startNarratedPlayback(index)) return;
+  }
   const beat = beats[index];
   beatIndex = index;
+  if (narrationAudio && narrationConfig?.beats?.[index]) {
+    narrationAudio.currentTime = Math.max(0, narrationConfig.beats[index].start);
+  }
   const onArrive = keepPlaying ? () => { if (playing) scheduleBeatAdvance(beat); } : null;
   if (beat.id === null) overview(true, true, onArrive);
   else focus(beat.id, true, onArrive);
@@ -1090,8 +1177,27 @@ activity.addEventListener('focusout', unpinActivity);
 beatPlay.onclick = () => {
   if (playing) return stopPlayback();
   if (!beats.length) return;
-  const next = beatIndex < 0 || beatIndex >= beats.length - 1 ? 0 : beatDetached ? beatIndex : beatIndex + 1;
+  const next = beatIndex < 0 || beatIndex >= beats.length - 1 ? 0 : beatDetached ? beatIndex : (narrationAudio && !narrationMuted && beatIndex === 0 ? 0 : beatIndex + 1);
   goToBeat(next, { keepPlaying: true });
+};
+beatMute.onclick = () => {
+  if (!narrationAudio) return;
+  narrationMuted = !narrationMuted;
+  narrationAudio.muted = narrationMuted;
+  beatMute.setAttribute('aria-pressed', String(narrationMuted));
+  beatMute.setAttribute('aria-label', narrationMuted ? 'Unmute narration' : 'Mute narration');
+  beatMute.textContent = narrationMuted ? '🔇' : '🔊';
+  if (playing && narrationMuted && !narrationAudio.paused) {
+    narrationAudio.pause();
+    cancelAnimationFrame(audioSyncFrame);
+    audioSyncFrame = 0;
+    story.classList.remove('audio-clock');
+    if (beats[beatIndex]) scheduleBeatAdvance(beats[beatIndex]);
+  } else if (playing && !narrationMuted && narrationAudio.paused) {
+    clearTimeout(playTimer);
+    playTimer = 0;
+    startNarratedPlayback(Math.max(0, beatIndex));
+  }
 };
 beatPrev.onclick = () => goToBeat(beatIndex - 1);
 beatNext.onclick = () => goToBeat(beatIndex < 0 ? 0 : beatIndex + 1);
