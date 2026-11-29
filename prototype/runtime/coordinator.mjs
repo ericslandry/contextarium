@@ -1,19 +1,44 @@
 
+const ignoredCommands = /^\/(?:contextarium[:/])?(?:feedback|cx\s+(?:focus|overview|play|pause|step|clear|auto))(?:\s|$)/i;
+const visualRequestCue = /\b(visuali[sz]e|diagram|map out|walk me through|flowchart|architecture|compare|comparison|trade-?offs?|contrast|simulate|model|graph|chart|timeline|breakdown|illustrate)\b/i;
+const tablePattern = /^\s*\|.+\|\s*\r?\n\s*\|[\s:-]+\|/m;
+const diagramPattern = /```mermaid\b|[─│┌┐└┘├┤┬┴┼→←↔⇒⇐]{3,}/;
+const structuredCue = /\b(pros?\b[\s\S]*\bcons?\b|trade-?offs?|versus|\bvs\.?\b|step\s+\d|tick\s+\d|stage\s+\d|phase\s+\d|latency|throughput|bottleneck|backlog)\b/i;
+
+export function isVisualArtifact(turn) {
+  const user = typeof turn?.user === 'string' ? turn.user.trim() : '';
+  const assistant = typeof turn?.assistant === 'string' ? turn.assistant.trim() : '';
+  if (visualRequestCue.test(user)) return true;
+  if (assistant.length < 120) return false;
+  if (tablePattern.test(assistant) || diagramPattern.test(assistant)) return true;
+  if ((assistant.match(/^\s*\d+\.\s+\S/gm)?.length ?? 0) >= 3) return true;
+  if ((assistant.match(/^\s*#{2,3}\s+\S/gm)?.length ?? 0) >= 3) return true;
+  return assistant.length >= 220 && structuredCue.test(assistant);
+}
+
 export class Coordinator {
   #pending;
   #active;
   #timer;
   #closed = false;
   #context = [];
-  #automatic = false;
+  #mode = 'off';
 
   constructor({ workspace, compose, presentation, onStatus = () => {}, delay = 450 }) {
     Object.assign(this, { workspace, compose, presentation, onStatus, delay });
   }
 
-  configure(automatic) {
-    const changed = this.#automatic !== automatic;
-    this.#automatic = automatic;
+  get mode() {
+    return this.#mode;
+  }
+
+  configure(setting) {
+    const next = setting === true || setting === 'always' ? 'always'
+      : setting === 'smart' ? 'smart'
+      : 'off';
+    const changed = this.#mode !== next;
+    this.#mode = next;
+    const automatic = next !== 'off';
     if (!automatic && this.#pending?.request.kind === 'conversation') {
       this.#pending = undefined;
       clearTimeout(this.#timer);
@@ -22,15 +47,17 @@ export class Coordinator {
       this.#active.controller.abort(new Error('Automatic composition paused'));
     }
     if (changed && !this.#pending && (!this.#active || this.#active.controller.signal.aborted)) {
-      this.onStatus(automatic ? 'Automatic composition on' : 'Automatic composition paused', 'notice');
+      this.onStatus(next === 'smart' ? 'Smart auto-composition on'
+        : next === 'always' ? 'Automatic composition on' : 'Automatic composition paused', 'notice');
     }
-    return this.#automatic;
+    return automatic;
   }
 
   observe(turn) {
-    if (this.#closed || /^\/(?:contextarium[:/])?feedback(?:\s|$)/i.test(turn.user?.trimStart())) return;
+    if (this.#closed || ignoredCommands.test(turn.user?.trimStart() ?? '')) return;
     this.#context = [...this.#context.slice(-3), turn];
-    if (!this.#automatic) return;
+    if (this.#mode === 'off') return;
+    if (this.#mode === 'smart' && !isVisualArtifact(turn)) return;
     this.workspace.advanceContext();
     if (this.#pending?.request.kind !== 'explicit') {
       this.#pending = { request: { kind: 'conversation' }, queuedAt: Date.now() };
@@ -92,7 +119,7 @@ export class Coordinator {
       const followUp = stage === 'seed' && result.status === 'committed' && typeof candidate?.followUp === 'string'
         ? candidate.followUp.trim().slice(0, 1_500) : '';
       const shouldEnrich = Boolean(followUp) && !this.#pending && !this.#closed &&
-        (activeRequest.kind === 'explicit' || this.#automatic);
+        (activeRequest.kind === 'explicit' || this.#mode !== 'off');
       if (shouldEnrich) {
         this.#pending = {
           request: {

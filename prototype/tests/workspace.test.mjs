@@ -3,9 +3,10 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { setTimeout as wait } from 'node:timers/promises';
 import { Workspace } from '../runtime/workspace.mjs';
-import { Coordinator } from '../runtime/coordinator.mjs';
+import { Coordinator, isVisualArtifact } from '../runtime/coordinator.mjs';
 import { observeForeground } from '../runtime/foreground.mjs';
 import { startWorkspaceServer } from '../runtime/server.mjs';
+import { apiRequest, buildGitDiffCandidate } from '../runtime/push.mjs';
 
 const card = (id, props = {}) => ({ id, title: id, x: 0, y: 0, width: 200, height: 120, html: '<h1>' + id + '</h1>', ...props });
 const document = (...compositions) => ({ format: 'contextarium-workspace', version: 1, compositions });
@@ -212,6 +213,44 @@ test('two-stage seed publishes fast first landmark and runs at most one enrich p
   coordinator.close();
 });
 
+test('smart automatic mode admits visual artifacts and skips casual turns and control commands', async () => {
+  assert.equal(isVisualArtifact({ user: 'thanks!', assistant: 'You are welcome!' }), false);
+  assert.equal(isVisualArtifact({ user: 'What flag prints verbose?', assistant: 'Pass --verbose.' }), false);
+  assert.equal(isVisualArtifact({
+    user: 'How do queues behave?',
+    assistant: '| Rate | Backlog |\n| --- | --- |\n| 4 | 0 |\n| 8 | 15 |\nWhen arrival exceeds capacity, backlog grows linearly each tick across the window.',
+  }), true);
+  assert.equal(isVisualArtifact({
+    user: 'Explain the deploy flow',
+    assistant: 'Here is how the release pipeline runs from commit to production:\n1. Build artifacts and run checks.\n2. Publish the manifest.\n3. Verify rollout health.',
+  }), true);
+  assert.equal(isVisualArtifact({ user: 'Compare REST vs GraphQL', assistant: 'REST uses resources; GraphQL uses a schema.' }), true);
+
+  const workspace = new Workspace('smart', document());
+  const jobs = [];
+  const coordinator = new Coordinator({
+    workspace, delay: 5, presentation: () => ({ follow: false }),
+    compose: input => {
+      jobs.push(input);
+      return delta([card('auto-' + jobs.length)]);
+    },
+  });
+  coordinator.configure('smart');
+  assert.equal(coordinator.mode, 'smart');
+  coordinator.observe({ user: 'Sounds great, thanks!', assistant: 'Glad to help.' });
+  coordinator.observe({ user: '/cx clear', assistant: 'Workspace cleared.' });
+  coordinator.observe({ user: '/contextarium:cx focus overview', assistant: 'Returned to overview.' });
+  await wait(30);
+  assert.equal(jobs.length, 0);
+  coordinator.observe({
+    user: 'How does the pipeline work?',
+    assistant: 'The pipeline executes in three sequential phases:\n1. Ingest events from the client.\n2. Validate and commit revisions.\n3. Stream deltas to connected views.',
+  });
+  for (let tries = 0; tries < 50 && jobs.length === 0; tries++) await wait(5);
+  assert.equal(jobs.length, 1);
+  coordinator.close();
+});
+
 test('transport serves revisioned snapshots and exposes only renderer operations', async () => {
   const workspace = new Workspace('a', document(card('map')));
   const server = await startWorkspaceServer({
@@ -242,6 +281,48 @@ test('transport serves revisioned snapshots and exposes only renderer operations
     assert.equal((await fetch(address)).status, 404);
     const reopened = server.open('second');
     assert.equal((await (await fetch(reopened + 'export')).json()).compositions[0].id, 'new');
+  } finally {
+    server.close();
+  }
+});
+
+test('external loopback bridge is opt-in, rejects browser origins and bad tokens, and supports push CLI and git diff', async () => {
+  const workspace = new Workspace('ext', document(card('base')));
+  const server = await startWorkspaceServer({
+    workspace, activity: () => ({ text: 'Ready', kind: 'idle' }), onImport: () => {}, onPresentation: () => {},
+  });
+  const viewUrl = server.open('view');
+  const origin = new URL(viewUrl).origin;
+  try {
+    // Disabled by default.
+    assert.equal((await fetch(origin + '/api/workspace')).status, 404);
+    const bridge = server.configureBridge(true);
+    assert.equal(bridge.enabled, true);
+    assert.equal(bridge.url, origin + '/api');
+    assert.ok(bridge.token.length >= 64);
+
+    // Reject missing/wrong token and reject any request carrying a browser Origin header.
+    assert.equal((await fetch(bridge.url + '/workspace')).status, 401);
+    assert.equal((await fetch(bridge.url + '/workspace', { headers: { Authorization: 'Bearer wrong' } })).status, 401);
+    assert.equal((await fetch(bridge.url + '/workspace', {
+      headers: { Authorization: 'Bearer ' + bridge.token, Origin: origin },
+    })).status, 403);
+
+    // Authorized inspect, status, commit (using git diff builder), and control succeed.
+    const initial = await apiRequest(bridge.url, bridge.token, 'workspace');
+    assert.equal(initial.workspace.compositions[0].id, 'base');
+    await apiRequest(bridge.url, bridge.token, 'status', { kind: 'busy', text: 'Mapping diff', detail: 'main' });
+    const diffCandidate = buildGitDiffCandidate('12\t3\tprototype/runtime/server.mjs\n4\t1\tplugin.json\n', 'main');
+    const committed = await apiRequest(bridge.url, bridge.token, 'commit', diffCandidate);
+    assert.equal(committed.status, 'committed');
+    assert.equal(workspace.export().links.length, 2);
+    assert.ok(workspace.export().beats.length >= 2);
+    const focused = await apiRequest(bridge.url, bridge.token, 'control', { action: 'focus', targetId: 'diff-summary' });
+    assert.equal(focused.id, 'diff-summary');
+
+    // Disabling revokes the token immediately.
+    assert.deepEqual(server.configureBridge(false), { enabled: false, url: null, token: null });
+    assert.equal((await fetch(bridge.url + '/workspace', { headers: { Authorization: 'Bearer ' + bridge.token } })).status, 404);
   } finally {
     server.close();
   }

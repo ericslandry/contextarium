@@ -197,6 +197,49 @@ test('native adapter publishes workflow results, reports failures, and recovers 
     assert.equal(fixture.jobs[10].agent.reasoningEffort, 'low');
     assert.equal((await inspect()).lastWorkflow.fallback, null);
 
+    // Instant canvas controls must work without spawning a background workflow.
+    const jobsBeforeControl = fixture.jobs.length;
+    const focused = await invoke('control_canvas', { action: 'focus', targetId: 'Integrated candidate' });
+    assert.equal(focused.status, 'focused');
+    assert.ok(await eventually(() => events.some(message => message.type === 'control' && message.action === 'focus' && message.id === focused.id)));
+    assert.deepEqual(await invoke('control_canvas', { action: 'overview' }), { status: 'overview' });
+    assert.ok(await eventually(() => events.some(message => message.type === 'control' && message.action === 'focus' && message.id === null)));
+    assert.equal((await invoke('control_canvas', { action: 'play' })).status, 'no-beats');
+    assert.deepEqual(await invoke('control_canvas', { action: 'pause' }), { status: 'paused' });
+    assert.deepEqual(await invoke('control_canvas', { action: 'clear' }), { status: 'cleared' });
+    assert.deepEqual((await inspect()).workspace.compositions, []);
+    assert.equal(fixture.jobs.length, jobsBeforeControl);
+
+    // Smart automatic mode skips casual replies and admits visual artifacts.
+    assert.deepEqual(await invoke('set_automatic_composition', { mode: 'smart' }), { automatic: true, mode: 'smart' });
+    assert.equal((await inspect()).automaticMode, 'smart');
+    event('user.message', { interactionId: 'casual', messageId: 'casual-u', content: 'Thanks!' });
+    event('assistant.turn_start', { interactionId: 'casual', turnId: 'casual-t', agentMode: 'interactive' });
+    event('assistant.message', { interactionId: 'casual', messageId: 'casual-a', content: 'Happy to help.', originatingMessageId: 'casual-u' });
+    event('assistant.turn_end', { turnId: 'casual-t' });
+    await delay(100);
+    assert.equal(fixture.jobs.length, jobsBeforeControl);
+    assert.deepEqual(await invoke('set_automatic_composition', { mode: 'off' }), { automatic: false, mode: 'off' });
+
+    // Opt-in external bridge enables token-gated local push and disables cleanly.
+    assert.deepEqual(await invoke('configure_external_bridge', {}), { enabled: false, url: null });
+    const bridge = await invoke('configure_external_bridge', { enabled: true });
+    assert.equal(bridge.enabled, true);
+    assert.ok(bridge.url.endsWith('/api') && bridge.token.length >= 64);
+    assert.equal((await inspect()).externalBridge.enabled, true);
+    const pushed = await fetch(bridge.url + '/commit', {
+      method: 'POST',
+      headers: { Authorization: 'Bearer ' + bridge.token, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        upsert: [{ id: 'ext-card', title: 'External card', x: 0, y: 0, width: 320, height: 180, html: '<p>From script</p>' }],
+        remove: [], focusId: 'ext-card',
+      }),
+    });
+    assert.equal(pushed.status, 200);
+    assert.equal((await inspect()).workspace.compositions[0].id, 'ext-card');
+    assert.deepEqual(await invoke('configure_external_bridge', { enabled: false }), { enabled: false, url: null, token: null });
+    assert.equal((await fetch(bridge.url + '/workspace', { headers: { Authorization: 'Bearer ' + bridge.token } })).status, 404);
+
     await invoke('request_visualization', { intent: 'Cancel this update on shutdown' });
     const shutdownJob = await eventually(() => fixture.jobs[11]);
     event('session.shutdown');

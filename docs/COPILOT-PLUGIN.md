@@ -1,6 +1,6 @@
 # Contextarium for GitHub Copilot Canvas
 
-Contextarium 0.5.6 upgrades the existing `contextarium@contextarium` plugin. The package uses the existing extension directory and `contextarium-experiment` Canvas ID. It includes the spatial runtime and bundled skills. Copilot loads them from the installed package without a separate checkout or build.
+Contextarium 0.5.7 upgrades the existing `contextarium@contextarium` plugin. The package uses the existing extension directory and `contextarium-experiment` Canvas ID. It includes the spatial runtime and bundled skills. Copilot loads them from the installed package without a separate checkout or build.
 
 ## Install or update in Copilot Desktop
 
@@ -14,6 +14,15 @@ The separate `contextarium-redesign` preview can be uninstalled when you have fi
 ## Background model
 
 Contextarium tries MAI Code 2 Flash first, then Claude Haiku 4.5, followed by Gemini 3.8 Flash. It requests minimal or low reasoning when offered. On hosts or plans that do not expose selectable fast models (such as Copilot Free automatic routing, where `model.list` returns an empty catalog), Contextarium falls back automatically to the session's inherited Copilot routing and records the fallback in `inspect_workspace`. You can still ask Copilot to set a canvas-only override or restore automatic fast model selection for the session. See the [background model experiment](BACKGROUND-MODEL-EXPERIMENT.md).
+
+## Drive from chat with `/cx`
+
+Contextarium bundles a short umbrella skill (`cx`, fuzzy-matched as `/cx` or `/contextarium:cx`):
+
+- **Spatial verbs:** `/cx map <topic>`, `/cx brief <topic>`, `/cx lab <question>`, `/cx compare <A> vs <B>`, `/cx tidy`
+- **Instant controls (no background model run):** `/cx focus <panel|overview>`, `/cx play`, `/cx pause`, `/cx step <n>`, `/cx clear`
+- **Automatic mode:** `/cx auto smart` (artifact-triggered — only runs on turns with tables, diagrams, multi-step flows, or comparisons), `/cx auto always`, or `/cx auto off`
+- **External loopback bridge:** `/cx bridge on|off|status` enables an opt-in, token-authenticated `127.0.0.1` `/api/*` endpoint (rejecting browser `Origin` headers). Use `/cx bridge integrate <cli> <goal>` (for example, `/cx bridge integrate neo4jctl track edge changes to nodeid 1234`) to have Copilot generate a deterministic local watcher script that pushes live System-of-Record updates straight to the canvas with zero LLM calls at runtime.
 
 ## Share feedback
 

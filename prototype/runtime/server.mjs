@@ -1,6 +1,6 @@
 
 import { createServer } from 'node:http';
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 
 const files = {
@@ -39,11 +39,32 @@ function isPresentation(value) {
 }
 
 // The renderer protocol only accepts workspace documents and presentation metadata.
-export async function startWorkspaceServer({ workspace, activity, onImport, onPresentation, demo }) {
+// External loopback push APIs under /api/* are disabled unless explicitly enabled with a bearer token.
+export async function startWorkspaceServer({ workspace, activity, onImport, onPresentation, onExternalCommit, onExternalStatus, onExternalControl, demo }) {
   const views = new Map();
   let origin;
+  let bridgeToken = null;
+  let latestPresentation = null;
   const emit = (response, event) => {
     if (!response.destroyed && !response.writableEnded) response.write('data: ' + JSON.stringify(event) + '\n\n');
+  };
+  const broadcastControl = command => {
+    for (const view of views.values()) {
+      for (const response of view.streams) emit(response, { type: 'control', ...command });
+    }
+  };
+  const broadcastStatus = value => {
+    for (const view of views.values()) {
+      for (const response of view.streams) emit(response, { type: 'status', ...value });
+    }
+  };
+  const authorizedBridge = request => {
+    if (!bridgeToken) return false;
+    const header = request.headers.authorization;
+    if (typeof header !== 'string' || !header.startsWith('Bearer ')) return false;
+    const supplied = Buffer.from(header.slice(7));
+    const expected = Buffer.from(bridgeToken);
+    return supplied.length === expected.length && timingSafeEqual(supplied, expected);
   };
   const unsubscribe = workspace.subscribe(event => {
     for (const view of views.values()) for (const response of view.streams) emit(response, event);
@@ -54,6 +75,94 @@ export async function startWorkspaceServer({ workspace, activity, onImport, onPr
       if (request.headers.host !== new URL(origin).host) return json(response, 421, { error: 'Unknown host' });
       const url = new URL(request.url, origin);
       if (url.origin !== origin) return json(response, 421, { error: 'Unknown host' });
+
+      if (url.pathname.startsWith('/api/')) {
+        if (!bridgeToken) return json(response, 404, { error: 'External bridge is disabled' });
+        if (request.headers.origin) return json(response, 403, { error: 'Browser origins cannot access the external bridge' });
+        if (!authorizedBridge(request)) return json(response, 401, { error: 'Unauthorized external bridge token' });
+        const apiRoute = url.pathname.slice(5);
+        if (request.method === 'GET' && apiRoute === 'workspace') {
+          return json(response, 200, { workspace: workspace.snapshot(), presentation: latestPresentation });
+        }
+        if (request.method !== 'POST') return json(response, 404, { error: 'Unknown external bridge route' });
+        const body = await requestJson(request);
+        if (apiRoute === 'commit') {
+          const ticket = body.base
+            ? { ...workspace.ticket(), generation: body.base.generation, revision: body.base.revision }
+            : workspace.ticket();
+          const candidate = {
+            upsert: body.upsert ?? [],
+            remove: body.remove ?? [],
+            focusId: body.focusId ?? null,
+            ...(body.beats !== undefined ? { beats: body.beats } : {}),
+            ...(body.links !== undefined ? { links: body.links } : {}),
+          };
+          const result = workspace.commit(ticket, candidate, latestPresentation);
+          if (result.status === 'committed') {
+            onExternalCommit?.(result);
+            broadcastStatus({ text: 'Workspace updated', kind: 'notice' });
+          }
+          return json(response, result.status === 'stale' ? 409 : 200, result);
+        }
+        if (apiRoute === 'control') {
+          const { action, targetId, beatIndex } = body ?? {};
+          const snapshot = workspace.snapshot();
+          if (action === 'overview') {
+            broadcastControl({ action: 'focus', id: null });
+            onExternalControl?.({ action: 'overview' });
+            return json(response, 200, { status: 'overview' });
+          }
+          if (action === 'focus') {
+            const query = typeof targetId === 'string' ? targetId.trim() : '';
+            if (!query) return json(response, 400, { error: 'Provide targetId' });
+            const lower = query.toLowerCase();
+            const match = snapshot.compositions.find(item => item.id === query)
+              ?? snapshot.compositions.find(item => item.title.toLowerCase() === lower)
+              ?? snapshot.compositions.find(item => item.title.toLowerCase().includes(lower) || item.id.toLowerCase().includes(lower));
+            if (!match) return json(response, 404, { error: 'Unknown composition: ' + query });
+            broadcastControl({ action: 'focus', id: match.id });
+            onExternalControl?.({ action: 'focus', id: match.id });
+            return json(response, 200, { status: 'focused', id: match.id, title: match.title });
+          }
+          if (action === 'play') {
+            const beats = snapshot.beats ?? [];
+            if (!beats.length) return json(response, 200, { status: 'no-beats' });
+            const index = Number.isInteger(beatIndex) ? Math.max(0, Math.min(beats.length - 1, beatIndex)) : null;
+            broadcastControl({ action: 'play', beatIndex: index });
+            return json(response, 200, { status: 'playing', beats: beats.length });
+          }
+          if (action === 'pause') {
+            broadcastControl({ action: 'pause' });
+            return json(response, 200, { status: 'paused' });
+          }
+          if (action === 'step') {
+            const beats = snapshot.beats ?? [];
+            if (!Number.isInteger(beatIndex) || beatIndex < 0 || beatIndex >= beats.length) {
+              return json(response, 400, { error: 'Invalid beatIndex' });
+            }
+            broadcastControl({ action: 'step', beatIndex });
+            return json(response, 200, { status: 'stepped', beatIndex });
+          }
+          if (action === 'clear') {
+            onExternalControl?.({ action: 'clear' });
+            workspace.import({ format: 'contextarium-workspace', version: 1, compositions: [] }, workspace.ticket());
+            broadcastStatus({ text: 'Workspace cleared', kind: 'notice' });
+            return json(response, 200, { status: 'cleared' });
+          }
+          return json(response, 400, { error: 'Unknown control action' });
+        }
+        if (apiRoute === 'status') {
+          const kind = ['idle', 'busy', 'notice', 'error'].includes(body?.kind) ? body.kind : 'notice';
+          const text = typeof body?.text === 'string' ? body.text.slice(0, 120) : '';
+          const detail = typeof body?.detail === 'string' && body.detail.trim() ? body.detail.trim().slice(0, 96) : null;
+          const value = detail ? { text, kind, detail } : { text, kind };
+          onExternalStatus?.(value);
+          broadcastStatus(value);
+          return json(response, 200, { ok: true });
+        }
+        return json(response, 404, { error: 'Unknown external bridge route' });
+      }
+
       const [, rendererId, route] = url.pathname.split('/');
       const view = views.get(rendererId);
       if (!view) return json(response, 404, { error: 'Unknown workspace route' });
@@ -101,6 +210,7 @@ export async function startWorkspaceServer({ workspace, activity, onImport, onPr
         if (!view.presentation || value.epoch >= view.presentation.epoch) {
           const { x, y, zoom, width, height, selection, epoch, follow } = value;
           view.presentation = { x, y, zoom, width, height, selection: selection?.slice(0, 80) ?? null, epoch, follow, rendererId };
+          latestPresentation = view.presentation;
           onPresentation(view.presentation);
         }
         return json(response, 200, { ok: true });
@@ -143,12 +253,21 @@ export async function startWorkspaceServer({ workspace, activity, onImport, onPr
         for (const response of view.streams) response.end();
       }
     },
-    broadcastStatus(value) {
-      for (const view of views.values()) {
-          for (const response of view.streams) emit(response, { type: 'status', ...value });
+    broadcastStatus,
+    broadcastControl,
+    configureBridge(enabled) {
+      if (enabled) {
+        bridgeToken ??= randomBytes(32).toString('hex');
+        return { enabled: true, url: origin + '/api', token: bridgeToken };
       }
+      bridgeToken = null;
+      return { enabled: false, url: null, token: null };
+    },
+    bridgeStatus() {
+      return { enabled: Boolean(bridgeToken), url: bridgeToken ? origin + '/api' : null };
     },
     close() {
+      bridgeToken = null;
       unsubscribe();
       for (const view of views.values()) for (const response of view.streams) response.end();
       views.clear();

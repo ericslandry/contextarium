@@ -699,6 +699,22 @@ function connect() {
       pendingInvitation = null;
       showActivity(update.text, update.kind, invite, update.detail ?? null);
     }
+    if (update.type === 'control') {
+      if (update.action === 'focus') {
+        if (update.id === null) overview(false, true);
+        else if (items.get(update.id)?.opacity > 0) focus(update.id, false);
+      } else if (update.action === 'play' && beats.length) {
+        const index = Number.isInteger(update.beatIndex)
+          ? clamp(update.beatIndex, 0, beats.length - 1)
+          : (beatIndex < 0 || beatIndex >= beats.length - 1 ? 0 : beatDetached ? beatIndex : beatIndex + 1);
+        goToBeat(index, { keepPlaying: true });
+      } else if (update.action === 'pause') {
+        stopPlayback();
+      } else if (update.action === 'step' && Number.isInteger(update.beatIndex) &&
+          update.beatIndex >= 0 && update.beatIndex < beats.length) {
+        goToBeat(update.beatIndex);
+      }
+    }
     if (update.type === 'snapshot') {
       if (update.rendererId) rendererId = update.rendererId;
       if (update.demo != null) byId('demo').hidden = !update.demo;

@@ -1,12 +1,13 @@
 # Contextarium roadmap
 
-## Current baseline (0.5.5)
+## Current baseline (0.5.7)
 
 - Native GitHub Copilot Canvas plugin (`contextarium@contextarium`, Canvas ID `contextarium-experiment`) with standalone browser demo from the same runtime.
 - Session-owned authoritative workspace (`prototype/runtime/workspace.mjs`) with generation/revision/freshness fencing, manual import/export, and separate browser-owned presentation state.
 - Shared-document HTML/CSS/SVG/JavaScript spatial renderer with `z` layering, zero-overhead `data-lod` semantic zoom, opt-in `.ct-*` defaults, smooth live transitions, `data-focus` spatial portals, and auto-routing interactive `links` (clickable labels, curves, and endpoint dots).
 - Guided Story Beats (`Prev / Next` + cinematic Play/Pause film mode), clickable update invitations, directional off-screen update compass, active-work progress sweep + live elapsed timer + ambient dust drift, and streamlined quiet navigation chrome.
-- Two-stage fast first paint (`seed` → optional `enrich`) on empty workspaces, pre-warmed fast-model catalog lookup, live drafting empty state, and deterministic Node 24 + headless Edge regressions.
+- Fast chat driving via `/cx` umbrella skill, instant zero-worker `control_canvas` actions (`focus`, `overview`, `play`, `pause`, `step`, `clear`), artifact-triggered `smart` automatic mode, and opt-in token-gated `/api/*` external loopback bridge + `/cx bridge integrate <cli> <goal>` deterministic adapter generation + `push.mjs` CLI.
+- Two-stage fast first paint (`seed` → optional `enrich`) on empty workspaces, pre-warmed fast-model catalog lookup with automatic fallback to inherited routing when catalogs are empty, live drafting empty state, and deterministic Node 24 + headless Edge regressions.
 
 ## Next work
 

@@ -300,7 +300,9 @@ const canvas = createCanvas({
       inputSchema: emptyInput,
       handler: async () => ({
         workspace: workspace.snapshot(), presentation: presentation ?? null, guide, status: activity.text,
-        backgroundAgent: backgroundAgent ?? fastDefault, lastUsage: lastWorkflow?.agents ?? null, lastWorkflow, lastWorkflowFailure,
+        automaticMode: coordinator.mode, externalBridge: server?.bridgeStatus() ?? { enabled: false, url: null },
+        backgroundAgent: backgroundAgent ?? fastDefault,
+        lastUsage: lastWorkflow?.agents ?? null, lastWorkflow, lastWorkflowFailure,
       }),
     },
     {
@@ -337,12 +339,98 @@ const canvas = createCanvas({
       },
     },
     {
-      name: 'set_automatic_composition',
-      description: 'Enable or pause background composition only when the user explicitly requests the setting change. Enabling may consume Copilot model usage on completed conversation turns.',
-      inputSchema: { type: 'object', additionalProperties: false, required: ['enabled'], properties: { enabled: { type: 'boolean' } } },
+      name: 'control_canvas',
+      description: 'Immediately control the open Contextarium canvas without starting a background model run: focus a composition or overview, play/pause/step Story Beats, or clear the workspace.',
+      inputSchema: {
+        type: 'object', additionalProperties: false, required: ['action'],
+        properties: {
+          action: { enum: ['focus', 'overview', 'play', 'pause', 'step', 'clear'] },
+          targetId: { type: ['string', 'null'] },
+          beatIndex: { type: ['integer', 'null'] },
+        },
+      },
+      handler: async ({ input }) => {
+        const { action, targetId, beatIndex } = input ?? {};
+        if (!['focus', 'overview', 'play', 'pause', 'step', 'clear'].includes(action)) {
+          throw new Error('Provide a valid canvas control action');
+        }
+        activated = true;
+        const snapshot = workspace.snapshot();
+        if (action === 'overview') {
+          server?.broadcastControl({ action: 'focus', id: null });
+          return { status: 'overview' };
+        }
+        if (action === 'focus') {
+          const query = typeof targetId === 'string' ? targetId.trim() : '';
+          if (!query) throw new Error('Provide a targetId or title to focus');
+          const lower = query.toLowerCase();
+          const match = snapshot.compositions.find(item => item.id === query)
+            ?? snapshot.compositions.find(item => item.title.toLowerCase() === lower)
+            ?? snapshot.compositions.find(item => item.title.toLowerCase().includes(lower) || item.id.toLowerCase().includes(lower));
+          if (!match) throw new Error('No matching composition found for: ' + query);
+          server?.broadcastControl({ action: 'focus', id: match.id });
+          return { status: 'focused', id: match.id, title: match.title };
+        }
+        if (action === 'play') {
+          const beats = snapshot.beats ?? [];
+          if (!beats.length) return { status: 'no-beats', message: 'This workspace has no Story Beats yet.' };
+          const index = Number.isInteger(beatIndex) ? Math.max(0, Math.min(beats.length - 1, beatIndex)) : null;
+          server?.broadcastControl({ action: 'play', beatIndex: index });
+          return { status: 'playing', beats: beats.length };
+        }
+        if (action === 'pause') {
+          server?.broadcastControl({ action: 'pause' });
+          return { status: 'paused' };
+        }
+        if (action === 'step') {
+          const beats = snapshot.beats ?? [];
+          if (!beats.length) return { status: 'no-beats', message: 'This workspace has no Story Beats yet.' };
+          if (!Number.isInteger(beatIndex) || beatIndex < 0 || beatIndex >= beats.length) {
+            throw new Error('beatIndex must be between 0 and ' + (beats.length - 1));
+          }
+          server?.broadcastControl({ action: 'step', beatIndex });
+          return { status: 'stepped', beatIndex, beat: beats[beatIndex] };
+        }
+        coordinator.reset('Workspace cleared');
+        workspace.import({ format: 'contextarium-workspace', version: 1, compositions: [] }, workspace.ticket());
+        setStatus('Workspace cleared', 'notice');
+        return { status: 'cleared' };
+      },
+    },
+    {
+      name: 'configure_external_bridge',
+      description: 'Enable or disable the opt-in local loopback (/api) push bridge so trusted local scripts, git hooks, test runners, or other agents can update this Contextarium workspace.',
+      inputSchema: {
+        type: 'object', additionalProperties: false,
+        properties: { enabled: { type: 'boolean' } },
+      },
       handler: async ({ input }) => {
         const { enabled } = input ?? {};
+        if (enabled === undefined) return server?.bridgeStatus() ?? { enabled: false, url: null };
         if (typeof enabled !== 'boolean') throw new Error('Provide a boolean enabled value');
+        if (!server) throw new Error('Open the Contextarium canvas before enabling the external bridge');
+        return server.configureBridge(enabled);
+      },
+    },
+    {
+      name: 'set_automatic_composition',
+      description: 'Configure background composition mode ("off", "smart" for artifact-triggered turns, or "always" for every turn; boolean enabled is also accepted). Only use on explicit user request.',
+      inputSchema: {
+        type: 'object', additionalProperties: false,
+        properties: {
+          enabled: { type: 'boolean' },
+          mode: { enum: ['off', 'smart', 'always'] },
+        },
+      },
+      handler: async ({ input }) => {
+        const { enabled, mode } = input ?? {};
+        if (mode !== undefined) {
+          if (!['off', 'smart', 'always'].includes(mode)) throw new Error('Provide mode "off", "smart", or "always"');
+          if (mode !== 'off') activated = true;
+          const automatic = coordinator.configure(mode);
+          return { automatic, mode: coordinator.mode };
+        }
+        if (typeof enabled !== 'boolean') throw new Error('Provide a boolean enabled value or mode ("off", "smart", "always")');
         if (enabled) activated = true;
         const automatic = coordinator.configure(enabled);
         return { automatic };
@@ -355,6 +443,9 @@ const canvas = createCanvas({
       workspace, activity: () => activity,
       onImport: () => { coordinator.reset(); setStatus('Workspace imported'); },
       onPresentation: value => { presentation = value; },
+      onExternalCommit: () => { activity = { text: 'Workspace updated', kind: 'notice' }; },
+      onExternalStatus: value => { activity = value; },
+      onExternalControl: ({ action }) => { if (action === 'clear') coordinator.reset('Workspace cleared'); },
     }).catch(error => { startingServer = undefined; throw error; });
     server = await startingServer;
     if (shutDown) {

@@ -70,6 +70,7 @@ export async function openDemo() {
   });
   return {
     url: server.open('demo'),
+    enableBridge: () => server.configureBridge(true),
     close() { observer.close(); coordinator.close(); server.close(); workspace.close(); },
   };
 }
@@ -77,5 +78,10 @@ export async function openDemo() {
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const demo = await openDemo();
   console.log(demo.url);
+  if (process.argv.includes('--bridge')) {
+    const bridge = demo.enableBridge();
+    console.log('CONTEXTARIUM_URL=' + bridge.url);
+    console.log('CONTEXTARIUM_TOKEN=' + bridge.token);
+  }
   process.once('SIGINT', () => { demo.close(); });
 }
