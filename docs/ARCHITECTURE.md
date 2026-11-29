@@ -1,0 +1,74 @@
+# Contextarium architecture
+
+Contextarium is a native **GitHub Copilot Canvas** plugin that pairs a chat session with an infinite, zoomable HTML/CSS/SVG/JS workspace. The conversation drives understanding; the canvas holds durable spatial artifacts — architecture maps, guided walkthroughs, interactive labs, comparisons, and live external feeds — while the human keeps full control of the camera.
+
+## System overview
+
+```mermaid
+flowchart TB
+    F["Copilot conversation & /cx* skills"]
+    E["Native extension & coordinator"]
+    W["Dynamic Workflow composer"]
+    B["Opt-in loopback /api bridge (push.mjs, CLI watchers)"]
+    S["Session workspace authority"]
+    R["Spatial browser renderer"]
+    X["Playable HTML export + optional narrate.py"]
+
+    F -->|"Completed root turns & explicit intent"| E
+    E -->|"Current context + workspace snapshot"| W
+    W -->|"Validated candidate revision"| E
+    E -->|"Coherent commit"| S
+    B -->|"Token-authenticated commits & controls"| S
+    S -->|"Snapshots & live deltas (SSE)"| R
+    R -->|"Presentation metadata (camera, follow, epoch)"| E
+    S -->|"Self-contained export"| X
+```
+
+### Core components
+
+| File | Responsibility |
+| :--- | :--- |
+| [extension.mjs](../plugins/contextarium/extensions/contextarium/extension.mjs) | Registers the Copilot Canvas (`contextarium-experiment`), native actions (`inspect_workspace`, `request_visualization`, `control_canvas`, `set_automatic_composition`, `configure_external_bridge`, background model controls), and the Dynamic Workflow composer. |
+| [foreground.mjs](../prototype/runtime/foreground.mjs) | Observes completed root conversation turns while ignoring worker/replay/interleaved events. |
+| [coordinator.mjs](../prototype/runtime/coordinator.mjs) | Runs at most one active background composition job, coalesces bursts, cancels superseded runs, handles two-stage `seed → enrich` fast first paint, and enforces `off` / `smart` / `always` automatic modes. |
+| [workspace.mjs](../prototype/runtime/workspace.mjs) | Session-owned authoritative state (`compositions`, `beats`, `links`) with strict schema validation and generation/revision/freshness fencing. |
+| [server.mjs](../prototype/runtime/server.mjs) | Loopback HTTP + SSE server serving the spatial renderer, JSON/HTML exports, and the opt-in token-gated `/api/*` bridge. |
+| [spatial.mjs](../prototype/runtime/spatial.mjs) & [environment.mjs](../prototype/runtime/environment.mjs) | Browser-side spatial renderer: camera physics, arc flights, adaptive grid & parallax dust, `@scope` CSS mounting, `data-lod` semantic zoom, Story Beats, auto-routing clickable `links`, and offline playback. |
+| [push.mjs](../prototype/runtime/push.mjs) | Zero-dependency CLI for the opt-in loopback bridge (`inspect`, `commit`, `card`, `control`, `status`, `diff`, `pr`, `export-html`), including the live ETag-cached GitHub PR watcher. |
+| [export-html.mjs](../prototype/runtime/export-html.mjs) & [narrate.py](../prototype/runtime/narrate.py) | Single-file offline HTML export (inlining fonts, CSS, JS, and workspace data) plus optional OS-agnostic neural MP3 narration synced to Story Beats via `edge-tts`. |
+
+## Core design invariants
+
+1. **Separate workspace authority and browser presentation state:** The session-owned `Workspace` holds the canonical document (`compositions`, `beats`, `links`). The browser alone owns camera position, zoom, selection, auto-focus (`follow`), story playback, and navigation history.
+2. **Three-part freshness fencing:** Every commit checks `(generation, revision, freshness)` — `generation` advances on import/reset, `revision` advances on each commit, and `freshness` advances on new conversation context. Stale or superseded background work is rejected cleanly rather than overwriting newer state.
+3. **Human camera precedence:** Any manual pan, zoom, focus, or story interaction immediately takes camera control and turns `follow` off. Background updates still commit cleanly, but instead of stealing the camera they surface a clickable update invitation and a directional off-screen compass beacon.
+4. **Stable composition IDs:** Updates modify existing panels in place by ID so geometry transitions smoothly and user orientation is preserved across turns.
+
+## Rendering model
+
+- **Shared-document HTML/CSS/SVG/JS:** Each composition is mounted as an independently positioned `<article>` inside `#world`, with integer `z` layering and CSS wrapped in `@scope (#surface-<id>)` for isolation.
+- **Lifecycle hygiene:** Panel scripts execute with `(root, lifecycle)` where `lifecycle` provides an `AbortSignal` (`signal`), `onCleanup(fn)`, and `focus(id)`. Removing or replacing a panel runs its cleanup callbacks deterministically.
+- **Semantic zoom (`data-lod`):** The renderer updates `data-lod="far|mid|near"` on each panel from its projected screen scale (with hysteresis), letting panels crossfade overview vs. detail via built-in `.ct-lod-far` and `.ct-lod-detail` utility classes.
+- **Spatial links & portals:** Workspace `links: [{ from, to, label }]` render as auto-routing curved SVG connectors with clickable labels and endpoint dots; in-panel `[data-focus="<id>"]` attributes create declarative camera portals.
+- **Guided Story Beats:** Workspace `beats: [{ id, caption, narration }]` drive `Prev / Next` stepping, cinematic `▶ Play` film mode, and optional synced `<audio>` narration in exported HTML files.
+- **Authoring instructions:** [prototype/skills/contextarium/SKILL.md](../prototype/skills/contextarium/SKILL.md) is the single shared source of authoring instructions for both the background composer and foreground agents.
+
+## Background model selection
+
+The extension pre-warms the session's model catalog on Canvas open and prefers fast models in order (`mai-code-2-flash`, `claude-haiku-4.5`, `gemini-3.8-flash`) with minimal/low reasoning effort when offered. On hosts or plans where `model.list` is empty or exposes no matching fast candidate (such as Copilot Free automatic routing), it falls back automatically to inherited session routing and records the fallback in `inspect_workspace`.
+
+## Security & trust model
+
+- **Loopback-only & browser-isolated:** `server.mjs` binds strictly to `127.0.0.1`, validates `Host` (`421`) to block DNS rebinding, and validates `Origin` (`403`) on browser mutations. The browser page receives no Copilot SDK client, session credentials, or native tool/shell dispatch path.
+- **Opt-in external bridge (`/api/*`):** Disabled by default. When enabled, requires a per-session 256-bit bearer token verified with `timingSafeEqual`, rejects any request carrying a browser `Origin` header (`403`), caps request bodies at 8 MB (`413`), and revokes the token immediately when disabled or when the session closes. `push.mjs` refuses to send bridge tokens to non-loopback URLs and validates git refs and GitHub `owner/repo` / SHA inputs before calling `git` or `gh`.
+- **Trusted executable compositions:** Copilot-authored panels and explicitly confirmed JSON imports execute HTML/CSS/SVG/JS in the canvas document by design, under Copilot's host permission model. Import prompts explicitly warn that workspace files contain executable content.
+
+## Testing & verification
+
+Run the deterministic Node 24 + headless Edge test suite from the repository root:
+
+```sh
+node --test prototype/tests/*.test.mjs
+```
+
+Set `CONTEXTARIUM_BROWSER` if Chromium/Edge is not installed at the default Windows Edge path.

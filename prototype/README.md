@@ -47,4 +47,4 @@ Set `CONTEXTARIUM_BROWSER` to select a Chromium/Edge binary if not at the defaul
 
 - [Copilot Desktop install & `/cx*` guide](../docs/COPILOT-PLUGIN.md)
 - [Canonical authoring skill](skills/contextarium/SKILL.md)
-- [Prototype architecture](../docs/REDESIGN-PROTOTYPE.md)
+- [Architecture & security](../docs/ARCHITECTURE.md)

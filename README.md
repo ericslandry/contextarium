@@ -60,5 +60,5 @@ Set `CONTEXTARIUM_BROWSER` if Chromium/Edge is not at the default Windows Edge p
 ## Documentation map
 
 - **Using Contextarium:** [Copilot plugin guide](docs/COPILOT-PLUGIN.md) · [Local demo & controls](prototype/README.md) · [Roadmap](docs/ROADMAP.md)
-- **Authoring & Architecture:** [Canonical authoring skill](prototype/skills/contextarium/SKILL.md) · [Current architecture](docs/REDESIGN-PROTOTYPE.md) · [Design spec](docs/REDESIGN.md)
+- **Authoring & Architecture:** [Architecture & security](docs/ARCHITECTURE.md) · [Canonical authoring skill](prototype/skills/contextarium/SKILL.md)
 - **Compatibility & history:** Older declarative scenes (`0.2.0` format) remain viewable via the [0.2.0 release branch](https://github.com/ericslandry/contextarium/tree/release/contextarium-0.2.0). Historical validation reports and design research remain preserved in git history (see [commit `2d550b2`](https://github.com/ericslandry/contextarium/tree/2d550b2/docs/history)).
