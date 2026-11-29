@@ -7,7 +7,7 @@ import { Coordinator, isVisualArtifact } from '../runtime/coordinator.mjs';
 import { observeForeground } from '../runtime/foreground.mjs';
 import { startWorkspaceServer } from '../runtime/server.mjs';
 import { exportStandaloneHtml } from '../runtime/export-html.mjs';
-import { apiRequest, buildGitDiffCandidate, buildPrCandidate, ghApiGet, parsePrTarget, resolvePrTarget, watchPr } from '../runtime/push.mjs';
+import { apiRequest, assertLoopbackUrl, buildGitDiffCandidate, buildPrCandidate, ghApiGet, parsePrTarget, resolvePrTarget, watchPr } from '../runtime/push.mjs';
 
 const card = (id, props = {}) => ({ id, title: id, x: 0, y: 0, width: 200, height: 120, html: '<h1>' + id + '</h1>', ...props });
 const document = (...compositions) => ({ format: 'contextarium-workspace', version: 1, compositions });
@@ -338,6 +338,47 @@ test('external loopback bridge is opt-in, rejects browser origins and bad tokens
     // Disabling revokes the token immediately.
     assert.deepEqual(server.configureBridge(false), { enabled: false, url: null, token: null });
     assert.equal((await fetch(bridge.url + '/workspace', { headers: { Authorization: 'Bearer ' + bridge.token } })).status, 404);
+  } finally {
+    server.close();
+  }
+});
+
+test('security hardening rejects non-loopback bridge URLs, invalid repo paths, and non-object JSON payloads', async () => {
+  // Never send bearer tokens outside loopback.
+  assert.equal(assertLoopbackUrl('http://127.0.0.1:4321/api/'), 'http://127.0.0.1:4321/api');
+  assert.equal(assertLoopbackUrl('http://localhost:4321/api'), 'http://localhost:4321/api');
+  assert.throws(() => assertLoopbackUrl('https://evil.example/api'), /non-loopback/i);
+  assert.throws(() => assertLoopbackUrl('http://192.168.1.5:4321/api'), /non-loopback/i);
+  await assert.rejects(() => apiRequest('https://evil.example/api', 'secret-token', 'workspace'), /non-loopback/i);
+
+  // Reject path traversal and query injection in GitHub repo names.
+  assert.throws(() => parsePrTarget('42', '../victim'), /Invalid GitHub repository/);
+  assert.throws(() => parsePrTarget('42', 'owner/..'), /Invalid GitHub repository/);
+  assert.throws(() => parsePrTarget('42', 'owner/repo?foo=bar'), /Invalid GitHub repository/);
+  assert.throws(() => parsePrTarget('owner/..#42'), /Invalid GitHub repository/);
+
+  // Bridge rejects non-object JSON payloads and sets hardening headers on /api/export.html.
+  const workspace = new Workspace('sec', document(card('one')));
+  const server = await startWorkspaceServer({
+    workspace, activity: () => ({ text: 'Ready', kind: 'idle' }), onImport: () => {}, onPresentation: () => {},
+  });
+  server.open('view');
+  try {
+    const bridge = server.configureBridge(true);
+    const badPayload = await fetch(bridge.url + '/commit', {
+      method: 'POST',
+      headers: { Authorization: 'Bearer ' + bridge.token, 'Content-Type': 'application/json' },
+      body: 'null',
+    });
+    assert.equal(badPayload.status, 400);
+    assert.equal(badPayload.headers.get('x-content-type-options'), 'nosniff');
+
+    const exported = await fetch(bridge.url + '/export.html', {
+      headers: { Authorization: 'Bearer ' + bridge.token },
+    });
+    assert.equal(exported.status, 200);
+    assert.equal(exported.headers.get('x-content-type-options'), 'nosniff');
+    assert.equal(exported.headers.get('referrer-policy'), 'no-referrer');
   } finally {
     server.close();
   }

@@ -35,8 +35,38 @@ function parseFlags(args) {
   return { flags, rest };
 }
 
+const loopbackHosts = new Set(['127.0.0.1', 'localhost', '::1', '[::1]']);
+const repoPattern = /^[a-zA-Z0-9._-]+\/[a-zA-Z0-9._-]+$/;
+const shaPattern = /^[0-9a-f]{7,64}$/i;
+const maxStdinBytes = 8_000_000;
+
+export function assertLoopbackUrl(baseUrl) {
+  let parsed;
+  try {
+    parsed = new URL(baseUrl);
+  } catch {
+    throw new Error('Invalid Contextarium bridge URL');
+  }
+  if (parsed.protocol !== 'http:' || !loopbackHosts.has(parsed.hostname.toLowerCase())) {
+    throw new Error('Refusing to send bridge token to non-loopback URL: ' + parsed.origin);
+  }
+  return parsed.href.replace(/\/+$/, '');
+}
+
+function validateRepo(repo) {
+  if (typeof repo !== 'string' || !repoPattern.test(repo)) {
+    throw new Error('Invalid GitHub repository (expected owner/repo): ' + repo);
+  }
+  const [owner, name] = repo.split('/');
+  if (owner === '.' || owner === '..' || name === '.' || name === '..') {
+    throw new Error('Invalid GitHub repository: ' + repo);
+  }
+  return repo;
+}
+
 export async function apiRequest(baseUrl, token, path, body) {
-  const url = baseUrl.replace(/\/+$/, '') + '/' + path.replace(/^\/+/, '');
+  const safeBase = assertLoopbackUrl(baseUrl);
+  const url = safeBase + '/' + path.replace(/^\/+/, '');
   const response = await fetch(url, {
     method: body === undefined ? 'GET' : 'POST',
     headers: {
@@ -129,19 +159,19 @@ export function buildGitDiffCandidate(numstatOutput, branch = 'working tree') {
 export function parsePrTarget(target, repoFlag = null) {
   if (typeof target !== 'string' || !target.trim()) throw new Error('Provide a PR number or GitHub PR URL');
   const raw = target.trim();
-  const urlMatch = raw.match(/^https?:\/\/[^/]+\/([^/]+\/[^/]+)\/pull\/(\d+)/i);
-  if (urlMatch) return { repo: urlMatch[1], number: Number(urlMatch[2]) };
-  const shortMatch = raw.match(/^([^/\s#]+\/[^/\s#]+)#(\d+)$/);
-  if (shortMatch) return { repo: shortMatch[1], number: Number(shortMatch[2]) };
+  const urlMatch = raw.match(/^https?:\/\/[^/]+\/([^/?#]+\/[^/?#]+)\/pull\/(\d+)(?:[/?#]|$)/i);
+  if (urlMatch) return { repo: validateRepo(urlMatch[1]), number: Number(urlMatch[2]) };
+  const shortMatch = raw.match(/^([^/\s#?]+\/[^/\s#?]+)#(\d+)$/);
+  if (shortMatch) return { repo: validateRepo(shortMatch[1]), number: Number(shortMatch[2]) };
   const numMatch = raw.match(/^#?(\d+)$/);
-  if (numMatch) return { repo: repoFlag ?? null, number: Number(numMatch[1]) };
+  if (numMatch) return { repo: repoFlag ? validateRepo(repoFlag) : null, number: Number(numMatch[1]) };
   throw new Error('Expected a PR number (e.g. 42), owner/repo#42, or GitHub PR URL');
 }
 
 export function resolvePrTarget({ target, repoFlag = null, cwd = process.cwd(), runGh = defaultRunGh } = {}) {
   if (typeof target === 'string' && target.trim()) {
     const parsed = parsePrTarget(target, repoFlag);
-    const repo = parsed.repo ?? runGh(['repo', 'view', '--json', 'nameWithOwner', '-q', '.nameWithOwner'], cwd).trim();
+    const repo = parsed.repo ?? validateRepo(runGh(['repo', 'view', '--json', 'nameWithOwner', '-q', '.nameWithOwner'], cwd).trim());
     return { repo, number: parsed.number };
   }
   let raw;
@@ -154,7 +184,7 @@ export function resolvePrTarget({ target, repoFlag = null, cwd = process.cwd(), 
   const info = JSON.parse(raw);
   if (info?.url) return parsePrTarget(info.url, repoFlag);
   if (Number.isInteger(info?.number)) {
-    const repo = repoFlag ?? runGh(['repo', 'view', '--json', 'nameWithOwner', '-q', '.nameWithOwner'], cwd).trim();
+    const repo = validateRepo(repoFlag ?? runGh(['repo', 'view', '--json', 'nameWithOwner', '-q', '.nameWithOwner'], cwd).trim());
     return { repo, number: info.number };
   }
   throw new Error('Could not determine pull request from current branch. Pass a PR number or GitHub PR URL.');
@@ -476,7 +506,8 @@ export async function watchPr({
         if (!previous) await api(baseUrl, token, 'status', { kind: 'busy', text: 'Syncing PR #' + num, detail: repo });
         const prChanged = poll('pr', `repos/${repo}/pulls/${num}`);
         const filesChanged = poll('files', `repos/${repo}/pulls/${num}/files?per_page=100`);
-        const headSha = cache.pr.data?.head?.sha;
+        const headSha = typeof cache.pr.data?.head?.sha === 'string' && shaPattern.test(cache.pr.data.head.sha)
+          ? cache.pr.data.head.sha : null;
         const checksChanged = headSha ? poll('checks', `repos/${repo}/commits/${headSha}/check-runs?per_page=100`, d => d.check_runs ?? []) : false;
         const reviewsChanged = poll('reviews', `repos/${repo}/pulls/${num}/reviews?per_page=30`);
         const commentsChanged = poll('comments', `repos/${repo}/issues/${num}/comments?per_page=20`);
@@ -527,7 +558,12 @@ export async function watchPr({
 
 async function readStdin() {
   const chunks = [];
-  for await (const chunk of process.stdin) chunks.push(chunk);
+  let size = 0;
+  for await (const chunk of process.stdin) {
+    size += chunk.length;
+    if (size > maxStdinBytes) throw new Error('Standard input exceeds 8 MB limit');
+    chunks.push(chunk);
+  }
   return Buffer.concat(chunks).toString('utf8');
 }
 
@@ -591,8 +627,11 @@ async function main() {
   if (command === 'diff') {
     const cwd = flags.cwd ?? process.cwd();
     const ref = rest[0] ?? 'HEAD';
+    if (typeof ref !== 'string' || !ref.trim() || ref.startsWith('-')) {
+      throw new Error('Invalid git revision reference: ' + ref);
+    }
     const branch = execFileSync('git', ['rev-parse', '--abbrev-ref', 'HEAD'], { cwd, encoding: 'utf8' }).trim();
-    const numstat = execFileSync('git', ['diff', '--numstat', ref], { cwd, encoding: 'utf8' });
+    const numstat = execFileSync('git', ['diff', '--numstat', ref, '--'], { cwd, encoding: 'utf8' });
     await apiRequest(baseUrl, token, 'status', { kind: 'busy', text: 'Mapping git diff', detail: branch });
     const candidate = buildGitDiffCandidate(numstat, branch);
     const result = await apiRequest(baseUrl, token, 'commit', candidate);
@@ -613,7 +652,8 @@ async function main() {
   }
   if (command === 'export-html') {
     const out = rest[0] ?? 'contextarium-explainer.html';
-    const response = await fetch(baseUrl.replace(/\/+$/, '') + '/export.html', {
+    const safeBase = assertLoopbackUrl(baseUrl);
+    const response = await fetch(safeBase + '/export.html', {
       headers: { Authorization: 'Bearer ' + token },
     });
     if (!response.ok) throw new Error('HTML export failed (' + response.status + ')');

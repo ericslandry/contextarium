@@ -16,20 +16,32 @@ const files = {
 };
 const fontCache = new Map();
 
+const maxStreamsPerView = 16;
+
 async function requestJson(request) {
   if (!request.headers['content-type']?.startsWith('application/json')) throw new Error('Expected JSON');
   const chunks = [];
   let size = 0;
   for await (const chunk of request) {
     size += chunk.length;
-    if (size > 8_000_000) throw new Error('Request is too large');
+    if (size > 8_000_000) {
+      const error = new Error('Request is too large');
+      error.statusCode = 413;
+      throw error;
+    }
     chunks.push(chunk);
   }
-  return JSON.parse(Buffer.concat(chunks).toString('utf8'));
+  const value = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Expected JSON object');
+  return value;
 }
 
 function json(response, code, value) {
-  response.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+  response.writeHead(code, {
+    'Content-Type': 'application/json',
+    'Cache-Control': 'no-store',
+    'X-Content-Type-Options': 'nosniff',
+  });
   response.end(JSON.stringify(value));
 }
 
@@ -91,6 +103,8 @@ export async function startWorkspaceServer({ workspace, activity, onImport, onPr
             'Content-Type': 'text/html; charset=utf-8',
             'Cache-Control': 'no-store',
             'Content-Disposition': 'attachment; filename="contextarium-explainer.html"',
+            'X-Content-Type-Options': 'nosniff',
+            'Referrer-Policy': 'no-referrer',
           });
           return response.end(html);
         }
@@ -202,8 +216,15 @@ export async function startWorkspaceServer({ workspace, activity, onImport, onPr
       }
       if (request.method === 'GET' && route === 'events') {
         response.writeHead(200, {
-          'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-store',
+          'Content-Type': 'text/event-stream; charset=utf-8',
+          'Cache-Control': 'no-store',
+          'X-Content-Type-Options': 'nosniff',
         });
+        while (view.streams.size >= maxStreamsPerView) {
+          const oldest = view.streams.values().next().value;
+          view.streams.delete(oldest);
+          oldest.end();
+        }
         view.streams.add(response);
         response.on('close', () => view.streams.delete(response));
         emit(response, { type: 'snapshot', snapshot: workspace.snapshot(), rendererId, demo: Boolean(demo) });
@@ -249,7 +270,7 @@ export async function startWorkspaceServer({ workspace, activity, onImport, onPr
       }
       return json(response, 404, { error: 'Unknown workspace route' });
     } catch (error) {
-      if (!response.headersSent) json(response, 400, { error: error.message });
+      if (!response.headersSent) json(response, error.statusCode ?? 400, { error: error.message });
       else response.end();
     }
   });
