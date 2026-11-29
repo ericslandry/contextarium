@@ -64,3 +64,7 @@ Set `CONTEXTARIUM_BROWSER` if Chromium/Edge is not at the default Windows Edge p
 - [Architecture & security](docs/ARCHITECTURE.md) — System design, invariants, and trust boundaries
 - [Authoring guide](prototype/skills/contextarium/SKILL.md) — Shared spatial composition instructions
 - [Roadmap](docs/ROADMAP.md) — Current baseline and upcoming work
+
+## License
+
+[MIT](LICENSE). Self-hosted fonts in `prototype/runtime/fonts/` are licensed under the SIL Open Font License 1.1.
