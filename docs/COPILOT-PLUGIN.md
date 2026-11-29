@@ -13,7 +13,7 @@ The separate `contextarium-redesign` preview can be uninstalled when you have fi
 
 ## Background model
 
-Contextarium tries MAI Code 2 Flash first, then Claude Haiku 4.5, followed by Gemini 3.8 Flash. It requests minimal or low reasoning when offered. On hosts or plans that do not expose selectable fast models (such as Copilot Free automatic routing, where `model.list` returns an empty catalog), Contextarium falls back automatically to the session's inherited Copilot routing and records the fallback in `inspect_workspace`. You can still ask Copilot to set a canvas-only override or restore automatic fast model selection for the session. See the [background model experiment](history/BACKGROUND-MODEL-EXPERIMENT.md).
+Contextarium tries MAI Code 2 Flash first, then Claude Haiku 4.5, followed by Gemini 3.8 Flash. It requests minimal or low reasoning when offered. On hosts or plans that do not expose selectable fast models (such as Copilot Free automatic routing, where `model.list` returns an empty catalog), Contextarium falls back automatically to the session's inherited Copilot routing and records the fallback in `inspect_workspace`. You can still ask Copilot to set a canvas-only override or restore automatic fast model selection for the session.
 
 ## Drive from chat with `/cx*` skills
 
@@ -33,7 +33,7 @@ Use `/contextarium:feedback <details>` in the Copilot app to draft a bug report 
 
 ## Composition failures
 
-The canvas activity indicator shows the error or termination reason Copilot returns. The existing workspace is preserved, and a later composition request can proceed. The native `inspect_workspace` action reports the most recent attempt and the most recent failure for this session. Copilot's Dynamic Workflow details also show run time and usage when available. See the [0.4.1 reliability notes](history/WORKFLOW-RELIABILITY.md).
+The canvas activity indicator shows the error or termination reason Copilot returns. The existing workspace is preserved, and a later composition request can proceed. The native `inspect_workspace` action reports the most recent attempt and the most recent failure for this session. Copilot's Dynamic Workflow details also show run time and usage when available.
 
 ## Workspace compatibility and rollback
 
@@ -50,4 +50,4 @@ copilot plugin install contextarium@contextarium
 copilot plugin update contextarium@contextarium
 ```
 
-The extension targets Copilot Desktop with native Canvas and Dynamic Workflows. See the [implementation report](history/REDESIGN-IMPLEMENTATION.md) for verified host behavior and limitations.
+The extension targets Copilot Desktop with native Canvas and Dynamic Workflows.
