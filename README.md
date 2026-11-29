@@ -2,6 +2,8 @@
 
 **Contextarium** is a living spatial canvas plugin for **GitHub Copilot Desktop**. Instead of burying architecture maps, comparisons, simulations, and PR reviews in a scrolling chat log, Copilot composes interactive HTML/CSS/SVG/JS panels on an infinite zoomable canvas — while you stay in full control of the camera.
 
+![Contextarium spatial canvas showing a linked architecture diagram, interactive simulation instrument, semantic zoom detail, and Story Beats bar](docs/preview.png)
+
 ## What you can do
 
 - **Spatial explanations & Story Beats:** Pan and zoom across linked compositions, dive into nested detail with automatic semantic zoom (`data-lod`), and step or play through guided Story Beats (`▶ Play`).
