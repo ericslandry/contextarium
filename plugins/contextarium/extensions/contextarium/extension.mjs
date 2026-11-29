@@ -95,6 +95,7 @@ let lastWorkflowFailure = null;
 const fastDefault = Object.freeze({ mode: 'fast' });
 let backgroundAgent = null;
 let cachedFastAgent = null;
+let cachedCatalogEmpty = false;
 let warmingFastAgent = null;
 let shutDown = false;
 let activated = false;
@@ -123,6 +124,7 @@ async function modelCatalog() {
       model.billing?.tokenPrices?.longContext ? ['long_context'] : [])],
   }));
   cachedFastAgent = matchingFastModels(models)[0]?.settings ?? null;
+  cachedCatalogEmpty = models.length === 0;
   return {
     models,
     priceCategories: modelPriceCategories ?? [],
@@ -208,6 +210,7 @@ async function collectRunDetail(diagnostic, cancellation) {
 
 async function compose(input, signal, timing) {
   let agentOptions = backgroundAgent;
+  let fallback = null;
   const compact = {
     ...input,
     workspace: {
@@ -242,8 +245,12 @@ async function compose(input, signal, timing) {
         await modelCatalog();
         signal.throwIfAborted();
       }
-      agentOptions = cachedFastAgent;
-      if (!agentOptions) throw new Error('No fast canvas model is available in this Copilot session');
+      if (cachedFastAgent) {
+        agentOptions = cachedFastAgent;
+      } else {
+        agentOptions = {};
+        fallback = cachedCatalogEmpty ? 'empty-model-catalog' : 'no-fast-candidate';
+      }
     }
     const admitting = performance.now();
     run = await session.workflow.start(workflow, { args: { ...compact, agentOptions }, notifyOnComplete: false, logPhaseNames: false });
@@ -267,7 +274,7 @@ async function compose(input, signal, timing) {
       status: signal.aborted ? 'cancelled' : result?.status ?? 'error',
       hostStatus: result?.status ?? null,
       elapsedMs: Math.round(performance.now() - started),
-      admissionMs, timing, agentOptions: agentOptions ?? {},
+      admissionMs, timing, agentOptions: agentOptions ?? {}, fallback,
       error: result?.error ?? (signal.aborted ? null : failureMessage ?? null),
       reason: result?.reason ?? (signal.aborted ? errorMessage(signal.reason) : null),
       failure: result?.failure ?? null,

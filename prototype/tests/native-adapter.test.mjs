@@ -177,23 +177,28 @@ test('native adapter publishes workflow results, reports failures, and recovers 
     assert.equal((await inspect()).workspace.compositions.some(item => item.id === 'result-7'), false);
 
     assert.deepEqual(await invoke('set_background_model', { mode: 'fast' }), { backgroundAgent: { mode: 'fast' } });
+    fixture.models = [];
+    await invoke('request_visualization', { intent: 'Empty catalog fallback' });
+    const emptyFallback = await eventually(() => events.find(message => message.type === 'delta' && message.revision === 5));
+    assert.equal(emptyFallback.upsert[0].id, 'result-9');
+    assert.equal(Object.hasOwn(fixture.jobs[8].agent, 'model'), false);
+    assert.equal((await inspect()).lastWorkflow.fallback, 'empty-model-catalog');
+
     fixture.models = [{ id: 'conversation-model' }];
-    const beforeUnavailable = (await inspect()).workspace;
-    await invoke('request_visualization', { intent: 'Unavailable fast model' });
-    await eventually(() => events.some(message => message.type === 'status' && message.kind === 'error' &&
-      message.text === 'No fast canvas model is available in this Copilot session'));
-    assert.equal(fixture.jobs.length, 8);
-    assert.equal((await inspect()).lastWorkflowFailure.runId, null);
-    assert.deepEqual((await inspect()).workspace, beforeUnavailable);
+    await invoke('request_visualization', { intent: 'Unavailable fast model fallback' });
+    await eventually(() => events.find(message => message.type === 'delta' && message.revision === 6));
+    assert.equal(Object.hasOwn(fixture.jobs[9].agent, 'model'), false);
+    assert.equal((await inspect()).lastWorkflow.fallback, 'no-fast-candidate');
 
     fixture.models = [{ id: 'gemini-3.8-flash' }, { id: 'claude-haiku-4.5', supportedReasoningEfforts: ['medium', 'low'] }];
     await invoke('request_visualization', { intent: 'Use the first available fast alternative' });
-    await eventually(() => events.find(message => message.type === 'delta' && message.revision === 5));
-    assert.equal(fixture.jobs[8].agent.model, 'claude-haiku-4.5');
-    assert.equal(fixture.jobs[8].agent.reasoningEffort, 'low');
+    await eventually(() => events.find(message => message.type === 'delta' && message.revision === 7));
+    assert.equal(fixture.jobs[10].agent.model, 'claude-haiku-4.5');
+    assert.equal(fixture.jobs[10].agent.reasoningEffort, 'low');
+    assert.equal((await inspect()).lastWorkflow.fallback, null);
 
     await invoke('request_visualization', { intent: 'Cancel this update on shutdown' });
-    const shutdownJob = await eventually(() => fixture.jobs[9]);
+    const shutdownJob = await eventually(() => fixture.jobs[11]);
     event('session.shutdown');
     await eventually(() => shutdownJob.controller.signal.aborted);
     assert.equal(shutdownJob.cancelCount, 1);
