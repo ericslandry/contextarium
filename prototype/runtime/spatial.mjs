@@ -6,13 +6,21 @@ const viewport = byId('viewport');
 const controls = byId('canvas-controls');
 const world = byId('world');
 const empty = byId('empty');
+const emptyTitle = byId('empty-title');
+const emptyBody = byId('empty-body');
+const story = byId('story');
+const beatPrev = byId('beat-prev');
+const beatNext = byId('beat-next');
+const beatCurrent = byId('beat-current');
+const beatIndexLabel = byId('beat-index');
+const beatCaption = byId('beat-caption');
 const activity = byId('activity');
 const status = byId('status');
+const activityAction = byId('activity-action');
 const motion = matchMedia('(prefers-reduced-motion: reduce)');
 const drawBackdrop = createBackdrop(byId('backdrop'));
 const items = new Map();
 const mounted = new Map();
-const breadcrumbs = [];
 const minZoom = 0.002;
 const maxZoom = 64;
 const clamp = (value, low, high) => Math.min(high, Math.max(low, value));
@@ -27,6 +35,10 @@ let epoch = 0;
 let overviewMode = true;
 let camera = { x: 0, y: 0, zoom: 1 };
 let chromeInset = 0;
+let storyInset = 0;
+let beats = [];
+let beatIndex = -1;
+let beatDetached = false;
 let history = [];
 let historyIndex = -1;
 let animation = 0;
@@ -34,6 +46,9 @@ let pendingDraw = 0;
 let pendingReport = 0;
 let wheelHistory = 0;
 let activityTimeout;
+let activityTarget = null;
+let pendingInvitation = null;
+let activityPinned = false;
 let space = false;
 let selectingText = false;
 let pendingDrag;
@@ -41,13 +56,53 @@ let drag;
 let pinch;
 const touches = new Map();
 
-function showActivity(text, kind = 'notice') {
+function computeLod(effective, previous) {
+  if (previous === 'far') return effective >= 0.28 ? (effective >= 0.58 ? 'near' : 'mid') : 'far';
+  if (previous === 'near') return effective < 0.52 ? (effective < 0.24 ? 'far' : 'mid') : 'near';
+  if (previous === 'mid') return effective < 0.24 ? 'far' : effective >= 0.58 ? 'near' : 'mid';
+  return effective < 0.26 ? 'far' : effective < 0.55 ? 'mid' : 'near';
+}
+
+function updateLod(entry, item) {
+  const lod = computeLod(item.scale * camera.zoom, entry.lod);
+  if (lod !== entry.lod) {
+    entry.lod = lod;
+    entry.node.dataset.lod = lod;
+  }
+}
+
+function scheduleActivityHide(duration) {
+  clearTimeout(activityTimeout);
+  if (!activityPinned) activityTimeout = setTimeout(() => showActivity('', 'idle'), duration);
+}
+
+function updateEmptyState(kind, detail) {
+  const drafting = kind === 'busy' && status.textContent !== 'Connecting' && status.textContent !== 'Reconnecting';
+  empty.dataset.state = drafting ? 'drafting' : 'idle';
+  emptyTitle.textContent = drafting ? 'Drafting workspace…' : 'Your workspace is empty';
+  emptyBody.textContent = drafting
+    ? (detail || 'Sketching the first visual from this conversation.')
+    : 'Ask Copilot to visualize something from this conversation, or import a workspace.';
+}
+
+function showActivity(text, kind = 'notice', targetId = null, detail = null) {
   clearTimeout(activityTimeout);
   activity.dataset.kind = kind;
   const message = kind === 'idle' ? '' : text;
   if (status.textContent !== message) status.textContent = message;
+  updateEmptyState(kind, detail);
+  const item = kind === 'notice' && targetId ? items.get(targetId) : null;
+  activityTarget = item?.opacity > 0 ? item.id : null;
+  if (activityTarget) {
+    activityAction.textContent = 'View ' + item.title + ' →';
+    activityAction.setAttribute('aria-label', 'Fly to ' + item.title);
+    activityAction.hidden = false;
+  } else {
+    activityAction.hidden = true;
+    activityAction.textContent = '';
+  }
   if (kind === 'notice' || kind === 'error') {
-    activityTimeout = setTimeout(() => showActivity('', 'idle'), kind === 'error' ? 7500 : 3000);
+    scheduleActivityHide(kind === 'error' ? 7500 : activityTarget ? 6000 : 3000);
   }
 }
 
@@ -64,6 +119,10 @@ function draw() {
   const x = width / 2 - camera.x * camera.zoom;
   const y = height / 2 - camera.y * camera.zoom;
   world.style.transform = `translate(${x}px,${y}px) scale(${camera.zoom})`;
+  for (const [id, entry] of mounted) {
+    const item = items.get(id);
+    if (item) updateLod(entry, item);
+  }
   drawBackdrop(camera, width, height, x, y, Boolean(animation), motion.matches);
 }
 
@@ -89,13 +148,62 @@ function report() {
   }, 70);
 }
 
+function syncFollowButton() {
+  const button = byId('follow');
+  button.setAttribute('aria-pressed', String(follow));
+  const state = button.querySelector('.toggle-state');
+  if (state) state.textContent = follow ? 'On' : 'Off';
+}
+
 function takeControl() {
   stopAnimation();
   overviewMode = false;
   follow = false;
   epoch++;
-  byId('follow').setAttribute('aria-pressed', 'false');
+  if (beats.length && !beatDetached) {
+    beatDetached = true;
+    updateStory();
+  }
+  syncFollowButton();
   report();
+}
+
+function updateStory() {
+  const visible = beats.length > 0;
+  story.hidden = !visible;
+  viewport.classList.toggle('has-story', visible);
+  storyInset = visible ? Math.min((story.offsetHeight || 42) + 22, viewport.clientHeight / 3) : 0;
+  if (!visible) return;
+  const active = beatIndex >= 0 && beatIndex < beats.length ? beatIndex : 0;
+  beatIndexLabel.textContent = beatIndex >= 0 ? (beatIndex + 1) + ' / ' + beats.length : 'Tour · ' + beats.length;
+  beatCaption.textContent = beats[active].caption;
+  story.dataset.detached = String(beatDetached || beatIndex < 0);
+  beatPrev.disabled = beatIndex <= 0;
+  beatNext.disabled = beatIndex >= beats.length - 1;
+}
+
+function setBeats(nextBeats, reset = false) {
+  beats = Array.isArray(nextBeats) ? nextBeats : [];
+  if (reset || beatIndex >= beats.length) {
+    if (beats.length && beats[0].id === null && overviewMode) {
+      beatIndex = 0;
+      beatDetached = false;
+    } else {
+      beatIndex = -1;
+      beatDetached = false;
+    }
+  }
+  updateStory();
+}
+
+function goToBeat(index) {
+  if (index < 0 || index >= beats.length) return;
+  const beat = beats[index];
+  beatIndex = index;
+  if (beat.id === null) overview(true, true);
+  else focus(beat.id, true);
+  beatDetached = false;
+  updateStory();
 }
 
 function record() {
@@ -143,57 +251,17 @@ function fit(values) {
   const right = Math.max(...values.map(item => item.x + item.width * item.scale));
   const bottom = Math.max(...values.map(item => item.y + item.height * item.scale));
   const margin = Math.min(100, viewport.clientWidth * 0.12);
-  const availableHeight = viewport.clientHeight - chromeInset;
+  const availableHeight = viewport.clientHeight - chromeInset - storyInset;
   const zoom = clamp(Math.min((viewport.clientWidth - margin) / (right - left),
     (availableHeight - Math.min(margin, availableHeight * 0.2)) / (bottom - top)), minZoom, maxZoom);
   return {
-    x: (left + right) / 2, y: (top + bottom) / 2 - chromeInset / (2 * zoom), zoom,
+    x: (left + right) / 2, y: (top + bottom) / 2 - (chromeInset - storyInset) / (2 * zoom), zoom,
   };
-}
-
-function updateBreadcrumbs() {
-  const trail = byId('breadcrumbs');
-  const base = byId('workspace-crumb');
-  const previous = breadcrumbs.at(-1)?.button ?? base;
-  const path = [];
-  for (let item = items.get(selected); item; item = items.get(item.parent)) path.unshift(item);
-
-  let shared = 0;
-  while (shared < breadcrumbs.length && breadcrumbs[shared].id === path[shared]?.id) shared++;
-
-  const active = document.activeElement;
-  let restoreFocus = false;
-  for (const { button, separator } of breadcrumbs.splice(shared)) {
-    if (button === active) restoreFocus = true;
-    button.remove();
-    separator.remove();
-  }
-  for (const { id } of path.slice(shared)) {
-    const separator = document.createElement('span');
-    separator.textContent = '›';
-    separator.setAttribute('aria-hidden', 'true');
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.addEventListener('click', () => focus(id, true));
-    trail.append(separator, button);
-    breadcrumbs.push({ id, button, separator });
-  }
-  for (const [index, { button }] of breadcrumbs.entries()) {
-    if (button.textContent !== path[index].title) button.textContent = path[index].title;
-  }
-  const current = breadcrumbs.at(-1)?.button ?? base;
-  if (previous !== current) {
-    previous.removeAttribute('aria-current');
-    current.setAttribute('aria-current', 'location');
-    if (!trail.contains(active)) trail.scrollLeft = trail.scrollWidth;
-  }
-  if (restoreFocus) (breadcrumbs[shared - 1]?.button ?? base).focus();
 }
 
 function select(id) {
   selected = id && items.get(id)?.opacity > 0 ? id : null;
   for (const [key, entry] of mounted) entry.node.setAttribute('aria-current', key === selected ? 'true' : 'false');
-  updateBreadcrumbs();
   byId('jump').value = selected ?? '';
   report();
 }
@@ -230,6 +298,10 @@ function overview(manual = true, animate = true) {
 function focus(id, manual) {
   const item = items.get(id);
   if (!item || item.opacity === 0) return;
+  if (id === activityTarget) {
+    activityPinned = false;
+    showActivity('', 'idle');
+  }
   if (manual) takeControl();
   overviewMode = false;
   select(id);
@@ -246,7 +318,7 @@ function applyMount(item) {
     root.className = 'composition-surface';
     node.append(root);
     world.append(node);
-    entry = { node, root, source: null, dispose: () => {} };
+    entry = { node, root, source: null, lod: null, dispose: () => {} };
     mounted.set(item.id, entry);
   }
   const { node, root } = entry;
@@ -255,6 +327,7 @@ function applyMount(item) {
   node.style.width = item.width + 'px';
   node.style.height = item.height + 'px';
   node.style.transform = 'scale(' + item.scale + ')';
+  updateLod(entry, item);
   node.style.opacity = item.opacity;
   node.style.pointerEvents = item.opacity ? '' : 'none';
   node.inert = item.opacity === 0;
@@ -318,6 +391,10 @@ function reconcile(snapshot) {
     for (const id of [...items.keys()]) remove(id);
     history = [];
     historyIndex = -1;
+    pendingInvitation = null;
+    activityTarget = null;
+    activityPinned = false;
+    activityAction.hidden = true;
   }
   for (const item of snapshot.compositions) {
     items.set(item.id, item);
@@ -325,6 +402,8 @@ function reconcile(snapshot) {
   }
   const firstContent = updateCompositionControls();
   select(changedGeneration ? null : selected);
+  if (changedGeneration) overviewMode = true;
+  setBeats(snapshot.beats, changedGeneration);
   if (changedGeneration || (firstContent && follow && overviewMode)) overview(false, false);
 }
 
@@ -334,7 +413,11 @@ function connect() {
   stream = new EventSource(endpoint('events'));
   stream.onmessage = event => {
     const update = JSON.parse(event.data);
-    if (update.type === 'status') showActivity(update.text, update.kind);
+    if (update.type === 'status') {
+      const invite = update.kind === 'notice' ? pendingInvitation : null;
+      pendingInvitation = null;
+      showActivity(update.text, update.kind, invite, update.detail ?? null);
+    }
     if (update.type === 'snapshot') {
       if (update.rendererId) rendererId = update.rendererId;
       if (update.demo != null) byId('demo').hidden = !update.demo;
@@ -352,11 +435,25 @@ function connect() {
       revision = update.revision;
       const firstContent = updateCompositionControls();
       select(selected);
+      if (Array.isArray(update.beats)) setBeats(update.beats, false);
+      let autoFollowed = false;
       if (follow && update.guidance?.rendererId === rendererId && update.guidance.epoch === epoch &&
           items.get(update.guidance.id)?.opacity > 0) {
         focus(update.guidance.id, false);
+        autoFollowed = true;
       } else if (firstContent && follow && overviewMode) {
         overview(false, false);
+        autoFollowed = true;
+      }
+      const suggestedId = (update.focusId && items.get(update.focusId)?.opacity > 0) ? update.focusId
+        : update.upsert.find(item => item.opacity > 0)?.id ?? null;
+      if (autoFollowed || !suggestedId) {
+        pendingInvitation = null;
+        if (activityTarget && !items.get(activityTarget)?.opacity) showActivity('', 'idle');
+      } else if (activity.dataset.kind === 'busy') {
+        pendingInvitation = suggestedId;
+      } else {
+        showActivity('Workspace updated', 'notice', suggestedId);
       }
     }
   };
@@ -507,11 +604,14 @@ window.addEventListener('keydown', event => {
   if (event.key === '+' || event.key === '=') zoomBy(1.3);
   if (event.key === '-') zoomBy(1 / 1.3);
   if (event.key === 'Home') overview();
+  if (event.key === '[' && beats.length && beatIndex > 0) { goToBeat(beatIndex - 1); event.preventDefault(); }
+  if (event.key === ']' && beats.length && beatIndex < beats.length - 1) { goToBeat(beatIndex < 0 ? 0 : beatIndex + 1); event.preventDefault(); }
 });
 window.addEventListener('keyup', event => { if (event.code === 'Space') space = false; });
 window.addEventListener('blur', () => { space = false; pendingDrag = undefined; });
 const resize = new ResizeObserver(() => {
   chromeInset = Math.min(controls.offsetTop + controls.offsetHeight + 8, viewport.clientHeight / 2);
+  storyInset = story.hidden ? 0 : Math.min((story.offsetHeight || 42) + 22, viewport.clientHeight / 3);
   viewport.style.setProperty('--chrome-inset', chromeInset + 'px');
   if (overviewMode && items.size && !animation && viewport.clientWidth >= 32 && viewport.clientHeight >= 32) {
     camera = fit([...items.values()]);
@@ -523,6 +623,7 @@ const resize = new ResizeObserver(() => {
 });
 resize.observe(viewport);
 resize.observe(controls);
+resize.observe(story);
 motion.addEventListener('change', redraw);
 window.addEventListener('pagehide', () => {
   stream?.close();
@@ -530,7 +631,6 @@ window.addEventListener('pagehide', () => {
 });
 
 byId('overview').onclick = () => overview();
-byId('workspace-crumb').onclick = () => overview();
 byId('jump').onchange = event => {
   if (event.target.value) focus(event.target.value, true);
   else overview();
@@ -548,10 +648,15 @@ byId('follow').onclick = () => {
   follow = !follow;
   epoch++;
   if (!follow) stopAnimation();
-  byId('follow').setAttribute('aria-pressed', String(follow));
+  syncFollowButton();
   report();
 };
+const menu = byId('menu');
+const closeMenu = () => { menu.open = false; };
+window.addEventListener('pointerdown', event => { if (menu.open && !menu.contains(event.target)) closeMenu(); });
+window.addEventListener('keydown', event => { if (event.key === 'Escape' && menu.open) closeMenu(); });
 byId('export').onclick = async () => {
+  closeMenu();
   try {
     const response = await fetch(endpoint('export'));
     if (!response.ok) throw new Error('Export unavailable');
@@ -563,7 +668,7 @@ byId('export').onclick = async () => {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   } catch (error) { showActivity(error.message, 'error'); }
 };
-byId('import').onclick = () => byId('file').click();
+byId('import').onclick = () => { closeMenu(); byId('file').click(); };
 byId('file').onchange = () => {
   const file = byId('file').files[0];
   byId('file').value = '';
@@ -580,6 +685,29 @@ byId('file').onchange = () => {
   }, { once: true });
   dialog.showModal();
 };
-byId('scene').onchange = () => post('demo', { action: byId('scene').value }).catch(error => showActivity(error.message, 'error'));
-byId('demo-update').onclick = () => post('demo', { action: 'update' }).catch(error => showActivity(error.message, 'error'));
+activityAction.onclick = () => {
+  if (!activityTarget) return;
+  const id = activityTarget;
+  activityPinned = false;
+  showActivity('', 'idle');
+  focus(id, true);
+};
+const pinActivity = () => {
+  activityPinned = true;
+  clearTimeout(activityTimeout);
+};
+const unpinActivity = () => {
+  if (activity.matches(':hover') || activity.contains(document.activeElement)) return;
+  activityPinned = false;
+  if (activity.dataset.kind === 'notice' || activity.dataset.kind === 'error') scheduleActivityHide(2500);
+};
+activity.addEventListener('mouseenter', pinActivity);
+activity.addEventListener('focusin', pinActivity);
+activity.addEventListener('mouseleave', unpinActivity);
+activity.addEventListener('focusout', unpinActivity);
+beatPrev.onclick = () => goToBeat(beatIndex - 1);
+beatNext.onclick = () => goToBeat(beatIndex < 0 ? 0 : beatIndex + 1);
+beatCurrent.onclick = () => goToBeat(beatIndex >= 0 ? beatIndex : 0);
+byId('scene').onchange = () => { closeMenu(); post('demo', { action: byId('scene').value }).catch(error => showActivity(error.message, 'error')); };
+byId('demo-update').onclick = () => { closeMenu(); post('demo', { action: 'update' }).catch(error => showActivity(error.message, 'error')); };
 updateHistory();

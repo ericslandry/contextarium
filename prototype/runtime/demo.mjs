@@ -19,7 +19,10 @@ export async function openDemo() {
   let presentation;
   let server;
   let sequence = 0;
-  const setStatus = (text, kind = 'notice') => { activity = { text, kind }; server?.broadcastStatus(activity); };
+  const setStatus = (text, kind = 'notice', detail = null) => {
+    activity = detail ? { text, kind, detail } : { text, kind };
+    server?.broadcastStatus(activity);
+  };
   const coordinator = new Coordinator({
     workspace, presentation: () => presentation, onStatus: setStatus, delay: 80,
     async compose(input, signal) {
@@ -29,7 +32,7 @@ export async function openDemo() {
       const existing = scene.find(item => item.id === 'demo-update');
       const html = '<section class="finding"><h2>New observation</h2><p>' +
         (parent?.id === 'essay' ? 'Show where the evidence changed the argument.' :
-          'When the arrival rate exceeds the publish rate, the backlog grows each tick.') + '</p></section>';
+          'When agent output outpaces human review, oversight shifts from checking every step to sampling exceptions.') + '</p></section>';
       return { upsert: [{
         id: 'demo-update', title: 'New observation', parent: parent?.id ?? null,
         x: parent ? parent.x + parent.width + 56 : 0, y: parent ? parent.y + 520 : 0,

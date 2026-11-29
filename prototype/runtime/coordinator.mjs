@@ -34,7 +34,8 @@ export class Coordinator {
     this.workspace.advanceContext();
     if (this.#pending?.request.kind !== 'explicit') {
       this.#pending = { request: { kind: 'conversation' }, queuedAt: Date.now() };
-      this.#schedule(this.delay);
+      const delay = this.workspace.snapshot().compositions.length ? this.delay : Math.min(this.delay, 50);
+      this.#schedule(delay);
     }
     if (this.#active?.kind === 'conversation') this.#active.controller.abort(new Error('Superseded by a newer conversation turn'));
   }
@@ -48,10 +49,17 @@ export class Coordinator {
     return true;
   }
 
+  #detail(request) {
+    const raw = request?.kind === 'explicit' ? request.intent : this.#context.at(-1)?.user;
+    if (typeof raw !== 'string') return null;
+    const clean = raw.replace(/\s+/g, ' ').trim();
+    return clean ? (clean.length > 96 ? clean.slice(0, 95) + '…' : clean) : null;
+  }
+
   #schedule(delay) {
     if (this.#active || this.#closed) return;
     clearTimeout(this.#timer);
-    this.onStatus('Composition queued', 'busy');
+    this.onStatus('Composition queued', 'busy', this.#detail(this.#pending?.request));
     this.#timer = setTimeout(() => { void this.#run(); }, delay);
   }
 
@@ -64,7 +72,7 @@ export class Coordinator {
     const controller = new AbortController();
     const timing = { queuedAt, composingAt: Date.now(), publishedAt: null, publicationStatus: null };
     this.#active = { controller, kind: request.kind };
-    this.onStatus('Composing', 'busy');
+    this.onStatus('Composing', 'busy', this.#detail(request));
     try {
       const candidate = await this.compose({
         request, workspace: this.workspace.snapshot(), presentation, conversation: structuredClone(this.#context),

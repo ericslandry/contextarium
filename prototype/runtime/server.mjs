@@ -13,6 +13,7 @@ const files = {
   'ibm-plex-mono.woff2': ['fonts/ibm-plex-mono.woff2', 'font/woff2'],
   'ibm-plex-mono-medium.woff2': ['fonts/ibm-plex-mono-medium.woff2', 'font/woff2'],
 };
+const fontCache = new Map();
 
 async function requestJson(request) {
   if (!request.headers['content-type']?.startsWith('application/json')) throw new Error('Expected JSON');
@@ -55,14 +56,29 @@ export async function startWorkspaceServer({ workspace, activity, onImport, onPr
       if (url.origin !== origin) return json(response, 421, { error: 'Unknown host' });
       const [, rendererId, route] = url.pathname.split('/');
       const view = views.get(rendererId);
-      if (!view || url.pathname !== '/' + rendererId + '/' + (route ?? '')) {
+      if (!view) return json(response, 404, { error: 'Unknown workspace route' });
+      if (request.method === 'GET' && url.pathname === '/' + rendererId) {
+        response.writeHead(308, { Location: '/' + rendererId + '/' });
+        return response.end();
+      }
+      if (url.pathname !== '/' + rendererId + '/' + (route ?? '')) {
         return json(response, 404, { error: 'Unknown workspace route' });
       }
 
       if (request.method === 'GET' && Object.hasOwn(files, route)) {
         const [file, type] = files[route];
-        const data = await readFile(new URL('./' + file, import.meta.url));
-        response.writeHead(200, { 'Content-Type': type, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer' });
+        const isFont = type === 'font/woff2';
+        let data = isFont ? fontCache.get(file) : undefined;
+        if (!data) {
+          data = await readFile(new URL('./' + file, import.meta.url));
+          if (isFont) fontCache.set(file, data);
+        }
+        response.writeHead(200, {
+          'Content-Type': type,
+          'Cache-Control': isFont ? 'private, max-age=3600' : 'no-store',
+          'X-Content-Type-Options': 'nosniff',
+          'Referrer-Policy': 'no-referrer',
+        });
         return response.end(data);
       }
       if (request.method === 'GET' && route === 'events') {

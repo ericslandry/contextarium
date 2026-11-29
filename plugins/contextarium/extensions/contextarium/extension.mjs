@@ -13,7 +13,7 @@ const guide = (await load('../../../../prototype/skills/contextarium/SKILL.md'))
 
 const schema = {
   type: 'object',
-  required: ['upsert', 'remove', 'focusId'],
+  required: ['upsert', 'remove', 'focusId', 'beats'],
   additionalProperties: false,
   properties: {
     upsert: {
@@ -31,6 +31,18 @@ const schema = {
     },
     remove: { type: 'array', items: { type: 'string' } },
     focusId: { type: ['string', 'null'] },
+    beats: {
+      type: ['array', 'null'],
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['id', 'caption'],
+        properties: {
+          id: { type: ['string', 'null'] },
+          caption: { type: 'string' },
+        },
+      },
+    },
   },
 };
 
@@ -67,11 +79,13 @@ let lastWorkflow = null;
 let lastWorkflowFailure = null;
 const fastDefault = Object.freeze({ mode: 'fast' });
 let backgroundAgent = null;
+let cachedFastAgent = null;
+let warmingFastAgent = null;
 let shutDown = false;
 let activated = false;
 
-function setStatus(text, kind = 'notice') {
-  activity = { text, kind };
+function setStatus(text, kind = 'notice', detail = null) {
+  activity = detail ? { text, kind, detail } : { text, kind };
   server?.broadcastStatus(activity);
 }
 
@@ -87,15 +101,22 @@ function workflowError({ status, error, reason, failure }) {
 
 async function modelCatalog() {
   const { list, modelPriceCategories } = await session.rpc.model.list({});
+  const models = list.filter(model => typeof model?.id === 'string').map(model => ({
+    id: model.id, name: model.name ?? model.id,
+    supportedReasoningEfforts: model.supportedReasoningEfforts ?? [],
+    supportedContextTiers: model.supportedContextTiers ?? ['default', ...(
+      model.billing?.tokenPrices?.longContext ? ['long_context'] : [])],
+  }));
+  cachedFastAgent = matchingFastModels(models)[0]?.settings ?? null;
   return {
-    models: list.filter(model => typeof model?.id === 'string').map(model => ({
-      id: model.id, name: model.name ?? model.id,
-      supportedReasoningEfforts: model.supportedReasoningEfforts ?? [],
-      supportedContextTiers: model.supportedContextTiers ?? ['default', ...(
-        model.billing?.tokenPrices?.longContext ? ['long_context'] : [])],
-    })),
+    models,
     priceCategories: modelPriceCategories ?? [],
   };
+}
+
+function warmFastModel() {
+  if (cachedFastAgent || warmingFastAgent || backgroundAgent !== null || shutDown) return;
+  warmingFastAgent = modelCatalog().catch(() => {}).finally(() => { warmingFastAgent = null; });
 }
 
 async function configureBackgroundAgent({ model, reasoningEffort, contextTier, mode } = {}) {
@@ -104,6 +125,7 @@ async function configureBackgroundAgent({ model, reasoningEffort, contextTier, m
       throw new Error('Supply only mode "fast" to restore automatic fast model selection');
     }
     backgroundAgent = null;
+    cachedFastAgent = null;
     return { backgroundAgent: fastDefault };
   }
   if (model !== null && (typeof model !== 'string' || !model)) throw new Error('Supply a model ID or null to inherit');
@@ -127,6 +149,7 @@ async function configureBackgroundAgent({ model, reasoningEffort, contextTier, m
     ...(reasoningEffort == null ? {} : { reasoningEffort }),
     ...(contextTier == null ? {} : { contextTier }),
   };
+  cachedFastAgent = null;
   return { backgroundAgent };
 }
 
@@ -196,9 +219,13 @@ async function compose(input, signal, timing) {
   try {
     signal.throwIfAborted();
     if (agentOptions === null) {
-      const { models } = await modelCatalog();
+      if (warmingFastAgent) await warmingFastAgent;
       signal.throwIfAborted();
-      agentOptions = matchingFastModels(models)[0]?.settings ?? null;
+      if (!cachedFastAgent) {
+        await modelCatalog();
+        signal.throwIfAborted();
+      }
+      agentOptions = cachedFastAgent;
       if (!agentOptions) throw new Error('No fast canvas model is available in this Copilot session');
     }
     const admitting = performance.now();
@@ -311,6 +338,7 @@ const canvas = createCanvas({
       throw new Error('Canvas session closed');
     }
     activated = true;
+    warmFastModel();
     return { url: server.open(instanceId), title: displayName };
   },
   onClose: async ({ instanceId }) => { server?.closeView(instanceId); },
@@ -318,6 +346,8 @@ const canvas = createCanvas({
 
 function closeSession() {
   shutDown = true;
+  cachedFastAgent = null;
+  warmingFastAgent = null;
   unsubscribe?.();
   observer?.close();
   coordinator?.close();

@@ -22,8 +22,22 @@ test('authority commits coherent candidates and rejects stale and invalid result
   assert.deepEqual(workspace.commit(ticket, delta([card('detail', { parent: 'map', js: 'root.title = "works";' })], [], 'detail'),
     { follow: true, rendererId: 'view-a', epoch: 2 }), { status: 'committed', revision: 1 });
   assert.deepEqual(updates[0].guidance, { id: 'detail', rendererId: 'view-a', epoch: 2 });
+  assert.equal(updates[0].focusId, 'detail');
   assert.deepEqual(updates[0].upsert.map(record => record.id), ['detail']);
   assert.equal(workspace.commit(ticket, delta([], ['map'])).status, 'stale');
+  const nextTicket = workspace.ticket();
+  assert.throws(() => workspace.commit(nextTicket, { ...delta(), beats: [{ id: 'missing', caption: 'Bad' }] }), /beat target/);
+  assert.throws(() => workspace.commit(nextTicket, { ...delta(), beats: [{ id: null, caption: '   ' }] }), /caption/);
+  assert.deepEqual(workspace.commit(nextTicket, {
+    ...delta([card('aside', { parent: 'map' })], [], 'aside'),
+    beats: [{ id: null, caption: 'Start at overview' }, { id: 'aside', caption: 'Inspect the aside' }],
+  }, { follow: false, rendererId: 'view-a', epoch: 3 }), { status: 'committed', revision: 2 });
+  assert.equal(updates[1].guidance, null);
+  assert.equal(updates[1].focusId, 'aside');
+  assert.equal(updates[1].beats.length, 2);
+  assert.equal(workspace.export().beats.length, 2);
+  assert.equal(workspace.commit(workspace.ticket(), delta([], ['aside'])).status, 'committed');
+  assert.deepEqual(workspace.export().beats, [{ id: null, caption: 'Start at overview' }]);
   assert.equal(new Workspace('b', document()).commit(workspace.ticket(), delta([card('leak')])).status, 'stale');
   const beforeImport = workspace.ticket();
   assert.equal(workspace.import(document(card('another')), beforeImport).status, 'committed');
@@ -140,6 +154,9 @@ test('transport serves revisioned snapshots and exposes only renderer operations
   const url = new URL(address);
   try {
     assert.match(await (await fetch(address)).text(), /Spatial workspace/);
+    const noSlash = await fetch(address.slice(0, -1), { redirect: 'manual' });
+    assert.equal(noSlash.status, 308);
+    assert.equal(noSlash.headers.get('location'), new URL(address).pathname);
     function post(route, body, origin = url.origin) {
       return fetch(address + route, { method: 'POST', headers: { Origin: origin, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
     }

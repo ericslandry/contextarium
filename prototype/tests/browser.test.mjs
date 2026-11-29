@@ -100,7 +100,13 @@ test('browser renders both scenes, publishes without stealing the camera, and cl
       assert.equal(await evaluate("document.querySelector('#viewport').getBoundingClientRect().bottom === innerHeight"), true);
       assert.equal(await evaluate("document.querySelector('#viewport').getBoundingClientRect().top === 0"), true);
       assert.equal(await evaluate("document.querySelector('#backdrop').width === innerWidth"), true);
-      assert.equal(await present('[aria-label="Zoom in"], [aria-label="Zoom out"]'), false);
+      assert.equal(await present('[aria-label="Zoom in"], [aria-label="Zoom out"], #breadcrumbs, .brand'), false);
+      assert.equal(await evaluate("Math.abs(document.querySelector('#overview').getBoundingClientRect().top - document.querySelector('#menu summary').getBoundingClientRect().top) < 2"), true);
+      assert.equal(await evaluate("document.querySelector('#story').hidden"), false);
+      assert.equal(await evaluate("document.querySelector('#beat-index').textContent"), '1 / 4');
+      assert.equal(await evaluate("document.querySelector('#beat-prev').disabled"), true);
+      assert.equal(await evaluate("document.querySelector('#surface-sensor-detail').dataset.lod"), 'far');
+      assert.equal(await evaluate("document.querySelector('#surface-relay').dataset.lod"), 'near');
       await eventually(() => present('#activity[data-kind="idle"]'), 'quiet canvas while idle');
       await screenshot('relay-overview');
       const step = await evaluate(`(() => {
@@ -111,7 +117,7 @@ test('browser renders both scenes, publishes without stealing the camera, and cl
       await rpc('Input.dispatchMouseEvent', { type: 'mouseReleased', button: 'left', clickCount: 1, ...step });
       assert.equal(await evaluate("document.querySelector('[data-queue]').value"), '1');
       const initialZoom = await evaluate("new DOMMatrix(getComputedStyle(document.querySelector('#world')).transform).a");
-      await evaluate("document.querySelector('.relay-board').click(); document.querySelector('#breadcrumbs button:last-child').focus()");
+      await evaluate("document.querySelector('.relay-board').click(); document.querySelector('#overview').focus()");
       const wheel = await evaluate(`(() => {
         const { left, top } = document.querySelector('#viewport').getBoundingClientRect();
         return { x: left + 8, y: top + 8 };
@@ -131,12 +137,22 @@ test('browser renders both scenes, publishes without stealing the camera, and cl
       await eventually(() => evaluate("window.observedActivity.includes('busy')"), 'background activity indicator');
       await eventually(() => present('#surface-demo-update'), 'coalesced background publication');
       await eventually(() => evaluate("document.querySelector('#status').textContent === 'Workspace updated'"), 'publication feedback');
-      assert.equal(await evaluate("document.activeElement === document.querySelector('#breadcrumbs button:last-child')"), true);
+      assert.equal(await evaluate("document.querySelector('#activity-action').hidden"), false);
+      assert.equal(await evaluate("document.querySelector('#activity-action').textContent"), 'View New observation →');
+      assert.equal(await evaluate("document.activeElement === document.querySelector('#overview')"), true);
       assert.equal(await evaluate("document.querySelector('[data-queue]').value"), '1');
       assert.equal(await evaluate("document.querySelector('#world').style.transform"), manual);
       assert.equal(await evaluate("document.querySelector('#follow').getAttribute('aria-pressed')"), 'false');
       await evaluate("document.querySelector('#back').click()");
       await eventually(() => evaluate("document.querySelector('#world').style.transform !== " + JSON.stringify(manual)), 'view history');
+      await evaluate("document.querySelector('#activity-action').click()");
+      assert.equal(await evaluate("document.querySelector('#activity-action').hidden"), true);
+      assert.equal(await evaluate("document.querySelector('#jump').value"), 'demo-update');
+      assert.equal(await evaluate("document.querySelector('#follow').getAttribute('aria-pressed')"), 'false');
+      await evaluate("document.querySelector('#beat-next').click()");
+      assert.equal(await evaluate("document.querySelector('#beat-index').textContent"), '2 / 4');
+      assert.equal(await evaluate("document.querySelector('#jump').value"), 'sensor-detail');
+      await eventually(() => evaluate("document.querySelector('#surface-sensor-detail').dataset.lod === 'near'"), 'semantic zoom reveals nested detail');
 
       // Import trusted synthetic code and verify mount and teardown in the actual document.
       await evaluate("window.cleanupCount = 0");
@@ -154,18 +170,18 @@ test('browser renders both scenes, publishes without stealing the camera, and cl
       assert.equal(await importDocument([teardown], 0, 1), 200);
       await eventually(() => present('[data-marker]'), 'imported executable composition');
       assert.equal(await evaluate("document.querySelector('[data-marker]').textContent"), 'mounted');
-      assert.equal(await evaluate("document.activeElement.id"), 'workspace-crumb');
       await evaluate('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
       const importedCamera = await transform();
       await wait(120);
       assert.equal(await transform(), importedCamera, 'import settles the previous flight');
       await evaluate("document.querySelector('#scene').value='reading'; document.querySelector('#scene').dispatchEvent(new Event('change'))");
       await eventually(() => present('#surface-essay'), 'editorial reading scene');
+      assert.equal(await evaluate("document.querySelector('#story').hidden"), true);
       assert.equal(await evaluate('window.cleanupCount'), 1);
       await screenshot('reading-overview');
       await resize(430, 660);
       await evaluate("document.querySelector('#jump').value='essay'; document.querySelector('#jump').dispatchEvent(new Event('change'))");
-      await eventually(() => evaluate("document.querySelector('#breadcrumbs').textContent.includes('The right to revise')"), 'reading breadcrumb');
+      await eventually(() => evaluate("document.querySelector('#jump').value === 'essay'"), 'reading focus selected');
       await eventually(() => present('#back:not(:disabled)'), 'reading focus has reached its endpoint');
       assert.equal(await evaluate("document.querySelector('#surface-essay').getBoundingClientRect().width > 360"), true);
       assert.equal(await evaluate("document.querySelector('#surface-essay').getBoundingClientRect().top > document.querySelector('#canvas-controls').getBoundingClientRect().bottom"), true);
@@ -209,6 +225,8 @@ test('browser renders both scenes, publishes without stealing the camera, and cl
       await eventually(() => present('#activity[data-kind="idle"]'), 'import notice expires');
       await screenshot('empty-workspace');
       await evaluate("document.querySelector('#follow').click(); document.querySelector('#demo-update').click()");
+      await eventually(() => present('#empty[data-state="drafting"]'), 'live drafting state while composing on empty canvas');
+      assert.equal(await evaluate("document.querySelector('#empty-title').textContent"), 'Drafting workspace…');
       await eventually(() => evaluate(`(() => {
         const first = document.querySelector('#surface-demo-update')?.getBoundingClientRect();
         return first && Math.abs((first.left + first.right) / 2 - innerWidth / 2) < 1;

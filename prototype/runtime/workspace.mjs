@@ -1,5 +1,6 @@
 
 const maxCompositions = 150;
+const maxBeats = 24;
 const maxSource = 600_000;
 const maxCoordinate = 1_000_000;
 const idPattern = /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,79}$/;
@@ -49,6 +50,20 @@ function validateScene(compositions) {
   if (totalSource > 2_000_000) throw new Error('Workspace source exceeds the document size limit');
 }
 
+function validateBeats(beats, compositions) {
+  if (!Array.isArray(beats) || beats.length > maxBeats) throw new Error('Expected bounded beats array');
+  return beats.map(entry => {
+    if (!entry || typeof entry !== 'object') throw new Error('Invalid beat');
+    const id = entry.id ?? null;
+    if (id !== null && (typeof id !== 'string' || !idPattern.test(id) || !compositions.has(id))) {
+      throw new Error('Unknown beat target: ' + id);
+    }
+    const caption = text(entry.caption, 'beat caption', 220).trim();
+    if (!caption) throw new Error('Beat caption cannot be empty');
+    return { id, caption };
+  });
+}
+
 function validateDocument(document) {
   if (document?.format !== 'contextarium-workspace' || document.version !== 1 || !Array.isArray(document.compositions)) {
     throw new Error('Expected a Contextarium workspace document, version 1');
@@ -60,11 +75,13 @@ function validateDocument(document) {
     result.set(item.id, item);
   }
   validateScene(result);
-  return result;
+  const beats = document.beats == null ? [] : validateBeats(document.beats, result);
+  return { compositions: result, beats };
 }
 
 export class Workspace {
   #items = new Map();
+  #beats = [];
   #revision = 0;
   #generation = 0;
   #freshness = 0;
@@ -73,7 +90,11 @@ export class Workspace {
 
   constructor(sessionId, initialDocument) {
     this.sessionId = sessionId;
-    if (initialDocument !== undefined) this.#items = validateDocument(initialDocument);
+    if (initialDocument !== undefined) {
+      const validated = validateDocument(initialDocument);
+      this.#items = validated.compositions;
+      this.#beats = validated.beats;
+    }
   }
 
   ticket() {
@@ -85,7 +106,12 @@ export class Workspace {
   }
 
   export() {
-    return { format: 'contextarium-workspace', version: 1, compositions: structuredClone([...this.#items.values()]) };
+    return {
+      format: 'contextarium-workspace',
+      version: 1,
+      compositions: structuredClone([...this.#items.values()]),
+      ...(this.#beats.length ? { beats: structuredClone(this.#beats) } : {}),
+    };
   }
 
   advanceContext() {
@@ -104,7 +130,8 @@ export class Workspace {
   import(document, base) {
     if (this.#closed || base?.generation !== this.#generation || base.revision !== this.#revision) return { status: 'stale' };
     const next = validateDocument(document);
-    this.#items = next;
+    this.#items = next.compositions;
+    this.#beats = next.beats;
     this.#generation++;
     this.#revision = 0;
     const snapshot = this.snapshot();
@@ -133,19 +160,25 @@ export class Workspace {
       next.set(item.id, item);
     }
     validateScene(next);
+    const nextBeats = candidate.beats == null
+      ? this.#beats.filter(beat => beat.id === null || next.has(beat.id))
+      : validateBeats(candidate.beats, next);
+    const beatsChanged = JSON.stringify(nextBeats) !== JSON.stringify(this.#beats);
     const target = candidate.focusId || null;
     if (target && !next.has(target)) throw new Error('Unknown focus target: ' + target);
     const guidance = target && presentation?.follow ? {
       id: target, rendererId: presentation.rendererId, epoch: presentation.epoch,
     } : null;
-    if (!updates.size && !removals.size && !guidance) return { status: 'unchanged' };
+    if (!updates.size && !removals.size && !guidance && !beatsChanged) return { status: 'unchanged' };
 
     const baseRevision = this.#revision;
     this.#items = next;
+    this.#beats = nextBeats;
     this.#revision++;
     this.#publish({
       type: 'delta', generation: this.#generation, baseRevision, revision: this.#revision,
-      upsert: structuredClone([...updates.values()]), remove: [...removals], guidance,
+      upsert: structuredClone([...updates.values()]), remove: [...removals], guidance, focusId: target,
+      ...(beatsChanged ? { beats: structuredClone(this.#beats) } : {}),
     });
     return { status: 'committed', revision: this.#revision };
   }
@@ -155,5 +188,6 @@ export class Workspace {
     this.#generation++;
     this.#listeners.clear();
     this.#items.clear();
+    this.#beats = [];
   }
 }
