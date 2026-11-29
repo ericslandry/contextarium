@@ -6,7 +6,7 @@ import { Workspace } from '../runtime/workspace.mjs';
 import { Coordinator, isVisualArtifact } from '../runtime/coordinator.mjs';
 import { observeForeground } from '../runtime/foreground.mjs';
 import { startWorkspaceServer } from '../runtime/server.mjs';
-import { apiRequest, buildGitDiffCandidate } from '../runtime/push.mjs';
+import { apiRequest, buildGitDiffCandidate, buildPrCandidate, parsePrTarget } from '../runtime/push.mjs';
 
 const card = (id, props = {}) => ({ id, title: id, x: 0, y: 0, width: 200, height: 120, html: '<h1>' + id + '</h1>', ...props });
 const document = (...compositions) => ({ format: 'contextarium-workspace', version: 1, compositions });
@@ -326,4 +326,47 @@ test('external loopback bridge is opt-in, rejects browser origins and bad tokens
   } finally {
     server.close();
   }
+});
+
+test('PR watcher parses targets and produces live delta updates for commits, CI failures, and removed file areas', () => {
+  assert.deepEqual(parsePrTarget('https://github.com/ericslandry/contextarium/pull/13'), { repo: 'ericslandry/contextarium', number: 13 });
+  assert.deepEqual(parsePrTarget('ericslandry/contextarium#42'), { repo: 'ericslandry/contextarium', number: 42 });
+  assert.deepEqual(parsePrTarget('#9', 'ericslandry/contextarium'), { repo: 'ericslandry/contextarium', number: 9 });
+  assert.throws(() => parsePrTarget('not-a-pr'), /Expected a PR/);
+
+  const basePr = {
+    number: 13, title: 'Default fast canvas model', state: 'open', draft: false,
+    user: { login: 'ericslandry' }, head: { ref: 'fast-model', sha: 'aaaa111222' }, base: { ref: 'main' },
+    additions: 40, deletions: 10,
+  };
+  const first = buildPrCandidate({
+    repo: 'ericslandry/contextarium',
+    pr: basePr,
+    files: [
+      { filename: 'prototype/runtime/server.mjs', additions: 30, deletions: 5 },
+      { filename: 'docs/COPILOT-PLUGIN.md', additions: 10, deletions: 5 },
+    ],
+    checkRuns: [{ name: 'unit-tests', status: 'in_progress', conclusion: null }],
+    reviews: [],
+    comments: [],
+  });
+  const workspace = new Workspace('pr-live', document());
+  assert.equal(workspace.commit(workspace.ticket(), first.candidate, { follow: true, rendererId: 'v', epoch: 0 }).status, 'committed');
+  assert.equal(workspace.export().compositions.length, 5);
+  assert.equal(workspace.export().links.length, 4);
+  assert.ok(workspace.export().beats.length >= 3);
+
+  // Simulate a live PR update: CI check fails, a review comment arrives, and docs/ changes are reverted.
+  const second = buildPrCandidate({
+    repo: 'ericslandry/contextarium',
+    pr: { ...basePr, head: { ref: 'fast-model', sha: 'bbbb333444' } },
+    files: [{ filename: 'prototype/runtime/server.mjs', additions: 32, deletions: 5 }],
+    checkRuns: [{ name: 'unit-tests', status: 'completed', conclusion: 'failure' }],
+    reviews: [{ id: 1, user: { login: 'teammate' }, state: 'CHANGES_REQUESTED', body: 'Check edge case', submitted_at: '2026-11-29T12:00:00Z' }],
+    comments: [],
+  }, first.meta);
+  assert.equal(second.candidate.focusId, 'pr-13-checks');
+  assert.deepEqual(second.candidate.remove, ['pr-13-area-docs']);
+  assert.equal(workspace.commit(workspace.ticket(), second.candidate, { follow: false, rendererId: 'v', epoch: 1 }).status, 'committed');
+  assert.equal(workspace.export().compositions.some(c => c.id === 'pr-13-area-docs'), false);
 });

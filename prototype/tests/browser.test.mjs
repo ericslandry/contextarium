@@ -106,7 +106,7 @@ test('browser renders both scenes, publishes without stealing the camera, and cl
       assert.equal(await evaluate("document.querySelector('#story').hidden"), false);
       assert.equal(await evaluate("document.querySelector('#beat-index').textContent"), '1 / 4');
       assert.equal(await evaluate("document.querySelector('#beat-prev').disabled"), true);
-      assert.equal(await evaluate("document.querySelector('#surface-sensor-detail').dataset.lod"), 'far');
+      await eventually(() => evaluate("document.querySelector('#surface-sensor-detail').dataset.lod === 'far'"), 'sensor detail settles at far LOD');
       await eventually(() => evaluate("getComputedStyle(document.querySelector('#surface-sensor-detail .ct-lod-detail')).opacity === '0'"), 'built-in ct-lod-detail hides at far');
       assert.equal(await evaluate("document.querySelector('#surface-relay').dataset.lod"), 'near');
       assert.equal(await evaluate("document.querySelectorAll('#world-links .world-link').length"), 3);

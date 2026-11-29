@@ -1,7 +1,7 @@
 ---
 name: cx
-description: Fast shorthand to drive the Contextarium spatial canvas (map, brief, lab, compare, tidy, focus, play, pause, auto, clear, bridge).
-argument-hint: "[map|brief|lab|compare|tidy|focus|play|pause|auto|clear|bridge] [topic or cli]"
+description: Fast shorthand to drive the Contextarium spatial canvas (map, brief, lab, compare, tidy, focus, play, pause, auto, clear, pr, bridge).
+argument-hint: "[map|brief|lab|compare|tidy|focus|play|pause|auto|clear|pr|bridge] [topic, PR, or cli]"
 ---
 
 # Drive Contextarium with `/cx`
@@ -17,6 +17,7 @@ Interpret the user's shorthand command and invoke the matching Contextarium Canv
 - **`step <n>`**: Call `control_canvas` with `{ "action": "step", "beatIndex": <n - 1> }`.
 - **`clear`**: Call `control_canvas` with `{ "action": "clear" }`.
 - **`auto [smart|always|off]`**: Call `set_automatic_composition` with `{ "mode": "<mode>" }`. Default to `"smart"` when no mode is specified.
+- **`pr <number|url> [--once|--interval <s>]`**: Enable the external bridge via `configure_external_bridge({ "enabled": true })` and give the user the ready-to-run live PR watcher command (`CONTEXTARIUM_URL=<url> CONTEXTARIUM_TOKEN=<token> node prototype/runtime/push.mjs pr <number|url>`) which uses `gh api` with ETag (`If-None-Match`) caching to stream live commits, CI checks, changed file areas, and review comments to the canvas with zero LLM calls. Offer to run a `--once` sync right away or start watching in the background under normal Copilot permissions.
 - **`bridge [on|off|status]`**: Call `configure_external_bridge` (`{ "enabled": true }` for `on`, `{ "enabled": false }` for `off`, `{}` for `status`). When enabled, show the `CONTEXTARIUM_URL` and `CONTEXTARIUM_TOKEN` snippet.
 
 ## Deterministic external integration (`bridge integrate <cli-or-source> <goal>`)

@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
+import { setTimeout as delay } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
 
 const escapeHtml = text => String(text).replace(/[&<>"']/g, ch => ({
@@ -11,7 +12,8 @@ function parseFlags(args) {
   const rest = [];
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
-    if (arg.startsWith('--') && i + 1 < args.length) flags[arg.slice(2)] = args[++i];
+    if (arg === '--once') flags.once = true;
+    else if (arg.startsWith('--') && i + 1 < args.length) flags[arg.slice(2)] = args[++i];
     else rest.push(arg);
   }
   return { flags, rest };
@@ -108,6 +110,283 @@ export function buildGitDiffCandidate(numstatOutput, branch = 'working tree') {
   return { upsert, remove: [], focusId: null, beats, links };
 }
 
+export function parsePrTarget(target, repoFlag = null) {
+  if (typeof target !== 'string' || !target.trim()) throw new Error('Provide a PR number or GitHub PR URL');
+  const raw = target.trim();
+  const urlMatch = raw.match(/^https?:\/\/[^/]+\/([^/]+\/[^/]+)\/pull\/(\d+)/i);
+  if (urlMatch) return { repo: urlMatch[1], number: Number(urlMatch[2]) };
+  const shortMatch = raw.match(/^([^/\s#]+\/[^/\s#]+)#(\d+)$/);
+  if (shortMatch) return { repo: shortMatch[1], number: Number(shortMatch[2]) };
+  const numMatch = raw.match(/^#?(\d+)$/);
+  if (numMatch) return { repo: repoFlag ?? null, number: Number(numMatch[1]) };
+  throw new Error('Expected a PR number (e.g. 42), owner/repo#42, or GitHub PR URL');
+}
+
+function slugId(prefix, value) {
+  const clean = String(value).replace(/[^a-zA-Z0-9_-]/g, '-').replace(/^-+/, 'area-').replace(/-+/g, '-');
+  return (prefix + (clean || 'root')).slice(0, 72);
+}
+
+export function buildPrCandidate({ repo, pr, files = [], checkRuns = [], reviews = [], comments = [] }, previous = null) {
+  const num = pr.number;
+  const prefix = 'pr-' + num + '-';
+  const stateLabel = pr.merged_at ? 'MERGED' : pr.draft ? 'DRAFT' : String(pr.state || 'open').toUpperCase();
+  const headSha = String(pr.head?.sha ?? '').slice(0, 7);
+  const headRef = pr.head?.ref ?? 'head';
+  const baseRef = pr.base?.ref ?? 'main';
+  const author = pr.user?.login ?? 'unknown';
+  const totalAdded = pr.additions ?? files.reduce((s, f) => s + (f.additions || 0), 0);
+  const totalDeleted = pr.deletions ?? files.reduce((s, f) => s + (f.deletions || 0), 0);
+
+  const passedChecks = checkRuns.filter(c => c.status === 'completed' && ['success', 'neutral', 'skipped'].includes(c.conclusion));
+  const failedChecks = checkRuns.filter(c => c.status === 'completed' && !['success', 'neutral', 'skipped'].includes(c.conclusion));
+  const runningChecks = checkRuns.filter(c => c.status !== 'completed');
+
+  const changeReasons = [];
+  if (previous) {
+    if (previous.headSha !== headSha) changeReasons.push('new commit ' + headSha);
+    if (previous.failedCount !== failedChecks.length || previous.passedCount !== passedChecks.length || previous.runningCount !== runningChecks.length) {
+      changeReasons.push('CI checks updated');
+    }
+    if (previous.activityCount !== (reviews.length + comments.length)) changeReasons.push('new review activity');
+    if (previous.fileCount !== files.length) changeReasons.push('changed files updated');
+  }
+
+  const checkSummaryHtml = checkRuns.length
+    ? `<div class="pills">` +
+      (failedChecks.length ? `<button class="ct-pill fail" type="button" data-focus="${prefix}checks">✕ ${failedChecks.length} failed</button>` : '') +
+      (runningChecks.length ? `<button class="ct-pill run" type="button" data-focus="${prefix}checks">● ${runningChecks.length} running</button>` : '') +
+      (passedChecks.length ? `<button class="ct-pill ok" type="button" data-focus="${prefix}checks">✓ ${passedChecks.length} passed</button>` : '') +
+      `</div>`
+    : '<p class="meta">No CI checks reported yet.</p>';
+
+  const summary = {
+    id: prefix + 'summary',
+    title: `PR #${num}: ${pr.title ?? 'Pull request'}`.slice(0, 155),
+    x: 0, y: 0, width: 820, height: 290, scale: 1, opacity: 1, z: 0, parent: null,
+    html: `<section class="ct-stage pr-head">` +
+      `<span class="ct-eyebrow">${escapeHtml(repo ?? 'GITHUB PR')} · #${num} · ${escapeHtml(stateLabel)}</span>` +
+      `<h1>${escapeHtml(pr.title ?? 'Pull request #' + num)}</h1>` +
+      `<p class="ct-lead"><strong>@${escapeHtml(author)}</strong> · <code>${escapeHtml(headRef)} → ${escapeHtml(baseRef)}</code> · <code>${escapeHtml(headSha || 'pending')}</code> · <span class="add">+${totalAdded}</span> / <span class="del">-${totalDeleted}</span> across ${files.length} file${files.length === 1 ? '' : 's'}</p>` +
+      `${checkSummaryHtml}</section>`,
+    css: '.pr-head h1 { font-size: 46px; margin: 10px 0 12px; letter-spacing: -.035em; line-height: 1.04; } ' +
+      '.ct-lead { font-size: 16px; } .add { color: var(--ct-ok); } .del { color: var(--ct-earth); } ' +
+      '.pills { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; } ' +
+      '.ct-pill.ok { color: var(--ct-ok); border-color: #5ccb8a66; background: #5ccb8a14; } ' +
+      '.ct-pill.fail { color: var(--ct-earth); border-color: #d27a4588; background: #d27a451c; } ' +
+      '.ct-pill.run { color: var(--ct-signal); } .meta { margin: 14px 0 0; font: 400 13px var(--ct-mono); color: var(--ct-muted); }',
+    js: '',
+  };
+
+  const checkRows = checkRuns.slice(0, 8).map(c => {
+    const failed = c.status === 'completed' && !['success', 'neutral', 'skipped'].includes(c.conclusion);
+    const ok = c.status === 'completed' && !failed;
+    const cls = failed ? 'fail' : ok ? 'ok' : 'run';
+    const mark = failed ? '✕' : ok ? '✓' : '●';
+    const statusText = c.status === 'completed' ? (c.conclusion || 'done') : c.status;
+    return `<li class="${cls}"><span class="mark">${mark}</span><span class="cname">${escapeHtml(c.name)}</span><span class="cstate">${escapeHtml(statusText)}</span></li>`;
+  }).join('') || '<li class="empty">No check runs yet</li>';
+
+  const checksCard = {
+    id: prefix + 'checks',
+    title: `PR #${num} checks`,
+    x: 870, y: 0, width: 420, height: Math.min(360, 130 + Math.max(1, Math.min(checkRuns.length, 8)) * 28),
+    scale: 1, opacity: 1, z: 0, parent: prefix + 'summary',
+    html: `<section class="${failedChecks.length ? 'ct-callout checks has-fail' : 'ct-callout checks'}">` +
+      `<span class="ct-eyebrow">CI CHECKS · ${checkRuns.length}</span>` +
+      `<h2>${failedChecks.length ? failedChecks.length + ' failing' : runningChecks.length ? runningChecks.length + ' in progress' : 'Checks healthy'}</h2>` +
+      `<ul>${checkRows}</ul></section>`,
+    css: '.checks { padding: 18px 22px; } .checks.has-fail { border-left-color: var(--ct-earth); } ' +
+      'h2 { font-size: 26px; margin: 8px 0 12px; } ul { list-style: none; padding: 0; margin: 0; display: grid; gap: 7px; font: 400 12px/1.3 var(--ct-mono); } ' +
+      'li { display: grid; grid-template-columns: 16px 1fr auto; gap: 8px; align-items: center; } .cname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } ' +
+      'li.ok .mark, li.ok .cstate { color: var(--ct-ok); } li.fail .mark, li.fail .cstate { color: var(--ct-earth); } li.run .mark, li.run .cstate { color: var(--ct-signal); } li.empty { color: var(--ct-muted); }',
+    js: '',
+  };
+
+  const recentEvents = [
+    ...reviews.slice(-5).map(r => ({
+      time: r.submitted_at || '',
+      who: r.user?.login ?? 'reviewer',
+      tag: String(r.state || 'REVIEW').replace(/_/g, ' '),
+      text: (r.body || '').trim().slice(0, 110) || String(r.state || '').replace(/_/g, ' ').toLowerCase(),
+    })),
+    ...comments.slice(-5).map(c => ({
+      time: c.created_at || '',
+      who: c.user?.login ?? 'commenter',
+      tag: 'COMMENT',
+      text: (c.body || '').replace(/\s+/g, ' ').trim().slice(0, 110),
+    })),
+  ].sort((a, b) => a.time.localeCompare(b.time)).slice(-6).reverse();
+
+  const eventRows = recentEvents.map(e =>
+    `<li><div class="ev-top"><strong>@${escapeHtml(e.who)}</strong><span>${escapeHtml(e.tag)}</span></div><p>${escapeHtml(e.text)}</p></li>`,
+  ).join('') || '<li class="empty">No reviews or comments yet.</li>';
+
+  const pulseBanner = changeReasons.length
+    ? `<div class="pulse">Live update: ${escapeHtml(changeReasons.join(' · '))}</div>` : '';
+
+  const activityCard = {
+    id: prefix + 'activity',
+    title: `PR #${num} review activity`,
+    x: 870, y: checksCard.height + 44, width: 420, height: Math.min(420, 150 + Math.max(1, recentEvents.length) * 46),
+    scale: 1, opacity: 1, z: 0, parent: prefix + 'summary',
+    html: `<section class="ct-callout act"><span class="ct-eyebrow">LIVE REVIEW STREAM</span><h2>Reviews &amp; comments</h2>${pulseBanner}<ul>${eventRows}</ul></section>`,
+    css: '.act { padding: 18px 22px; border-left-color: var(--ct-signal); } h2 { font-size: 26px; margin: 8px 0 10px; } ' +
+      '.pulse { margin: 0 0 10px; padding: 5px 9px; border-radius: 6px; background: #f0b44c1c; border: 1px solid #f0b44c66; color: var(--ct-signal); font: 500 11px/1.3 var(--ct-mono); } ' +
+      'ul { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; } .ev-top { display: flex; justify-content: space-between; font: 500 12px/1.2 var(--ct-mono); color: var(--ct-sense); } ' +
+      'li p { margin: 3px 0 0; font-size: 13px; line-height: 1.35; color: #c4cfde; } li.empty { font: 400 13px var(--ct-mono); color: var(--ct-muted); }',
+    js: '',
+  };
+
+  const byGroup = new Map();
+  for (const file of files) {
+    const name = file.filename ?? file.path ?? '';
+    if (!name) continue;
+    const group = name.includes('/') ? name.split('/')[0] : '(root)';
+    const list = byGroup.get(group) ?? [];
+    list.push({ name, added: file.additions || 0, deleted: file.deletions || 0, status: file.status || 'modified' });
+    byGroup.set(group, list);
+  }
+  const groups = [...byGroup.entries()].sort((a, b) => b[1].length - a[1].length).slice(0, 6);
+  const maxChurn = Math.max(1, ...files.map(f => (f.additions || 0) + (f.deletions || 0)));
+
+  const upsert = [summary, checksCard, activityCard];
+  const links = [
+    { from: summary.id, to: checksCard.id, label: failedChecks.length ? `${failedChecks.length} failing` : `${checkRuns.length} checks` },
+    { from: summary.id, to: activityCard.id, label: `${reviews.length + comments.length} updates` },
+  ];
+  const beats = [
+    { id: null, caption: `PR #${num} overview — ${pr.title ?? ''} (+${totalAdded} / -${totalDeleted} across ${files.length} files).`.slice(0, 215) },
+    { id: checksCard.id, caption: failedChecks.length ? `CI checks: ${failedChecks.length} failing, ${passedChecks.length} passing.` : `CI checks: ${passedChecks.length} passed, ${runningChecks.length} running.` },
+    { id: activityCard.id, caption: recentEvents.length ? `Latest activity from @${recentEvents[0].who} (${recentEvents[0].tag.toLowerCase()}).` : 'Waiting for review comments and approvals.' },
+  ];
+
+  const areaIds = [];
+  groups.forEach(([group, groupFiles], index) => {
+    const col = index % 2;
+    const row = Math.floor(index / 2);
+    const id = slugId(prefix + 'area-', group);
+    areaIds.push(id);
+    const ga = groupFiles.reduce((s, f) => s + f.added, 0);
+    const gd = groupFiles.reduce((s, f) => s + f.deleted, 0);
+    const rows = groupFiles.slice(0, 6).map(f => {
+      const pct = Math.max(8, Math.round(((f.added + f.deleted) / maxChurn) * 100));
+      return `<li><span class="fname">${escapeHtml(f.name)}</span><span class="fstat">+${f.added}/-${f.deleted}</span><span class="fbar"><i style="width:${pct}%"></i></span></li>`;
+    }).join('');
+    const more = groupFiles.length > 6 ? `<p class="more">+${groupFiles.length - 6} more files</p>` : '';
+    upsert.push({
+      id, title: `${group} (${groupFiles.length})`, x: col * 420, y: 340 + row * 340,
+      width: 390, height: Math.min(310, 128 + Math.min(groupFiles.length, 6) * 30),
+      scale: 1, opacity: 1, z: 0, parent: summary.id,
+      html: `<section class="ct-callout area"><span class="ct-eyebrow">${escapeHtml(group)}</span><h2>${groupFiles.length} file${groupFiles.length === 1 ? '' : 's'} <small>+${ga} / -${gd}</small></h2><ul>${rows}</ul>${more}</section>`,
+      css: '.area { padding: 16px 20px; } h2 { font-size: 24px; margin: 6px 0 10px; display: flex; justify-content: space-between; align-items: baseline; } ' +
+        'h2 small { font: 500 12px var(--ct-mono); color: var(--ct-muted); } ul { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; font: 400 12px/1.25 var(--ct-mono); } ' +
+        'li { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; } .fname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } ' +
+        '.fstat { color: var(--ct-signal); } .fbar { grid-column: 1 / -1; height: 3px; border-radius: 99px; background: #28334688; overflow: hidden; } ' +
+        '.fbar i { display: block; height: 100%; background: linear-gradient(90deg, var(--ct-ok), var(--ct-signal)); } .more { margin: 8px 0 0; font: 400 11px var(--ct-mono); color: var(--ct-muted); }',
+      js: '',
+    });
+    links.push({ from: summary.id, to: id, label: `+${ga}/-${gd}` });
+    if (index < 2) beats.push({ id, caption: `${group}: ${groupFiles.length} changed file${groupFiles.length === 1 ? '' : 's'} (+${ga} / -${gd}).` });
+  });
+
+  const remove = previous ? previous.areaIds.filter(id => !areaIds.includes(id)) : [];
+  let focusId = null;
+  if (previous) {
+    if (failedChecks.length > previous.failedCount) focusId = checksCard.id;
+    else if (reviews.length + comments.length > previous.activityCount) focusId = activityCard.id;
+    else if (headSha !== previous.headSha) focusId = summary.id;
+  }
+
+  const meta = {
+    headSha,
+    fileCount: files.length,
+    failedCount: failedChecks.length,
+    passedCount: passedChecks.length,
+    runningCount: runningChecks.length,
+    activityCount: reviews.length + comments.length,
+    areaIds,
+    fingerprint: JSON.stringify([stateLabel, pr.title, headSha, totalAdded, totalDeleted,
+      files.map(f => [f.filename, f.additions, f.deletions]),
+      checkRuns.map(c => [c.name, c.status, c.conclusion]),
+      reviews.map(r => [r.id, r.state]),
+      comments.map(c => [c.id, c.updated_at])]),
+  };
+
+  return { candidate: { upsert, remove, focusId, beats, links }, meta };
+}
+
+function ghApiGet(endpoint, etag = null, cwd = process.cwd()) {
+  const args = ['api', '-i', endpoint];
+  if (etag) args.push('-H', 'If-None-Match: ' + etag);
+  const raw = execFileSync('gh', args, { cwd, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 });
+  const split = raw.search(/\r?\n\r?\n/);
+  const headersBlock = split >= 0 ? raw.slice(0, split) : raw;
+  const bodyBlock = split >= 0 ? raw.slice(split).trim() : '';
+  const statusMatch = headersBlock.match(/^HTTP\/\S+\s+(\d+)/m);
+  const status = statusMatch ? Number(statusMatch[1]) : 200;
+  const nextEtag = headersBlock.match(/^etag:\s*(.+)$/im)?.[1]?.trim() ?? etag;
+  if (status === 304) return { modified: false, etag: nextEtag, data: null };
+  return { modified: true, etag: nextEtag, data: bodyBlock ? JSON.parse(bodyBlock) : null };
+}
+
+async function watchPr({ target, repoFlag, intervalSec, once, cwd, baseUrl, token }) {
+  const parsed = parsePrTarget(target, repoFlag);
+  const repo = parsed.repo ?? execFileSync('gh', ['repo', 'view', '--json', 'nameWithOwner', '-q', '.nameWithOwner'], { cwd, encoding: 'utf8' }).trim();
+  const num = parsed.number;
+  const cache = {
+    pr: { etag: null, data: null },
+    files: { etag: null, data: [] },
+    checks: { etag: null, data: [] },
+    reviews: { etag: null, data: [] },
+    comments: { etag: null, data: [] },
+  };
+  let previous = null;
+  let stopped = false;
+  process.once('SIGINT', () => { stopped = true; });
+
+  const poll = (key, endpoint, extract = d => d) => {
+    const res = ghApiGet(endpoint, cache[key].etag, cwd);
+    cache[key].etag = res.etag;
+    if (res.modified && res.data !== null) cache[key].data = extract(res.data);
+    return res.modified;
+  };
+
+  while (!stopped) {
+    try {
+      if (!previous) await apiRequest(baseUrl, token, 'status', { kind: 'busy', text: 'Syncing PR #' + num, detail: repo });
+      const prChanged = poll('pr', `repos/${repo}/pulls/${num}`);
+      const filesChanged = poll('files', `repos/${repo}/pulls/${num}/files?per_page=100`);
+      const headSha = cache.pr.data?.head?.sha;
+      const checksChanged = headSha ? poll('checks', `repos/${repo}/commits/${headSha}/check-runs?per_page=100`, d => d.check_runs ?? []) : false;
+      const reviewsChanged = poll('reviews', `repos/${repo}/pulls/${num}/reviews?per_page=30`);
+      const commentsChanged = poll('comments', `repos/${repo}/issues/${num}/comments?per_page=20`);
+
+      if (!previous || prChanged || filesChanged || checksChanged || reviewsChanged || commentsChanged) {
+        const { candidate, meta } = buildPrCandidate({
+          repo, pr: cache.pr.data, files: cache.files.data, checkRuns: cache.checks.data,
+          reviews: cache.reviews.data, comments: cache.comments.data,
+        }, previous);
+        if (!previous || meta.fingerprint !== previous.fingerprint) {
+          const result = await apiRequest(baseUrl, token, 'commit', candidate);
+          previous = meta;
+          console.log(JSON.stringify({ pr: num, repo, status: result.status, revision: result.revision, headSha: meta.headSha }));
+        }
+      }
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : String(error);
+      if (/401|404|Unauthorized|disabled/i.test(msg)) {
+        console.error('Contextarium bridge closed:', msg);
+        return;
+      }
+      console.error('PR sync error:', msg);
+      await apiRequest(baseUrl, token, 'status', { kind: 'error', text: 'PR #' + num + ' sync failed' }).catch(() => {});
+    }
+    if (once || stopped) return;
+    await delay(Math.max(5, intervalSec) * 1000);
+  }
+}
+
 async function readStdin() {
   const chunks = [];
   for await (const chunk of process.stdin) chunks.push(chunk);
@@ -120,7 +399,7 @@ async function main() {
   const baseUrl = flags.url ?? process.env.CONTEXTARIUM_URL;
   const token = flags.token ?? process.env.CONTEXTARIUM_TOKEN;
   if (!command || !baseUrl || !token) {
-    console.error('Usage: CONTEXTARIUM_URL=... CONTEXTARIUM_TOKEN=... node prototype/runtime/push.mjs <inspect|commit|card|control|status|diff> [...]');
+    console.error('Usage: CONTEXTARIUM_URL=... CONTEXTARIUM_TOKEN=... node prototype/runtime/push.mjs <inspect|commit|card|control|status|diff|pr> [...]');
     process.exit(1);
   }
   if (command === 'inspect') {
@@ -180,6 +459,18 @@ async function main() {
     const candidate = buildGitDiffCandidate(numstat, branch);
     const result = await apiRequest(baseUrl, token, 'commit', candidate);
     console.log(JSON.stringify(result));
+    return;
+  }
+  if (command === 'pr') {
+    await watchPr({
+      target: rest[0],
+      repoFlag: flags.repo ?? null,
+      intervalSec: Number(flags.interval ?? 15),
+      once: Boolean(flags.once),
+      cwd: flags.cwd ?? process.cwd(),
+      baseUrl,
+      token,
+    });
     return;
   }
   throw new Error('Unknown command: ' + command);
