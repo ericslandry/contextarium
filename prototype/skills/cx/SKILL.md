@@ -17,7 +17,14 @@ Interpret the user's shorthand command and invoke the matching Contextarium Canv
 - **`step <n>`**: Call `control_canvas` with `{ "action": "step", "beatIndex": <n - 1> }`.
 - **`clear`**: Call `control_canvas` with `{ "action": "clear" }`.
 - **`auto [smart|always|off]`**: Call `set_automatic_composition` with `{ "mode": "<mode>" }`. Default to `"smart"` when no mode is specified.
-- **`pr <number|url> [--once|--interval <s>]`**: Enable the external bridge via `configure_external_bridge({ "enabled": true })` and give the user the ready-to-run live PR watcher command (`CONTEXTARIUM_URL=<url> CONTEXTARIUM_TOKEN=<token> node prototype/runtime/push.mjs pr <number|url>`) which uses `gh api` with ETag (`If-None-Match`) caching to stream live commits, CI checks, changed file areas, and review comments to the canvas with zero LLM calls. Offer to run a `--once` sync right away or start watching in the background under normal Copilot permissions.
+- **`pr <number|url> [--once|--interval <s>]`**: Run the entire PR sync and watcher yourself under normal Copilot permissions — **do not** print a manual shell command for the user to run, **do not** ask first, and **never** ask the user to copy/paste a token:
+  1. Call `configure_external_bridge({ "enabled": true })` to obtain `{ url, token, pushScript, nodeExecutable }`.
+  2. Immediately execute a one-shot sync (`--once`) with your shell tool so the PR appears on the canvas right away, passing `CONTEXTARIUM_URL` and `CONTEXTARIUM_TOKEN` via environment variables (never echoing the raw token to the user):
+     - PowerShell: `$env:CONTEXTARIUM_URL='<url>'; $env:CONTEXTARIUM_TOKEN='<token>'; & '<nodeExecutable>' '<pushScript>' pr <number|url> --once`
+     - Bash/sh: `CONTEXTARIUM_URL='<url>' CONTEXTARIUM_TOKEN='<token>' '<nodeExecutable>' '<pushScript>' pr <number|url> --once`
+     (Pass `--repo <owner/repo>` if the current working directory is not inside the PR's git repo.)
+  3. Unless the user explicitly passed `--once`, immediately start the continuous live watcher in the background with the same environment variables (`'<nodeExecutable>' '<pushScript>' pr <number|url>` plus `--interval <s>` if requested; omit `--once`) so new commits, CI checks, changed files, and review comments stream to the canvas automatically with zero LLM calls and ETag (`304`) caching.
+  4. Reply concisely confirming the PR is rendered on the canvas and whether the background watcher is running (keep the raw token out of your chat message).
 - **`narrate [html-file]`**: Guide or run OS-agnostic neural voice narration for an exported playable HTML file (`python prototype/runtime/narrate.py <explainer.html>` with `pip install edge-tts`). If the current workspace lacks spoken `narration` lines on its `beats`, offer to enrich the beats first before exporting.
 - **`bridge [on|off|status]`**: Call `configure_external_bridge` (`{ "enabled": true }` for `on`, `{ "enabled": false }` for `off`, `{}` for `status`). When enabled, show the `CONTEXTARIUM_URL` and `CONTEXTARIUM_TOKEN` snippet.
 

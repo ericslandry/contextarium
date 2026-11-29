@@ -7,7 +7,7 @@ import { Coordinator, isVisualArtifact } from '../runtime/coordinator.mjs';
 import { observeForeground } from '../runtime/foreground.mjs';
 import { startWorkspaceServer } from '../runtime/server.mjs';
 import { exportStandaloneHtml } from '../runtime/export-html.mjs';
-import { apiRequest, buildGitDiffCandidate, buildPrCandidate, parsePrTarget } from '../runtime/push.mjs';
+import { apiRequest, buildGitDiffCandidate, buildPrCandidate, ghApiGet, parsePrTarget, watchPr } from '../runtime/push.mjs';
 
 const card = (id, props = {}) => ({ id, title: id, x: 0, y: 0, width: 200, height: 120, html: '<h1>' + id + '</h1>', ...props });
 const document = (...compositions) => ({ format: 'contextarium-workspace', version: 1, compositions });
@@ -381,6 +381,101 @@ test('PR watcher parses targets and produces live delta updates for commits, CI 
   assert.deepEqual(second.candidate.remove, ['pr-13-area-docs']);
   assert.equal(workspace.commit(workspace.ticket(), second.candidate, { follow: false, rendererId: 'v', epoch: 1 }).status, 'committed');
   assert.equal(workspace.export().compositions.some(c => c.id === 'pr-13-area-docs'), false);
+});
+
+test('PR watcher treats gh HTTP 304 non-zero exit as unchanged and only reports repeated real failures', async () => {
+  // gh api -i exits non-zero on 304 Not Modified with HTTP/2.0 304 on stdout and "gh: HTTP 304" on stderr.
+  const notModified = ghApiGet('repos/acme/app/pulls/162', 'W/"etag-1"', process.cwd(), () => {
+    const err = new Error('Command failed: gh api -i repos/acme/app/pulls/162');
+    err.status = 1;
+    err.stdout = 'HTTP/2.0 304 Not Modified\r\netag: W/"etag-2"\r\n\r\n';
+    err.stderr = 'gh: HTTP 304\n';
+    throw err;
+  });
+  assert.deepEqual(notModified, { modified: false, etag: 'W/"etag-2"', data: null });
+
+  // Also treat stderr-only HTTP 304 as not modified without losing the cached ETag.
+  const stderrOnly304 = ghApiGet('repos/acme/app/pulls/162', 'W/"etag-2"', process.cwd(), () => {
+    const err = new Error('gh failed');
+    err.status = 1;
+    err.stdout = '';
+    err.stderr = 'gh: Not Modified (HTTP 304)\n';
+    throw err;
+  });
+  assert.deepEqual(stderrOnly304, { modified: false, etag: 'W/"etag-2"', data: null });
+
+  // Real HTTP 500 still throws.
+  assert.throws(() => ghApiGet('repos/acme/app/pulls/162', null, process.cwd(), () => {
+    const err = new Error('Command failed');
+    err.status = 1;
+    err.stderr = 'gh: Internal Server Error (HTTP 500)\n';
+    throw err;
+  }), /HTTP 500/);
+
+  // Multi-poll watchPr flow:
+  // Poll 1: initial 200 commit -> Poll 2: 304 (silent) -> Poll 3 & 4: transient failures (silent) ->
+  // Poll 5: 3rd consecutive failure (posts error once) -> Poll 6: 4th failure (no duplicate toast) ->
+  // Poll 7: 304 recovery (clears error to idle).
+  const apiCalls = [];
+  const loggedErrors = [];
+  let currentPoll = 0;
+  const mockPr = {
+    number: 162, title: 'Fix 304 handling', state: 'open', draft: false,
+    user: { login: 'dev' }, head: { ref: 'fix-304', sha: '1111222333' }, base: { ref: 'main' },
+    additions: 5, deletions: 2,
+  };
+  const runGh = args => {
+    const endpoint = args[2];
+    if (endpoint === 'repos/acme/app/pulls/162') currentPoll++;
+    if (currentPoll === 1) {
+      const payload = endpoint.endsWith('/pulls/162') ? mockPr
+        : endpoint.includes('/check-runs') ? { check_runs: [] }
+        : [];
+      return `HTTP/2.0 200 OK\r\netag: W/"e-${endpoint}"\r\n\r\n${JSON.stringify(payload)}`;
+    }
+    if (currentPoll === 2 || currentPoll === 7) {
+      const err = new Error('Command failed');
+      err.status = 1;
+      err.stdout = `HTTP/2.0 304 Not Modified\r\netag: W/"e-${endpoint}"\r\n\r\n`;
+      err.stderr = 'gh: HTTP 304\n';
+      throw err;
+    }
+    const err = new Error('network timeout');
+    err.status = 1;
+    err.stderr = 'Post https://api.github.com: dial tcp timeout\n';
+    throw err;
+  };
+  const api = async (_url, _token, path, body) => {
+    apiCalls.push({ poll: currentPoll, path, body });
+    return { status: 'committed', revision: apiCalls.length };
+  };
+
+  await watchPr({
+    target: 'acme/app#162', intervalSec: 5, once: false, baseUrl: 'http://127.0.0.1:9999/api', token: 'tok',
+    errorThreshold: 3, api, runGh, sleep: async () => {}, onError: msg => loggedErrors.push(msg), maxPolls: 7,
+  });
+
+  // Only 1 commit (poll 1); poll 2 (304) produced zero commits and zero errors.
+  assert.equal(apiCalls.filter(c => c.path === 'commit').length, 1);
+  // 4 transient failures were logged to stderr (polls 3, 4, 5, 6), but only ONE error toast was posted (on poll 5).
+  assert.equal(loggedErrors.length, 4);
+  const errorToasts = apiCalls.filter(c => c.path === 'status' && c.body.kind === 'error');
+  assert.equal(errorToasts.length, 1);
+  assert.equal(errorToasts[0].poll, 5);
+  // Poll 7 (304 recovery) cleared the canvas error back to idle.
+  const recovery = apiCalls.filter(c => c.path === 'status' && c.body.kind === 'idle');
+  assert.equal(recovery.length, 1);
+  assert.equal(recovery[0].poll, 7);
+
+  // One-shot (--once) failure posts error and rejects so callers see non-zero exit.
+  const onceCalls = [];
+  await assert.rejects(() => watchPr({
+    target: 'acme/app#162', once: true, baseUrl: 'http://127.0.0.1:9999/api', token: 'tok',
+    api: async (_u, _t, path, body) => { onceCalls.push({ path, body }); return {}; },
+    runGh: () => { const err = new Error('boom'); err.stderr = 'gh: HTTP 500'; throw err; },
+    onError: () => {},
+  }), /HTTP 500/);
+  assert.equal(onceCalls.some(c => c.path === 'status' && c.body.kind === 'error'), true);
 });
 
 test('exportStandaloneHtml supports narration slot and embedded audio timeline', async () => {

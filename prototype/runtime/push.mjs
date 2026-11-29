@@ -316,10 +316,27 @@ export function buildPrCandidate({ repo, pr, files = [], checkRuns = [], reviews
   return { candidate: { upsert, remove, focusId, beats, links }, meta };
 }
 
-function ghApiGet(endpoint, etag = null, cwd = process.cwd()) {
+function defaultRunGh(args, cwd) {
+  return execFileSync('gh', args, { cwd, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] });
+}
+
+export function ghApiGet(endpoint, etag = null, cwd = process.cwd(), runGh = defaultRunGh) {
   const args = ['api', '-i', endpoint];
   if (etag) args.push('-H', 'If-None-Match: ' + etag);
-  const raw = execFileSync('gh', args, { cwd, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 });
+  let raw;
+  try {
+    raw = runGh(args, cwd);
+  } catch (error) {
+    const stdout = String(error?.stdout ?? '');
+    const stderr = String(error?.stderr ?? '');
+    const message = String(error?.message ?? '');
+    const stdoutStatus = stdout.match(/^HTTP\/\S+\s+(\d+)/m);
+    if ((stdoutStatus && Number(stdoutStatus[1]) === 304) || /\bHTTP\s+304\b|\b304\s+Not\s+Modified\b/i.test(stderr + '\n' + message)) {
+      const nextEtag = stdout.match(/^etag:\s*(.+)$/im)?.[1]?.trim() ?? etag;
+      return { modified: false, etag: nextEtag, data: null };
+    }
+    throw new Error(stderr.trim() || message || 'gh api request failed');
+  }
   const split = raw.search(/\r?\n\r?\n/);
   const headersBlock = split >= 0 ? raw.slice(0, split) : raw;
   const bodyBlock = split >= 0 ? raw.slice(split).trim() : '';
@@ -330,9 +347,13 @@ function ghApiGet(endpoint, etag = null, cwd = process.cwd()) {
   return { modified: true, etag: nextEtag, data: bodyBlock ? JSON.parse(bodyBlock) : null };
 }
 
-async function watchPr({ target, repoFlag, intervalSec, once, cwd, baseUrl, token }) {
+export async function watchPr({
+  target, repoFlag = null, intervalSec = 15, once = false, cwd = process.cwd(), baseUrl, token,
+  errorThreshold = 3, api = apiRequest, runGh = defaultRunGh, sleep = delay,
+  onError = msg => console.error('PR sync error:', msg), maxPolls = Infinity,
+}) {
   const parsed = parsePrTarget(target, repoFlag);
-  const repo = parsed.repo ?? execFileSync('gh', ['repo', 'view', '--json', 'nameWithOwner', '-q', '.nameWithOwner'], { cwd, encoding: 'utf8' }).trim();
+  const repo = parsed.repo ?? runGh(['repo', 'view', '--json', 'nameWithOwner', '-q', '.nameWithOwner'], cwd).trim();
   const num = parsed.number;
   const cache = {
     pr: { etag: null, data: null },
@@ -343,47 +364,71 @@ async function watchPr({ target, repoFlag, intervalSec, once, cwd, baseUrl, toke
   };
   let previous = null;
   let stopped = false;
-  process.once('SIGINT', () => { stopped = true; });
+  let consecutiveFailures = 0;
+  let errorShown = false;
+  let polls = 0;
+  const stop = () => { stopped = true; };
+  process.once('SIGINT', stop);
 
   const poll = (key, endpoint, extract = d => d) => {
-    const res = ghApiGet(endpoint, cache[key].etag, cwd);
+    const res = ghApiGet(endpoint, cache[key].etag, cwd, runGh);
     cache[key].etag = res.etag;
     if (res.modified && res.data !== null) cache[key].data = extract(res.data);
     return res.modified;
   };
 
-  while (!stopped) {
-    try {
-      if (!previous) await apiRequest(baseUrl, token, 'status', { kind: 'busy', text: 'Syncing PR #' + num, detail: repo });
-      const prChanged = poll('pr', `repos/${repo}/pulls/${num}`);
-      const filesChanged = poll('files', `repos/${repo}/pulls/${num}/files?per_page=100`);
-      const headSha = cache.pr.data?.head?.sha;
-      const checksChanged = headSha ? poll('checks', `repos/${repo}/commits/${headSha}/check-runs?per_page=100`, d => d.check_runs ?? []) : false;
-      const reviewsChanged = poll('reviews', `repos/${repo}/pulls/${num}/reviews?per_page=30`);
-      const commentsChanged = poll('comments', `repos/${repo}/issues/${num}/comments?per_page=20`);
+  try {
+    while (!stopped && polls < maxPolls) {
+      polls++;
+      try {
+        if (!previous) await api(baseUrl, token, 'status', { kind: 'busy', text: 'Syncing PR #' + num, detail: repo });
+        const prChanged = poll('pr', `repos/${repo}/pulls/${num}`);
+        const filesChanged = poll('files', `repos/${repo}/pulls/${num}/files?per_page=100`);
+        const headSha = cache.pr.data?.head?.sha;
+        const checksChanged = headSha ? poll('checks', `repos/${repo}/commits/${headSha}/check-runs?per_page=100`, d => d.check_runs ?? []) : false;
+        const reviewsChanged = poll('reviews', `repos/${repo}/pulls/${num}/reviews?per_page=30`);
+        const commentsChanged = poll('comments', `repos/${repo}/issues/${num}/comments?per_page=20`);
 
-      if (!previous || prChanged || filesChanged || checksChanged || reviewsChanged || commentsChanged) {
-        const { candidate, meta } = buildPrCandidate({
-          repo, pr: cache.pr.data, files: cache.files.data, checkRuns: cache.checks.data,
-          reviews: cache.reviews.data, comments: cache.comments.data,
-        }, previous);
-        if (!previous || meta.fingerprint !== previous.fingerprint) {
-          const result = await apiRequest(baseUrl, token, 'commit', candidate);
-          previous = meta;
-          console.log(JSON.stringify({ pr: num, repo, status: result.status, revision: result.revision, headSha: meta.headSha }));
+        consecutiveFailures = 0;
+        let committed = false;
+        if (!previous || prChanged || filesChanged || checksChanged || reviewsChanged || commentsChanged) {
+          const { candidate, meta } = buildPrCandidate({
+            repo, pr: cache.pr.data, files: cache.files.data, checkRuns: cache.checks.data,
+            reviews: cache.reviews.data, comments: cache.comments.data,
+          }, previous);
+          if (!previous || meta.fingerprint !== previous.fingerprint) {
+            const result = await api(baseUrl, token, 'commit', candidate);
+            previous = meta;
+            committed = true;
+            console.log(JSON.stringify({ pr: num, repo, status: result.status, revision: result.revision, headSha: meta.headSha }));
+          }
+        }
+        if (errorShown) {
+          errorShown = false;
+          if (!committed) await api(baseUrl, token, 'status', { kind: 'idle', text: '' }).catch(() => {});
+        }
+      } catch (error) {
+        const msg = error instanceof Error ? error.message : String(error);
+        if (/401|404|Unauthorized|disabled/i.test(msg)) {
+          console.error('Contextarium bridge closed:', msg);
+          return;
+        }
+        consecutiveFailures++;
+        onError(msg);
+        if (once) {
+          await api(baseUrl, token, 'status', { kind: 'error', text: 'PR #' + num + ' sync failed' }).catch(() => {});
+          throw error;
+        }
+        if (consecutiveFailures >= errorThreshold && !errorShown) {
+          errorShown = true;
+          await api(baseUrl, token, 'status', { kind: 'error', text: 'PR #' + num + ' sync failed' }).catch(() => {});
         }
       }
-    } catch (error) {
-      const msg = error instanceof Error ? error.message : String(error);
-      if (/401|404|Unauthorized|disabled/i.test(msg)) {
-        console.error('Contextarium bridge closed:', msg);
-        return;
-      }
-      console.error('PR sync error:', msg);
-      await apiRequest(baseUrl, token, 'status', { kind: 'error', text: 'PR #' + num + ' sync failed' }).catch(() => {});
+      if (once || stopped || polls >= maxPolls) return;
+      await sleep(Math.max(5, intervalSec) * 1000);
     }
-    if (once || stopped) return;
-    await delay(Math.max(5, intervalSec) * 1000);
+  } finally {
+    process.off('SIGINT', stop);
   }
 }
 

@@ -226,6 +226,7 @@ test('native adapter publishes workflow results, reports failures, and recovers 
     const bridge = await invoke('configure_external_bridge', { enabled: true });
     assert.equal(bridge.enabled, true);
     assert.ok(bridge.url.endsWith('/api') && bridge.token.length >= 64);
+    assert.ok(bridge.pushScript.endsWith('push.mjs') && bridge.nodeExecutable.length > 0);
     assert.equal((await inspect()).externalBridge.enabled, true);
     const pushed = await fetch(bridge.url + '/commit', {
       method: 'POST',

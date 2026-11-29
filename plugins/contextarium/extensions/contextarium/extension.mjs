@@ -1,5 +1,6 @@
 
 import { readFile } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
 import { createCanvas, defineWorkflow, joinSession } from '@github/copilot-sdk/extension';
 import { matchingFastModels } from '../../../../prototype/runtime/background-model.mjs';
 import { Coordinator } from '../../../../prototype/runtime/coordinator.mjs';
@@ -8,6 +9,7 @@ import { startWorkspaceServer } from '../../../../prototype/runtime/server.mjs';
 import { Workspace } from '../../../../prototype/runtime/workspace.mjs';
 
 const load = path => readFile(new URL(path, import.meta.url), 'utf8');
+const pushScript = fileURLToPath(new URL('../../../../prototype/runtime/push.mjs', import.meta.url));
 const guide = (await load('../../../../prototype/skills/contextarium/SKILL.md'))
   .replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n/, '').trim();
 
@@ -410,7 +412,8 @@ const canvas = createCanvas({
         if (enabled === undefined) return server?.bridgeStatus() ?? { enabled: false, url: null };
         if (typeof enabled !== 'boolean') throw new Error('Provide a boolean enabled value');
         if (!server) throw new Error('Open the Contextarium canvas before enabling the external bridge');
-        return server.configureBridge(enabled);
+        const result = server.configureBridge(enabled);
+        return result.enabled ? { ...result, pushScript, nodeExecutable: process.execPath } : result;
       },
     },
     {
