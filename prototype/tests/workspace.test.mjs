@@ -245,6 +245,9 @@ test('smart automatic mode admits visual artifacts and skips casual turns and co
   coordinator.observe({ user: 'Sounds great, thanks!', assistant: 'Glad to help.' });
   coordinator.observe({ user: '/cx clear', assistant: 'Workspace cleared.' });
   coordinator.observe({ user: '/contextarium:cx focus overview', assistant: 'Returned to overview.' });
+  coordinator.observe({ user: '/cx-pr 162', assistant: 'Synced PR #162 and started watcher.' });
+  coordinator.observe({ user: '/contextarium:cx-bridge on', assistant: 'Bridge enabled.' });
+  coordinator.observe({ user: '/cx-narrate explainer.html', assistant: 'Narrated explainer.' });
   await wait(30);
   assert.equal(jobs.length, 0);
   coordinator.observe({

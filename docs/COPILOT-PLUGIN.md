@@ -1,6 +1,6 @@
 # Contextarium for GitHub Copilot Canvas
 
-Contextarium 0.5.12 upgrades the existing `contextarium@contextarium` plugin. The package uses the existing extension directory and `contextarium-experiment` Canvas ID. It includes the spatial runtime and bundled skills. Copilot loads them from the installed package without a separate checkout or build.
+Contextarium 0.5.13 upgrades the existing `contextarium@contextarium` plugin. The package uses the existing extension directory and `contextarium-experiment` Canvas ID. It includes the spatial runtime and bundled skills. Copilot loads them from the installed package without a separate checkout or build.
 
 ## Install or update in Copilot Desktop
 
@@ -15,16 +15,17 @@ The separate `contextarium-redesign` preview can be uninstalled when you have fi
 
 Contextarium tries MAI Code 2 Flash first, then Claude Haiku 4.5, followed by Gemini 3.8 Flash. It requests minimal or low reasoning when offered. On hosts or plans that do not expose selectable fast models (such as Copilot Free automatic routing, where `model.list` returns an empty catalog), Contextarium falls back automatically to the session's inherited Copilot routing and records the fallback in `inspect_workspace`. You can still ask Copilot to set a canvas-only override or restore automatic fast model selection for the session. See the [background model experiment](BACKGROUND-MODEL-EXPERIMENT.md).
 
-## Drive from chat with `/cx`
+## Drive from chat with `/cx*` skills
 
-Contextarium bundles a short umbrella skill (`cx`, fuzzy-matched as `/cx` or `/contextarium:cx`):
+Contextarium bundles focused slash skills under `contextarium` (fuzzy-matched in `/` autocomplete when you type `/cx`):
 
-- **Spatial verbs:** `/cx map <topic>`, `/cx brief <topic>`, `/cx lab <question>`, `/cx compare <A> vs <B>`, `/cx tidy`
-- **Instant controls (no background model run):** `/cx focus <panel|overview>`, `/cx play`, `/cx pause`, `/cx step <n>`, `/cx clear`
-- **Automatic mode:** `/cx auto smart` (artifact-triggered — only runs on turns with tables, diagrams, multi-step flows, or comparisons), `/cx auto always`, or `/cx auto off`
-- **External loopback bridge & live PR watcher:** `/cx bridge on|off|status` enables an opt-in, token-authenticated `127.0.0.1` `/api/*` endpoint (rejecting browser `Origin` headers). Use `/cx pr <number|url>` to stream live GitHub PR commits, CI check runs, changed file areas, and review comments via `gh` + ETag caching (`push.mjs pr`), or `/cx bridge integrate <cli> <goal>` (for example, `/cx bridge integrate neo4jctl track edge changes to nodeid 1234`) to generate a deterministic watcher for any local CLI with zero LLM calls at runtime.
-
-- **Optional neural narration for exports:** After clicking **⋯ → Export playable HTML**, run `python prototype/runtime/narrate.py contextarium-explainer.html` (requires `pip install edge-tts`; works on Windows, macOS, and Linux with no `ffmpeg`) to embed OS-agnostic neural MP3 narration synced to Story Beats, or use `/cx narrate`.
+- **`/cx <request>`**: Plain-English catch-all — visualize a topic, tidy, clear, control the camera, or toggle automatic mode (`smart` / `always` / `off`). Bare `/cx` inspects the canvas.
+- **`/cx-brief <topic>`**: Build a 4–5 stop guided Story Beat walkthrough ready for `▶ Play` film mode.
+- **`/cx-lab <question>`**: Build an interactive simulation panel with sliders, controls, and live readouts.
+- **`/cx-compare <A> vs <B>`**: Build a side-by-side spatial contrast with clickable links highlighting tensions and trade-offs.
+- **`/cx-pr <number|url> [--once|--interval <s>]`**: Enable the bridge, run an immediate `--once` sync via `gh`, and start a live background watcher (commits, CI checks, changed file areas, review comments) with zero LLM calls and ETag (`304`) caching.
+- **`/cx-bridge [on|off | <cli> <what to track>]`**: Check or toggle the opt-in token-authenticated `127.0.0.1` `/api/*` bridge (rejecting browser `Origin` headers), or wire up a deterministic local watcher script for any CLI or system of record (for example, `/cx-bridge neo4jctl track edge changes to nodeid 1234`) with zero LLM calls at runtime.
+- **`/cx-narrate [html-file]`**: Add OS-agnostic neural MP3 voice narration (`prototype/runtime/narrate.py` + `edge-tts`; works on Windows, macOS, and Linux with no `ffmpeg`) synced to Story Beats on an exported playable HTML file.
 
 ## Share feedback
 
