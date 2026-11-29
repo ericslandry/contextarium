@@ -1,6 +1,7 @@
 
 const maxCompositions = 150;
 const maxBeats = 24;
+const maxLinks = 120;
 const maxSource = 600_000;
 const maxCoordinate = 1_000_000;
 const idPattern = /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,79}$/;
@@ -18,6 +19,8 @@ function number(value, field, min = -maxCoordinate, max = maxCoordinate) {
 
 export function composition(value) {
   if (!value || !idPattern.test(value.id) || typeof value.id !== 'string') throw new Error('Invalid composition ID');
+  const z = number(value.z ?? 0, 'z', -1000, 1000);
+  if (!Number.isInteger(z)) throw new Error('Invalid z');
   const result = {
     id: value.id,
     title: text(value.title, 'title', 160),
@@ -27,6 +30,7 @@ export function composition(value) {
     height: number(value.height, 'height', 16, 10_000),
     scale: number(value.scale ?? 1, 'scale', 0.001, 100),
     opacity: number(value.opacity ?? 1, 'opacity', 0, 1),
+    z,
     parent: value.parent ?? null,
   };
   if (result.parent !== null && (typeof result.parent !== 'string' || !idPattern.test(result.parent))) {
@@ -64,6 +68,23 @@ function validateBeats(beats, compositions) {
   });
 }
 
+function validateLinks(links, compositions) {
+  if (!Array.isArray(links) || links.length > maxLinks) throw new Error('Expected bounded links array');
+  return links.map(entry => {
+    if (!entry || typeof entry !== 'object') throw new Error('Invalid link');
+    const { from, to } = entry;
+    if (typeof from !== 'string' || !idPattern.test(from) || !compositions.has(from)) {
+      throw new Error('Unknown link source: ' + from);
+    }
+    if (typeof to !== 'string' || !idPattern.test(to) || !compositions.has(to)) {
+      throw new Error('Unknown link target: ' + to);
+    }
+    if (from === to) throw new Error('Self-link is not allowed: ' + from);
+    const label = entry.label == null ? '' : text(entry.label, 'link label', 80).trim();
+    return { from, to, label };
+  });
+}
+
 function validateDocument(document) {
   if (document?.format !== 'contextarium-workspace' || document.version !== 1 || !Array.isArray(document.compositions)) {
     throw new Error('Expected a Contextarium workspace document, version 1');
@@ -76,12 +97,14 @@ function validateDocument(document) {
   }
   validateScene(result);
   const beats = document.beats == null ? [] : validateBeats(document.beats, result);
-  return { compositions: result, beats };
+  const links = document.links == null ? [] : validateLinks(document.links, result);
+  return { compositions: result, beats, links };
 }
 
 export class Workspace {
   #items = new Map();
   #beats = [];
+  #links = [];
   #revision = 0;
   #generation = 0;
   #freshness = 0;
@@ -94,6 +117,7 @@ export class Workspace {
       const validated = validateDocument(initialDocument);
       this.#items = validated.compositions;
       this.#beats = validated.beats;
+      this.#links = validated.links;
     }
   }
 
@@ -111,6 +135,7 @@ export class Workspace {
       version: 1,
       compositions: structuredClone([...this.#items.values()]),
       ...(this.#beats.length ? { beats: structuredClone(this.#beats) } : {}),
+      ...(this.#links.length ? { links: structuredClone(this.#links) } : {}),
     };
   }
 
@@ -132,6 +157,7 @@ export class Workspace {
     const next = validateDocument(document);
     this.#items = next.compositions;
     this.#beats = next.beats;
+    this.#links = next.links;
     this.#generation++;
     this.#revision = 0;
     const snapshot = this.snapshot();
@@ -164,21 +190,27 @@ export class Workspace {
       ? this.#beats.filter(beat => beat.id === null || next.has(beat.id))
       : validateBeats(candidate.beats, next);
     const beatsChanged = JSON.stringify(nextBeats) !== JSON.stringify(this.#beats);
+    const nextLinks = candidate.links == null
+      ? this.#links.filter(link => next.has(link.from) && next.has(link.to))
+      : validateLinks(candidate.links, next);
+    const linksChanged = JSON.stringify(nextLinks) !== JSON.stringify(this.#links);
     const target = candidate.focusId || null;
     if (target && !next.has(target)) throw new Error('Unknown focus target: ' + target);
     const guidance = target && presentation?.follow ? {
       id: target, rendererId: presentation.rendererId, epoch: presentation.epoch,
     } : null;
-    if (!updates.size && !removals.size && !guidance && !beatsChanged) return { status: 'unchanged' };
+    if (!updates.size && !removals.size && !guidance && !beatsChanged && !linksChanged) return { status: 'unchanged' };
 
     const baseRevision = this.#revision;
     this.#items = next;
     this.#beats = nextBeats;
+    this.#links = nextLinks;
     this.#revision++;
     this.#publish({
       type: 'delta', generation: this.#generation, baseRevision, revision: this.#revision,
       upsert: structuredClone([...updates.values()]), remove: [...removals], guidance, focusId: target,
       ...(beatsChanged ? { beats: structuredClone(this.#beats) } : {}),
+      ...(linksChanged ? { links: structuredClone(this.#links) } : {}),
     });
     return { status: 'committed', revision: this.#revision };
   }
@@ -189,5 +221,6 @@ export class Workspace {
     this.#listeners.clear();
     this.#items.clear();
     this.#beats = [];
+    this.#links = [];
   }
 }

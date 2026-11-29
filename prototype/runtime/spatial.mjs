@@ -8,7 +8,11 @@ const world = byId('world');
 const empty = byId('empty');
 const emptyTitle = byId('empty-title');
 const emptyBody = byId('empty-body');
+const beacon = byId('offscreen-beacon');
+const beaconArrow = byId('beacon-arrow');
+const beaconLabel = byId('beacon-label');
 const story = byId('story');
+const beatPlay = byId('beat-play');
 const beatPrev = byId('beat-prev');
 const beatNext = byId('beat-next');
 const beatCurrent = byId('beat-current');
@@ -37,8 +41,11 @@ let camera = { x: 0, y: 0, zoom: 1 };
 let chromeInset = 0;
 let storyInset = 0;
 let beats = [];
+let links = [];
 let beatIndex = -1;
 let beatDetached = false;
+let playing = false;
+let playTimer = 0;
 let history = [];
 let historyIndex = -1;
 let animation = 0;
@@ -47,6 +54,7 @@ let pendingReport = 0;
 let wheelHistory = 0;
 let activityTimeout;
 let activityTarget = null;
+let offscreenTarget = null;
 let pendingInvitation = null;
 let activityPinned = false;
 let space = false;
@@ -113,6 +121,52 @@ function stopAnimation() {
   redraw();
 }
 
+function clearOffscreenBeacon() {
+  offscreenTarget = null;
+  beacon.hidden = true;
+}
+
+function updateOffscreenBeacon(width, height) {
+  if (!offscreenTarget || width < 64 || height < 64) {
+    if (!beacon.hidden) beacon.hidden = true;
+    return;
+  }
+  const item = items.get(offscreenTarget);
+  if (!item || item.opacity === 0) return clearOffscreenBeacon();
+  const left = width / 2 + (item.x - camera.x) * camera.zoom;
+  const top = height / 2 + (item.y - camera.y) * camera.zoom;
+  const right = left + item.width * item.scale * camera.zoom;
+  const bottom = top + item.height * item.scale * camera.zoom;
+  if (right > 24 && left < width - 24 && bottom > chromeInset + 16 && top < height - storyInset - 16) {
+    return clearOffscreenBeacon();
+  }
+  const cx = width / 2;
+  const cy = height / 2;
+  const tx = (left + right) / 2;
+  const ty = (top + bottom) / 2;
+  const dx = tx - cx;
+  const dy = ty - cy;
+  const minX = Math.min(92, width * 0.25);
+  const maxX = width - minX;
+  const minY = Math.min(chromeInset + 26, height * 0.4);
+  const maxY = Math.max(minY, height - storyInset - 26);
+  let t = Infinity;
+  if (dx > 0) t = Math.min(t, (maxX - cx) / dx);
+  else if (dx < 0) t = Math.min(t, (minX - cx) / dx);
+  if (dy > 0) t = Math.min(t, (maxY - cy) / dy);
+  else if (dy < 0) t = Math.min(t, (minY - cy) / dy);
+  const px = Number.isFinite(t) ? clamp(cx + dx * t, minX, maxX) : cx;
+  const py = Number.isFinite(t) ? clamp(cy + dy * t, minY, maxY) : minY;
+  beacon.style.left = Math.round(px) + 'px';
+  beacon.style.top = Math.round(py) + 'px';
+  beaconArrow.style.transform = `rotate(${Math.round(Math.atan2(dy, dx) * 180 / Math.PI)}deg)`;
+  if (beaconLabel.textContent !== item.title) {
+    beaconLabel.textContent = item.title;
+    beacon.setAttribute('aria-label', 'Fly to off-screen update: ' + item.title);
+  }
+  beacon.hidden = false;
+}
+
 function draw() {
   pendingDraw = 0;
   const { width, height } = viewport.getBoundingClientRect();
@@ -123,6 +177,7 @@ function draw() {
     const item = items.get(id);
     if (item) updateLod(entry, item);
   }
+  updateOffscreenBeacon(width, height);
   drawBackdrop(camera, width, height, x, y, Boolean(animation), motion.matches);
 }
 
@@ -155,7 +210,35 @@ function syncFollowButton() {
   if (state) state.textContent = follow ? 'On' : 'Off';
 }
 
+function stopPlayback() {
+  clearTimeout(playTimer);
+  playTimer = 0;
+  playing = false;
+  story.classList.remove('playing');
+  story.style.removeProperty('--beat-dwell');
+  beatPlay.setAttribute('aria-pressed', 'false');
+  beatPlay.setAttribute('aria-label', 'Play walkthrough');
+  beatPlay.textContent = '▶';
+}
+
+function scheduleBeatAdvance(beat) {
+  if (!playing) return;
+  const dwell = motion.matches ? 2800 : Math.min(6000, Math.max(3600, 2400 + beat.caption.length * 32));
+  story.style.setProperty('--beat-dwell', dwell + 'ms');
+  story.classList.remove('playing');
+  void story.offsetWidth;
+  story.classList.add('playing');
+  clearTimeout(playTimer);
+  playTimer = setTimeout(() => {
+    playTimer = 0;
+    if (!playing) return;
+    if (beatIndex < beats.length - 1) goToBeat(beatIndex + 1, { keepPlaying: true });
+    else stopPlayback();
+  }, dwell);
+}
+
 function takeControl() {
+  stopPlayback();
   stopAnimation();
   overviewMode = false;
   follow = false;
@@ -173,11 +256,15 @@ function updateStory() {
   story.hidden = !visible;
   viewport.classList.toggle('has-story', visible);
   storyInset = visible ? Math.min((story.offsetHeight || 42) + 22, viewport.clientHeight / 3) : 0;
-  if (!visible) return;
+  if (!visible) {
+    stopPlayback();
+    return;
+  }
   const active = beatIndex >= 0 && beatIndex < beats.length ? beatIndex : 0;
   beatIndexLabel.textContent = beatIndex >= 0 ? (beatIndex + 1) + ' / ' + beats.length : 'Tour · ' + beats.length;
   beatCaption.textContent = beats[active].caption;
   story.dataset.detached = String(beatDetached || beatIndex < 0);
+  beatPlay.disabled = beats.length < 2;
   beatPrev.disabled = beatIndex <= 0;
   beatNext.disabled = beatIndex >= beats.length - 1;
 }
@@ -185,6 +272,7 @@ function updateStory() {
 function setBeats(nextBeats, reset = false) {
   beats = Array.isArray(nextBeats) ? nextBeats : [];
   if (reset || beatIndex >= beats.length) {
+    stopPlayback();
     if (beats.length && beats[0].id === null && overviewMode) {
       beatIndex = 0;
       beatDetached = false;
@@ -196,13 +284,20 @@ function setBeats(nextBeats, reset = false) {
   updateStory();
 }
 
-function goToBeat(index) {
+function goToBeat(index, { keepPlaying = false } = {}) {
   if (index < 0 || index >= beats.length) return;
   const beat = beats[index];
   beatIndex = index;
-  if (beat.id === null) overview(true, true);
-  else focus(beat.id, true);
+  const onArrive = keepPlaying ? () => { if (playing) scheduleBeatAdvance(beat); } : null;
+  if (beat.id === null) overview(true, true, onArrive);
+  else focus(beat.id, true, onArrive);
   beatDetached = false;
+  if (keepPlaying) {
+    playing = true;
+    beatPlay.setAttribute('aria-pressed', 'true');
+    beatPlay.setAttribute('aria-label', 'Pause walkthrough');
+    beatPlay.textContent = '❚❚';
+  }
   updateStory();
 }
 
@@ -220,7 +315,7 @@ function updateHistory() {
   byId('forward').disabled = historyIndex >= history.length - 1;
 }
 
-function fly(target, remember = true) {
+function fly(target, remember = true, onArrive = null) {
   stopAnimation();
   const from = { ...camera };
   const started = performance.now();
@@ -236,6 +331,7 @@ function fly(target, remember = true) {
       camera = { x: target.x, y: target.y, zoom: target.zoom };
       if (remember) record();
       report();
+      onArrive?.();
     }
     cancelAnimationFrame(pendingDraw);
     draw();
@@ -259,9 +355,100 @@ function fit(values) {
   };
 }
 
+const svgNs = 'http://www.w3.org/2000/svg';
+function svgEl(tag, attrs = {}) {
+  const el = document.createElementNS(svgNs, tag);
+  for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, String(v));
+  return el;
+}
+const worldLinks = svgEl('svg', { id: 'world-links', 'aria-hidden': 'true' });
+
+function renderLinks() {
+  const nodes = [];
+  for (const link of links) {
+    const a = items.get(link.from);
+    const b = items.get(link.to);
+    if (!a || !b || a.opacity === 0 || b.opacity === 0) continue;
+    const aw = a.width * a.scale;
+    const ah = a.height * a.scale;
+    const bw = b.width * b.scale;
+    const bh = b.height * b.scale;
+    const acx = a.x + aw / 2;
+    const acy = a.y + ah / 2;
+    const bcx = b.x + bw / 2;
+    const bcy = b.y + bh / 2;
+    const dx = bcx - acx;
+    const dy = bcy - acy;
+    let x1, y1, x2, y2, cx1, cy1, cx2, cy2, dx1 = 0, dy1 = 0, dx2 = 0, dy2 = 0;
+    if (Math.abs(dx) * (ah + bh) >= Math.abs(dy) * (aw + bw)) {
+      const dir = dx >= 0 ? 1 : -1;
+      x1 = dir > 0 ? a.x + aw : a.x;
+      y1 = clamp(bcy, a.y + ah * 0.2, a.y + ah * 0.8);
+      x2 = dir > 0 ? b.x : b.x + bw;
+      y2 = clamp(acy, b.y + bh * 0.2, b.y + bh * 0.8);
+      dx1 = dir * 5; dx2 = -dir * 5;
+      const bend = Math.max(36, Math.abs(x2 - x1) * 0.45);
+      cx1 = x1 + dir * bend; cy1 = y1;
+      cx2 = x2 - dir * bend; cy2 = y2;
+    } else {
+      const dir = dy >= 0 ? 1 : -1;
+      x1 = clamp(bcx, a.x + aw * 0.14, a.x + aw * 0.86);
+      y1 = dir > 0 ? a.y + ah : a.y;
+      x2 = clamp(acx, b.x + bw * 0.14, b.x + bw * 0.86);
+      y2 = dir > 0 ? b.y : b.y + bh;
+      dy1 = dir * 5; dy2 = -dir * 5;
+      const bend = Math.max(36, Math.abs(y2 - y1) * 0.45);
+      cx1 = x1; cy1 = y1 + dir * bend;
+      cx2 = x2; cy2 = y2 - dir * bend;
+    }
+    const active = selected && (link.from === selected || link.to === selected);
+    const d = `M${x1} ${y1} C${cx1} ${cy1}, ${cx2} ${cy2}, ${x2} ${y2}`;
+    const group = svgEl('g', {
+      class: 'world-link',
+      'data-from': link.from,
+      'data-to': link.to,
+      'data-active': String(Boolean(active)),
+      opacity: Math.min(a.opacity, b.opacity),
+    });
+    const fromDot = svgEl('circle', {
+      class: 'world-link-dot', cx: x1 + dx1, cy: y1 + dy1, r: 4,
+      'data-endpoint': 'from', role: 'button', tabindex: '0',
+      'aria-label': 'Follow link to ' + b.title,
+    });
+    const toDot = svgEl('circle', {
+      class: 'world-link-dot', cx: x2 + dx2, cy: y2 + dy2, r: 4.5,
+      'data-endpoint': 'to', role: 'button', tabindex: '0',
+      'aria-label': 'Follow link to ' + a.title,
+    });
+    const titleFrom = svgEl('title'); titleFrom.textContent = 'Go to ' + b.title; fromDot.append(titleFrom);
+    const titleTo = svgEl('title'); titleTo.textContent = 'Go to ' + a.title; toDot.append(titleTo);
+    group.append(
+      svgEl('path', { class: 'world-link-hit', d }),
+      svgEl('path', { class: 'world-link-path', d }),
+      fromDot,
+      toDot,
+    );
+    if (link.label) {
+      const mx = (x1 + 3 * cx1 + 3 * cx2 + x2) / 8;
+      const my = (y1 + 3 * cy1 + 3 * cy2 + y2) / 8;
+      const label = svgEl('text', { x: mx, y: my, class: 'world-link-label', role: 'button', tabindex: '0' });
+      label.textContent = link.label;
+      group.append(label);
+    }
+    nodes.push(group);
+  }
+  worldLinks.replaceChildren(...nodes);
+  if (nodes.length) world.append(worldLinks);
+  else worldLinks.remove();
+}
+
 function select(id) {
   selected = id && items.get(id)?.opacity > 0 ? id : null;
   for (const [key, entry] of mounted) entry.node.setAttribute('aria-current', key === selected ? 'true' : 'false');
+  for (const group of worldLinks.children) {
+    const active = Boolean(selected && (group.dataset.from === selected || group.dataset.to === selected));
+    group.dataset.active = String(active);
+  }
   byId('jump').value = selected ?? '';
   report();
 }
@@ -280,36 +467,39 @@ function updateCompositionControls() {
   return firstContent;
 }
 
-function overview(manual = true, animate = true) {
+function overview(manual = true, animate = true, onArrive = null) {
   if (manual) takeControl();
   overviewMode = true;
   select(null);
   if (viewport.clientWidth < 32 || viewport.clientHeight < 32) return;
   const target = fit([...items.values()]);
-  if (animate) fly(target);
+  if (animate) fly(target, true, onArrive);
   else {
     camera = target;
     redraw();
     record();
     report();
+    onArrive?.();
   }
 }
 
-function focus(id, manual) {
+function focus(id, manual, onArrive = null) {
   const item = items.get(id);
   if (!item || item.opacity === 0) return;
   if (id === activityTarget) {
     activityPinned = false;
     showActivity('', 'idle');
   }
+  if (id === offscreenTarget) clearOffscreenBeacon();
   if (manual) takeControl();
   overviewMode = false;
   select(id);
-  fly(fit([item]));
+  fly(fit([item]), true, onArrive);
 }
 
-function applyMount(item) {
+function applyMount(item, { animate = false } = {}) {
   let entry = mounted.get(item.id);
+  const created = !entry;
   if (!entry) {
     const node = document.createElement('article');
     const root = document.createElement('div');
@@ -327,8 +517,17 @@ function applyMount(item) {
   node.style.width = item.width + 'px';
   node.style.height = item.height + 'px';
   node.style.transform = 'scale(' + item.scale + ')';
+  node.style.zIndex = String(item.z ?? 0);
   updateLod(entry, item);
-  node.style.opacity = item.opacity;
+  if (created && animate && !motion.matches && item.opacity > 0) {
+    node.style.opacity = '0';
+    void node.offsetWidth;
+    node.style.opacity = item.opacity;
+    node.classList.add('arrived');
+    node.addEventListener('animationend', () => node.classList.remove('arrived'), { once: true });
+  } else {
+    node.style.opacity = item.opacity;
+  }
   node.style.pointerEvents = item.opacity ? '' : 'none';
   node.inert = item.opacity === 0;
   node.setAttribute('aria-label', item.title);
@@ -356,6 +555,7 @@ function applyMount(item) {
       const unmount = new Function('root', 'lifecycle', '"use strict";\n' + item.js)(root, {
         signal: controller.signal,
         onCleanup: callback => { if (typeof callback === 'function') cleanup.push(callback); },
+        focus: id => (id ? focus(id, true) : overview(true, true)),
       });
       if (typeof unmount === 'function') cleanup.push(unmount);
     } catch (error) {
@@ -370,12 +570,21 @@ function applyMount(item) {
   }
 }
 
-function remove(id) {
+function remove(id, { animate = false } = {}) {
   const entry = mounted.get(id);
   if (entry) {
     entry.dispose();
-    entry.node.remove();
     mounted.delete(id);
+    if (animate && !motion.matches) {
+      const { node } = entry;
+      node.removeAttribute('id');
+      node.setAttribute('aria-hidden', 'true');
+      node.inert = true;
+      node.classList.add('leaving');
+      setTimeout(() => node.remove(), 320);
+    } else {
+      entry.node.remove();
+    }
   }
   items.delete(id);
 }
@@ -384,6 +593,8 @@ function reconcile(snapshot) {
   const changedGeneration = generation !== snapshot.generation;
   generation = snapshot.generation;
   revision = snapshot.revision;
+  world.classList.remove('animated');
+  for (const ghost of world.querySelectorAll('.leaving')) ghost.remove();
   const incoming = new Set(snapshot.compositions.map(item => item.id));
   for (const id of items.keys()) if (!incoming.has(id)) remove(id);
   if (changedGeneration) {
@@ -395,16 +606,20 @@ function reconcile(snapshot) {
     activityTarget = null;
     activityPinned = false;
     activityAction.hidden = true;
+    clearOffscreenBeacon();
   }
   for (const item of snapshot.compositions) {
     items.set(item.id, item);
     applyMount(item);
   }
   const firstContent = updateCompositionControls();
+  links = Array.isArray(snapshot.links) ? snapshot.links : [];
   select(changedGeneration ? null : selected);
+  renderLinks();
   if (changedGeneration) overviewMode = true;
   setBeats(snapshot.beats, changedGeneration);
   if (changedGeneration || (firstContent && follow && overviewMode)) overview(false, false);
+  requestAnimationFrame(() => world.classList.add('animated'));
 }
 
 let stream;
@@ -427,14 +642,16 @@ function connect() {
     if (update.type === 'delta') {
       if (update.generation === generation && update.revision <= revision) return;
       if (update.generation !== generation || update.baseRevision !== revision) return connect();
-      for (const id of update.remove) remove(id);
+      for (const id of update.remove) remove(id, { animate: true });
       for (const item of update.upsert) {
         items.set(item.id, item);
-        applyMount(item);
+        applyMount(item, { animate: true });
       }
       revision = update.revision;
       const firstContent = updateCompositionControls();
+      if (Array.isArray(update.links)) links = update.links;
       select(selected);
+      renderLinks();
       if (Array.isArray(update.beats)) setBeats(update.beats, false);
       let autoFollowed = false;
       if (follow && update.guidance?.rendererId === rendererId && update.guidance.epoch === epoch &&
@@ -450,10 +667,12 @@ function connect() {
       if (autoFollowed || !suggestedId) {
         pendingInvitation = null;
         if (activityTarget && !items.get(activityTarget)?.opacity) showActivity('', 'idle');
-      } else if (activity.dataset.kind === 'busy') {
-        pendingInvitation = suggestedId;
+        if (autoFollowed) clearOffscreenBeacon();
       } else {
-        showActivity('Workspace updated', 'notice', suggestedId);
+        offscreenTarget = suggestedId;
+        redraw();
+        if (activity.dataset.kind === 'busy') pendingInvitation = suggestedId;
+        else showActivity('Workspace updated', 'notice', suggestedId);
       }
     }
   };
@@ -488,7 +707,7 @@ function travelHistory(step) {
 }
 
 const interactive = 'button,input,select,textarea,label,a[href],summary,[contenteditable]:not([contenteditable="false"]),' +
-  '[role="button"],[role="link"],[tabindex],[data-native-scroll],[data-no-pan]';
+  '[role="button"],[role="link"],[tabindex],[data-focus],.world-link-dot,.world-link-hit,.world-link-label,[data-native-scroll],[data-no-pan]';
 const isInteractive = target => {
   const element = target instanceof Element ? target.closest(interactive) : null;
   return element && element !== viewport;
@@ -512,6 +731,7 @@ function beginDrag(event) {
 }
 
 viewport.addEventListener('pointerdown', event => {
+  if (playing && !story.contains(event.target)) stopPlayback();
   const onBackground = !event.target.closest('.composition');
   if (event.pointerType === 'touch') {
     if (isInteractive(event.target) || (selectingText && !onBackground)) return;
@@ -573,8 +793,29 @@ function endGesture(event) {
 }
 for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) window.addEventListener(type, endGesture);
 
+function followWorldLink(target, linkGroup) {
+  const endpoint = target.closest?.('[data-endpoint]')?.getAttribute('data-endpoint');
+  const targetId = endpoint === 'from' ? linkGroup.dataset.to
+    : endpoint === 'to' ? linkGroup.dataset.from
+    : (selected === linkGroup.dataset.to ? linkGroup.dataset.from : linkGroup.dataset.to);
+  if (targetId) focus(targetId, true);
+}
+
 viewport.addEventListener('click', event => {
-  if (isInteractive(event.target) || getSelection()?.type === 'Range') return;
+  if (getSelection()?.type === 'Range') return;
+  const linkGroup = event.target instanceof Element ? event.target.closest('.world-link') : null;
+  if (linkGroup && worldLinks.contains(linkGroup)) {
+    followWorldLink(event.target, linkGroup);
+    return;
+  }
+  const focusTrigger = event.target instanceof Element ? event.target.closest('[data-focus]') : null;
+  if (focusTrigger && viewport.contains(focusTrigger)) {
+    const targetId = focusTrigger.getAttribute('data-focus');
+    if (targetId) focus(targetId, true);
+    else overview(true, true);
+    return;
+  }
+  if (isInteractive(event.target)) return;
   const node = event.target.closest('.composition');
   if (node && node.id.slice(8) !== selected) {
     select(node.id.slice(8));
@@ -586,9 +827,25 @@ viewport.addEventListener('dblclick', event => {
   if (selectingText || isInteractive(event.target)) return;
   const node = event.target.closest('.composition');
   if (node) focus(node.id.slice(8), true);
+  else if (items.size) overview();
 });
 
 window.addEventListener('keydown', event => {
+  if ((event.key === 'Enter' || event.key === ' ') && event.target instanceof Element) {
+    const linkGroup = event.target.closest('.world-link');
+    if (linkGroup && worldLinks.contains(linkGroup)) {
+      event.preventDefault();
+      followWorldLink(event.target, linkGroup);
+      return;
+    }
+    if (event.target.hasAttribute('data-focus') && event.target.tagName !== 'BUTTON' && event.target.tagName !== 'A') {
+      event.preventDefault();
+      const targetId = event.target.getAttribute('data-focus');
+      if (targetId) focus(targetId, true);
+      else overview(true, true);
+      return;
+    }
+  }
   if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || isInteractive(event.target)) return;
   if (event.code === 'Space') { space = true; event.preventDefault(); }
   if (event.target !== viewport) return;
@@ -654,7 +911,18 @@ byId('follow').onclick = () => {
 const menu = byId('menu');
 const closeMenu = () => { menu.open = false; };
 window.addEventListener('pointerdown', event => { if (menu.open && !menu.contains(event.target)) closeMenu(); });
-window.addEventListener('keydown', event => { if (event.key === 'Escape' && menu.open) closeMenu(); });
+window.addEventListener('keydown', event => {
+  if (event.key !== 'Escape') return;
+  if (menu.open) { closeMenu(); return; }
+  if (selectingText) { byId('select-text').click(); return; }
+  if (!overviewMode && items.size && event.target === viewport) overview();
+});
+beacon.onclick = () => {
+  if (!offscreenTarget) return;
+  const id = offscreenTarget;
+  clearOffscreenBeacon();
+  focus(id, true);
+};
 byId('export').onclick = async () => {
   closeMenu();
   try {
@@ -705,6 +973,12 @@ activity.addEventListener('mouseenter', pinActivity);
 activity.addEventListener('focusin', pinActivity);
 activity.addEventListener('mouseleave', unpinActivity);
 activity.addEventListener('focusout', unpinActivity);
+beatPlay.onclick = () => {
+  if (playing) return stopPlayback();
+  if (!beats.length) return;
+  const next = beatIndex < 0 || beatIndex >= beats.length - 1 ? 0 : beatDetached ? beatIndex : beatIndex + 1;
+  goToBeat(next, { keepPlaying: true });
+};
 beatPrev.onclick = () => goToBeat(beatIndex - 1);
 beatNext.onclick = () => goToBeat(beatIndex < 0 ? 0 : beatIndex + 1);
 beatCurrent.onclick = () => goToBeat(beatIndex >= 0 ? beatIndex : 0);

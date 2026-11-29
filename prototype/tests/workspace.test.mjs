@@ -18,26 +18,33 @@ test('authority commits coherent candidates and rejects stale and invalid result
   const ticket = workspace.ticket();
   assert.throws(() => workspace.commit(ticket, delta([card('child', { parent: 'unknown' })])), /ancestry/);
   assert.throws(() => workspace.commit(ticket, delta([card('map', { parent: 'map' })])), /ancestry/);
+  assert.throws(() => workspace.commit(ticket, delta([card('bad-z', { z: 1.5 })])), /Invalid z/);
   assert.equal(workspace.snapshot().revision, 0);
-  assert.deepEqual(workspace.commit(ticket, delta([card('detail', { parent: 'map', js: 'root.title = "works";' })], [], 'detail'),
+  assert.deepEqual(workspace.commit(ticket, delta([card('detail', { parent: 'map', z: -5, js: 'root.title = "works";' })], [], 'detail'),
     { follow: true, rendererId: 'view-a', epoch: 2 }), { status: 'committed', revision: 1 });
   assert.deepEqual(updates[0].guidance, { id: 'detail', rendererId: 'view-a', epoch: 2 });
   assert.equal(updates[0].focusId, 'detail');
+  assert.equal(updates[0].upsert[0].z, -5);
   assert.deepEqual(updates[0].upsert.map(record => record.id), ['detail']);
   assert.equal(workspace.commit(ticket, delta([], ['map'])).status, 'stale');
   const nextTicket = workspace.ticket();
   assert.throws(() => workspace.commit(nextTicket, { ...delta(), beats: [{ id: 'missing', caption: 'Bad' }] }), /beat target/);
   assert.throws(() => workspace.commit(nextTicket, { ...delta(), beats: [{ id: null, caption: '   ' }] }), /caption/);
+  assert.throws(() => workspace.commit(nextTicket, { ...delta(), links: [{ from: 'map', to: 'map', label: '' }] }), /Self-link/);
   assert.deepEqual(workspace.commit(nextTicket, {
     ...delta([card('aside', { parent: 'map' })], [], 'aside'),
     beats: [{ id: null, caption: 'Start at overview' }, { id: 'aside', caption: 'Inspect the aside' }],
+    links: [{ from: 'map', to: 'aside', label: 'branches' }],
   }, { follow: false, rendererId: 'view-a', epoch: 3 }), { status: 'committed', revision: 2 });
   assert.equal(updates[1].guidance, null);
   assert.equal(updates[1].focusId, 'aside');
   assert.equal(updates[1].beats.length, 2);
+  assert.equal(updates[1].links.length, 1);
   assert.equal(workspace.export().beats.length, 2);
+  assert.deepEqual(workspace.export().links, [{ from: 'map', to: 'aside', label: 'branches' }]);
   assert.equal(workspace.commit(workspace.ticket(), delta([], ['aside'])).status, 'committed');
   assert.deepEqual(workspace.export().beats, [{ id: null, caption: 'Start at overview' }]);
+  assert.equal(workspace.export().links, undefined);
   assert.equal(new Workspace('b', document()).commit(workspace.ticket(), delta([card('leak')])).status, 'stale');
   const beforeImport = workspace.ticket();
   assert.equal(workspace.import(document(card('another')), beforeImport).status, 'committed');

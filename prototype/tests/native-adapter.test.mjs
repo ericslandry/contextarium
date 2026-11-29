@@ -70,6 +70,8 @@ test('native adapter publishes workflow results, reports failures, and recovers 
     assert.equal(update.revision, 1);
     assert.equal(update.upsert[0].id, 'result-1');
     assert.deepEqual(fixture.jobs[0].args.conversation, [{ user: 'Focus on the estuary', assistant: 'Use a new composition' }]);
+    assert.deepEqual(fixture.jobs[0].args.workspace.beats, []);
+    assert.deepEqual(fixture.jobs[0].args.workspace.links, []);
     assert.match(fixture.jobs[0].prompt, /^# Author a Contextarium workspace/);
     assert.doesNotMatch(fixture.jobs[0].prompt, /# Report Contextarium feedback/);
     assert.deepEqual(events.filter(message => message.type === 'status' && message.kind === 'busy').map(message => message.text),

@@ -95,18 +95,22 @@ test('browser renders both scenes, publishes without stealing the camera, and cl
       await eventually(() => evaluate("document.querySelector('#world').style.transform.includes('scale')"), 'first overview draw');
       await eventually(() => evaluate("document.querySelector('.relay-board').getBoundingClientRect().width > 400"), 'fit after initially hidden viewport');
       assert.equal(await evaluate("document.querySelectorAll('iframe').length"), 0);
-      assert.equal(await evaluate("getComputedStyle(document.querySelector('.relay-board')).backgroundColor"), 'rgb(22, 52, 62)');
+      assert.equal(await evaluate("getComputedStyle(document.querySelector('.relay-board')).backgroundColor"), 'rgba(0, 0, 0, 0)');
+      assert.equal(await evaluate("getComputedStyle(document.querySelector('.lab')).backgroundColor"), 'rgb(239, 231, 214)');
       assert.equal(await evaluate("document.querySelector('#surface-relay svg').ownerDocument === document"), true);
       assert.equal(await evaluate("document.querySelector('#viewport').getBoundingClientRect().bottom === innerHeight"), true);
       assert.equal(await evaluate("document.querySelector('#viewport').getBoundingClientRect().top === 0"), true);
-      assert.equal(await evaluate("document.querySelector('#backdrop').width === innerWidth"), true);
+      await eventually(() => evaluate("document.querySelector('#backdrop').width === innerWidth"), 'backdrop resized to viewport');
       assert.equal(await present('[aria-label="Zoom in"], [aria-label="Zoom out"], #breadcrumbs, .brand'), false);
       assert.equal(await evaluate("Math.abs(document.querySelector('#overview').getBoundingClientRect().top - document.querySelector('#menu summary').getBoundingClientRect().top) < 2"), true);
       assert.equal(await evaluate("document.querySelector('#story').hidden"), false);
       assert.equal(await evaluate("document.querySelector('#beat-index').textContent"), '1 / 4');
       assert.equal(await evaluate("document.querySelector('#beat-prev').disabled"), true);
       assert.equal(await evaluate("document.querySelector('#surface-sensor-detail').dataset.lod"), 'far');
+      await eventually(() => evaluate("getComputedStyle(document.querySelector('#surface-sensor-detail .ct-lod-detail')).opacity === '0'"), 'built-in ct-lod-detail hides at far');
       assert.equal(await evaluate("document.querySelector('#surface-relay').dataset.lod"), 'near');
+      assert.equal(await evaluate("document.querySelectorAll('#world-links .world-link').length"), 3);
+      assert.equal(await evaluate("getComputedStyle(document.querySelector('#surface-relay')).zIndex"), '0');
       await eventually(() => present('#activity[data-kind="idle"]'), 'quiet canvas while idle');
       await screenshot('relay-overview');
       const step = await evaluate(`(() => {
@@ -153,6 +157,24 @@ test('browser renders both scenes, publishes without stealing the camera, and cl
       assert.equal(await evaluate("document.querySelector('#beat-index').textContent"), '2 / 4');
       assert.equal(await evaluate("document.querySelector('#jump').value"), 'sensor-detail');
       await eventually(() => evaluate("document.querySelector('#surface-sensor-detail').dataset.lod === 'near'"), 'semantic zoom reveals nested detail');
+      await evaluate("document.querySelector('#demo-update').click()");
+      await eventually(() => evaluate("document.querySelector('#offscreen-beacon').hidden === false"), 'off-screen update compass appears while zoomed elsewhere');
+      assert.equal(await evaluate("document.querySelector('#beacon-label').textContent"), 'New observation');
+      await evaluate("document.querySelector('#offscreen-beacon').click()");
+      assert.equal(await evaluate("document.querySelector('#offscreen-beacon').hidden"), true);
+      assert.equal(await evaluate("document.querySelector('#jump').value"), 'demo-update');
+      await evaluate("document.querySelector('.inline-jump[data-focus=\"buffer\"]').click()");
+      assert.equal(await evaluate("document.querySelector('#jump').value"), 'buffer');
+      await evaluate("document.querySelector('.world-link[data-to=\"verified\"] .world-link-label').dispatchEvent(new MouseEvent('click', { bubbles: true }))");
+      assert.equal(await evaluate("document.querySelector('#jump').value"), 'verified');
+      await evaluate("document.querySelector('.world-link[data-to=\"verified\"] .world-link-dot[data-endpoint=\"to\"]').dispatchEvent(new MouseEvent('click', { bubbles: true }))");
+      assert.equal(await evaluate("document.querySelector('#jump').value"), 'relay');
+      await evaluate("document.querySelector('.world-link[data-to=\"buffer\"] .world-link-dot[data-endpoint=\"from\"]').dispatchEvent(new MouseEvent('click', { bubbles: true }))");
+      assert.equal(await evaluate("document.querySelector('#jump').value"), 'buffer');
+      await evaluate("document.querySelector('#beat-play').click()");
+      assert.equal(await evaluate("document.querySelector('#beat-play').getAttribute('aria-pressed')"), 'true');
+      await evaluate("document.querySelector('#beat-play').click()");
+      assert.equal(await evaluate("document.querySelector('#beat-play').getAttribute('aria-pressed')"), 'false');
 
       // Import trusted synthetic code and verify mount and teardown in the actual document.
       await evaluate("window.cleanupCount = 0");
@@ -162,13 +184,14 @@ test('browser renders both scenes, publishes without stealing the camera, and cl
           document:{format:'contextarium-workspace',version:1,compositions:${JSON.stringify(compositions)}}
         })}).then(response=>response.status)`);
       const teardown = {
-        id: 'teardown', title: 'Lifecycle', x: 0, y: 0, width: 340, height: 200,
+        id: 'teardown', title: 'Lifecycle', x: 0, y: 0, width: 340, height: 200, z: -10,
         html: '<p data-marker>before</p>',
         css: 'p { color: yellow; }',
         js: "root.querySelector('p').textContent = 'mounted'; lifecycle.onCleanup(() => { window.cleanupCount++; });",
       };
-      assert.equal(await importDocument([teardown], 0, 1), 200);
+      assert.equal(await importDocument([teardown], 0, 2), 200);
       await eventually(() => present('[data-marker]'), 'imported executable composition');
+      assert.equal(await evaluate("getComputedStyle(document.querySelector('#surface-teardown')).zIndex"), '-10');
       assert.equal(await evaluate("document.querySelector('[data-marker]').textContent"), 'mounted');
       await evaluate('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
       const importedCamera = await transform();

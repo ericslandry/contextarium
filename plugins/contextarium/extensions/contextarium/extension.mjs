@@ -13,7 +13,7 @@ const guide = (await load('../../../../prototype/skills/contextarium/SKILL.md'))
 
 const schema = {
   type: 'object',
-  required: ['upsert', 'remove', 'focusId', 'beats'],
+  required: ['upsert', 'remove', 'focusId', 'beats', 'links'],
   additionalProperties: false,
   properties: {
     upsert: {
@@ -21,10 +21,11 @@ const schema = {
       items: {
         type: 'object',
         additionalProperties: false,
-        required: ['id', 'title', 'x', 'y', 'width', 'height', 'scale', 'opacity', 'parent', 'html', 'css', 'js'],
+        required: ['id', 'title', 'x', 'y', 'width', 'height', 'scale', 'opacity', 'z', 'parent', 'html', 'css', 'js'],
         properties: {
           ...Object.fromEntries(['id', 'title', 'html', 'css', 'js'].map(key => [key, { type: 'string' }])),
           ...Object.fromEntries(['x', 'y', 'width', 'height', 'scale', 'opacity'].map(key => [key, { type: 'number' }])),
+          z: { type: 'integer' },
           parent: { type: ['string', 'null'] },
         },
       },
@@ -40,6 +41,19 @@ const schema = {
         properties: {
           id: { type: ['string', 'null'] },
           caption: { type: 'string' },
+        },
+      },
+    },
+    links: {
+      type: ['array', 'null'],
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['from', 'to', 'label'],
+        properties: {
+          from: { type: 'string' },
+          to: { type: 'string' },
+          label: { type: ['string', 'null'] },
         },
       },
     },
@@ -198,6 +212,8 @@ async function compose(input, signal, timing) {
     workspace: {
       generation: input.workspace.generation,
       revision: input.workspace.revision,
+      beats: input.workspace.beats ?? [],
+      links: input.workspace.links ?? [],
       compositions: input.workspace.compositions.map(({ html, css, js, ...item }, index) => {
         const fields = { html, css, js };
         const include = item.id === input.presentation?.selection ? 10_000 : index < 5 ? 2_000 : 0;

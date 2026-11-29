@@ -51,10 +51,16 @@
     <div id="empty" data-state="idle" hidden>
       <div><span class="draft-pulse" aria-hidden="true"></span><h1 id="empty-title">Your workspace is empty</h1><p id="empty-body">Ask Copilot to visualize something from this conversation, or import a workspace.</p></div>
     </div>
+    <button id="offscreen-beacon" class="capsule" type="button" hidden>
+      <svg id="beacon-arrow" class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h9.5M8.5 3.5 13 8l-4.5 4.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <span id="beacon-label"></span>
+    </button>
     <nav id="story" class="capsule" aria-label="Guided walkthrough" hidden>
+      <button id="beat-play" type="button" aria-pressed="false" aria-label="Play walkthrough" title="Play / pause walkthrough">▶</button>
       <button id="beat-prev" type="button" aria-label="Previous stop" title="Previous stop ([)">‹</button>
       <button id="beat-current" type="button" title="Center on this stop"><span id="beat-index"></span><span id="beat-caption"></span></button>
       <button id="beat-next" type="button" aria-label="Next stop" title="Next stop (])">›</button>
+      <span class="story-progress" aria-hidden="true"></span>
     </nav>
     <div id="activity" data-kind="busy"><span class="activity-dot" aria-hidden="true"></span><span id="status" role="status">Connecting</span><button id="activity-action" type="button" hidden></button></div>
   </main>

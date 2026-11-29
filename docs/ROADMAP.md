@@ -1,17 +1,21 @@
 # Contextarium roadmap
 
-## Current baseline
+## Current baseline (0.5.4)
 
-- Native Copilot marketplace packaging, Canvas discovery and lifecycle, with standalone browser execution from the same runtime.
-- Scene v1, validated mutations, state inspection, semantic zoom and human camera precedence.
-- Connected HTTP/SSE transport, explicit queued requests, deterministic reactive and timed providers, and browser-measured layout feedback.
-- Headless regressions and recorded desktop validation. See the [validation history](VALIDATION-HISTORY.md).
+- Native GitHub Copilot Canvas plugin (`contextarium@contextarium`, Canvas ID `contextarium-experiment`) with standalone browser demo from the same runtime.
+- Session-owned authoritative workspace (`prototype/runtime/workspace.mjs`) with generation/revision/freshness fencing, manual import/export, and separate browser-owned presentation state.
+- Shared-document HTML/CSS/SVG/JavaScript spatial renderer with `z` layering, zero-overhead `data-lod` semantic zoom, opt-in `.ct-*` defaults, smooth live transitions, `data-focus` spatial portals, and auto-routing interactive `links`.
+- Guided Story Beats (`Prev / Next` + cinematic Play/Pause film mode), clickable update invitations, directional off-screen update compass, and streamlined quiet navigation chrome.
+- Asynchronous Dynamic Workflow worker with fast-model defaults and pre-warmed catalog lookup, live drafting empty state, and deterministic Node 24 + headless Edge regressions.
 
 ## Next work
 
-- Verify derivative licensing before redistribution.
-- Expand browser and accessibility checks for keyboard, focused content, screen readers and narrow panels.
-- Exercise connection recovery, long sessions and resource limits with larger workspaces and additional deterministic fixtures.
-- Evolve the versioned contracts only as concrete provider and authoring needs arise.
+- **Two-stage fast first paint → enrich:** Publish a lightweight overview landmark quickly on empty workspaces before enriching with deeper diagrams or interactive instruments.
+- **Live Copilot session validation & model benchmarks:** Measure paired time-to-useful-visual and visual quality across fast models using `dev/background-model-benchmark.mjs`.
+- **Human curation affordances (as needed):** Pin/dismiss signals on the canvas if long multi-turn sessions accumulate clutter despite skill guidance.
+- **Spatial quick jump:** Keyboard filterable jump (`/` or `Ctrl+K`) for larger workspaces.
+- **Hardening & provenance:** Expand narrow-sidebar and screen-reader accessibility checks, stress-test 25+ composition workspaces and reconnect/cancellation recovery, document ambient WebView host boundaries, and verify Spatial Explainer derivative licensing before wider redistribution.
 
-Durable synchronization, remote hosting and authorization, multi-user collaboration, general visual editing, automatic layout, and generalized choreography are deferred.
+## Deferred
+
+Durable synchronization, remote hosting and authorization, multi-user collaboration, direct human visual editing, and canvas-initiated native operation dispatch remain deferred.
