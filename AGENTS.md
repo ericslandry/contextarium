@@ -6,6 +6,6 @@ Use the [redesign](docs/REDESIGN.md) and [current architecture](docs/REDESIGN-PR
 - Keep the session workspace authority and browser presentation state separate. Reject stale work and publish coherent revisions.
 - Allow trusted HTML, CSS, SVG and JavaScript as described by the redesign. Preserve Copilot permission enforcement. The renderer does not dispatch native operations.
 - Keep the [authoring skill](prototype/skills/contextarium/SKILL.md) the shared source of agent authoring instructions.
-- Keep the legacy `index.html` browser viewer available for older scenes. Preserve provenance and historical validation evidence.
-- Run `node --test prototype/tests/*.test.mjs` before committing. If changing legacy code, also run `node tests/smoke.mjs` and `node --test tests/transport.mjs tests/layout-test.mjs`.
+- Preserve provenance and historical validation evidence. Older `0.2.0` scenes remain supported via the `release/contextarium-0.2.0` branch.
+- Run `node --test prototype/tests/*.test.mjs` before committing.
 - Use deterministic providers for routine checks. Submit live Copilot chat prompts only with the user's explicit approval.
