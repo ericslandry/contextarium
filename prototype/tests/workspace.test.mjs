@@ -7,7 +7,7 @@ import { Coordinator, isVisualArtifact } from '../runtime/coordinator.mjs';
 import { observeForeground } from '../runtime/foreground.mjs';
 import { startWorkspaceServer } from '../runtime/server.mjs';
 import { exportStandaloneHtml } from '../runtime/export-html.mjs';
-import { apiRequest, buildGitDiffCandidate, buildPrCandidate, ghApiGet, parsePrTarget, watchPr } from '../runtime/push.mjs';
+import { apiRequest, buildGitDiffCandidate, buildPrCandidate, ghApiGet, parsePrTarget, resolvePrTarget, watchPr } from '../runtime/push.mjs';
 
 const card = (id, props = {}) => ({ id, title: id, x: 0, y: 0, width: 200, height: 120, html: '<h1>' + id + '</h1>', ...props });
 const document = (...compositions) => ({ format: 'contextarium-workspace', version: 1, compositions });
@@ -479,6 +479,75 @@ test('PR watcher treats gh HTTP 304 non-zero exit as unchanged and only reports 
     onError: () => {},
   }), /HTTP 500/);
   assert.equal(onceCalls.some(c => c.path === 'status' && c.body.kind === 'error'), true);
+});
+
+test('PR watcher auto-detects current branch PR, prioritizes failing checks, links to GitHub, and renders inline comments and diff previews', () => {
+  // Auto-detect current branch PR via `gh pr view --json number,url` when target is omitted.
+  assert.deepEqual(
+    resolvePrTarget({
+      runGh: args => {
+        assert.deepEqual(args, ['pr', 'view', '--json', 'number,url']);
+        return JSON.stringify({ number: 77, url: 'https://github.com/ericslandry/contextarium/pull/77' });
+      },
+    }),
+    { repo: 'ericslandry/contextarium', number: 77 },
+  );
+  assert.throws(
+    () => resolvePrTarget({ runGh: () => { const err = new Error('no pr'); err.stderr = 'no pull requests found for branch'; throw err; } }),
+    /No pull request found for the current branch/,
+  );
+
+  // Build candidate with 9 checks (the 9th is failing), inline review comment, diff patch, and safe vs unsafe URLs.
+  const checkRuns = [
+    ...Array.from({ length: 8 }, (_, i) => ({
+      name: 'pass-' + i, status: 'completed', conclusion: 'success', html_url: 'https://github.com/acme/app/runs/' + i,
+    })),
+    { name: 'lint-check', status: 'completed', conclusion: 'failure', html_url: 'https://github.com/acme/app/runs/999' },
+  ];
+  const { candidate } = buildPrCandidate({
+    repo: 'acme/app',
+    pr: {
+      number: 77, title: 'Polish PR view', state: 'open', draft: false,
+      html_url: 'https://github.com/acme/app/pull/77',
+      user: { login: 'dev' }, head: { ref: 'pr-polish', sha: 'abcdef1234' }, base: { ref: 'main' },
+      additions: 14, deletions: 3,
+    },
+    files: [{
+      filename: 'prototype/runtime/push.mjs',
+      additions: 14, deletions: 3,
+      blob_url: 'https://github.com/acme/app/blob/abcdef1/prototype/runtime/push.mjs',
+      patch: '@@ -1,3 +1,4 @@\n context\n-old line\n+new line\n+another line',
+    }],
+    checkRuns,
+    reviews: [],
+    comments: [{ id: 1, user: { login: 'lead' }, body: 'Looks good', created_at: '2026-11-29T10:00:00Z', html_url: 'javascript:alert(1)' }],
+    reviewComments: [{
+      id: 2, user: { login: 'reviewer' }, path: 'prototype/runtime/push.mjs', line: 42,
+      body: 'Handle 304 here', created_at: '2026-11-29T11:00:00Z',
+      html_url: 'https://github.com/acme/app/pull/77#discussion_r2',
+    }],
+  });
+
+  const summary = candidate.upsert.find(c => c.id === 'pr-77-summary');
+  const checks = candidate.upsert.find(c => c.id === 'pr-77-checks');
+  const activity = candidate.upsert.find(c => c.id === 'pr-77-activity');
+  const area = candidate.upsert.find(c => c.id === 'pr-77-area-prototype');
+
+  // Deep link to GitHub PR in summary.
+  assert.match(summary.html, /href="https:\/\/github\.com\/acme\/app\/pull\/77"/);
+  // Failing check was sorted to the top (ahead of the 8 passing checks) with its GitHub log link and "+1 more checks".
+  assert.match(checks.html, /<li class="fail">.*href="https:\/\/github\.com\/acme\/app\/runs\/999".*lint-check/);
+  assert.match(checks.html, /\+1 more checks/);
+  // Inline review comment shows file:line + GitHub link; unsafe javascript: URL was rejected.
+  assert.match(activity.html, /push\.mjs:42 ↗/);
+  assert.match(activity.html, /href="https:\/\/github\.com\/acme\/app\/pull\/77#discussion_r2"/);
+  assert.doesNotMatch(activity.html, /javascript:/);
+  // Expandable native <details> color-coded diff preview + GitHub file link.
+  assert.match(area.html, /<details class="fdiff">/);
+  assert.match(area.html, /<pre class="patch" data-native-scroll>/);
+  assert.match(area.html, /<span class="dl add">\+new line<\/span>/);
+  assert.match(area.html, /<span class="dl del">-old line<\/span>/);
+  assert.match(area.html, /href="https:\/\/github\.com\/acme\/app\/blob\/abcdef1\/prototype\/runtime\/push\.mjs"/);
 });
 
 test('exportStandaloneHtml supports narration slot and embedded audio timeline', async () => {
