@@ -585,7 +585,10 @@ function renderLinks() {
     if (link.label) {
       const mx = (x1 + 3 * cx1 + 3 * cx2 + x2) / 8;
       const my = (y1 + 3 * cy1 + 3 * cy2 + y2) / 8;
-      const label = svgEl('text', { x: mx, y: my, class: 'world-link-label', role: 'button', tabindex: '0' });
+      const label = svgEl('text', {
+        x: mx, y: my, class: 'world-link-label', role: 'button', tabindex: '0',
+        'aria-label': `Follow link "${link.label}" between ${a.title} and ${b.title}`,
+      });
       label.textContent = link.label;
       group.append(label);
     }
@@ -675,10 +678,11 @@ function applyMount(item, { animate = false } = {}) {
   updateLod(entry, item);
   if (created && animate && !motion.matches && item.opacity > 0) {
     node.style.opacity = '0';
-    void node.offsetWidth;
-    node.style.opacity = item.opacity;
     node.classList.add('arrived');
     node.addEventListener('animationend', () => node.classList.remove('arrived'), { once: true });
+    requestAnimationFrame(() => {
+      if (mounted.get(item.id)?.node === node) node.style.opacity = item.opacity;
+    });
   } else {
     node.style.opacity = item.opacity;
   }
@@ -1028,7 +1032,7 @@ window.addEventListener('keydown', event => {
   }
   if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || isInteractive(event.target)) return;
   if (event.code === 'Space') { space = true; event.preventDefault(); }
-  if (event.target !== viewport) return;
+  if (event.target !== viewport && event.target !== document.body && event.target !== document.documentElement) return;
   const movement = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[event.key];
   if (movement) {
     takeControl();
@@ -1094,9 +1098,13 @@ const closeMenu = () => { menu.open = false; };
 window.addEventListener('pointerdown', event => { if (menu.open && !menu.contains(event.target)) closeMenu(); });
 window.addEventListener('keydown', event => {
   if (event.key !== 'Escape') return;
-  if (menu.open) { closeMenu(); return; }
+  if (menu.open) {
+    closeMenu();
+    menu.querySelector('summary')?.focus();
+    return;
+  }
   if (selectingText) { byId('select-text').click(); return; }
-  if (!overviewMode && items.size && event.target === viewport) overview();
+  if (!overviewMode && items.size && (event.target === viewport || event.target === document.body || event.target === document.documentElement)) overview();
 });
 beacon.onclick = () => {
   if (!offscreenTarget) return;

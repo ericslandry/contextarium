@@ -48,6 +48,7 @@
     background: var(--ct-ink-light); color: inherit; cursor: pointer;
   }
   :where(.composition-surface [data-focus]) { cursor: pointer; }
+  :where(.composition-surface [data-focus]:focus-visible) { outline: 2px solid var(--ct-signal); outline-offset: 3px; }
   :where(.composition-surface .ct-stage) { position: relative; width: 100%; height: 100%; padding: 18px 8px; }
   :where(.composition-surface .ct-sheet) {
     position: relative; width: 100%; height: 100%; padding: 30px; border-radius: 16px;
@@ -111,25 +112,30 @@ html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; }
 .world-link .world-link-hit { fill: none; stroke: transparent; stroke-width: 14; pointer-events: stroke; cursor: pointer; }
 .world-link .world-link-dot { fill: #7fb0da99; stroke: transparent; stroke-width: 12; pointer-events: all; cursor: pointer; transition: fill 220ms ease, r 160ms ease; }
 .world-link text { font: 500 12px/1 var(--ct-mono); fill: var(--ct-muted); text-anchor: middle; dominant-baseline: middle; paint-order: stroke; stroke: var(--ct-ink); stroke-width: 6px; stroke-linejoin: round; pointer-events: auto; cursor: pointer; transition: fill 220ms ease; }
+.world-link-dot:focus-visible, .world-link-label:focus-visible { outline: 2px solid var(--ct-signal); outline-offset: 2px; }
 .world-link[data-active="true"] .world-link-path, .world-link:hover .world-link-path { stroke: var(--ct-signal); stroke-width: 2.5; }
 .world-link[data-active="true"] .world-link-dot, .world-link:hover .world-link-dot { fill: var(--ct-signal); }
 .world-link:hover .world-link-dot { r: 5.5; }
 .world-link[data-active="true"] text, .world-link:hover text { fill: var(--ct-signal); }
-.composition { position: absolute; transform-origin: 0 0; pointer-events: auto; }
+.composition { position: absolute; transform-origin: 0 0; pointer-events: auto; contain: style; }
 #world.animated .composition {
   transition: left 420ms cubic-bezier(.22, 1, .36, 1), top 420ms cubic-bezier(.22, 1, .36, 1),
     width 420ms cubic-bezier(.22, 1, .36, 1), height 420ms cubic-bezier(.22, 1, .36, 1),
     transform 420ms cubic-bezier(.22, 1, .36, 1), opacity 340ms ease;
 }
-.composition.arrived { animation: ct-arrive 1.2s ease-out; }
+.composition.arrived::after {
+  content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+  box-shadow: 0 0 0 2px #f0b44c99, 0 0 28px #f0b44c33;
+  animation: ct-arrive 1.2s ease-out forwards;
+}
 .composition.leaving { opacity: 0 !important; pointer-events: none !important; transition: opacity 280ms ease; }
 @keyframes ct-arrive {
-  0% { box-shadow: 0 0 0 2px #f0b44c99, 0 0 28px #f0b44c33; }
-  100% { box-shadow: 0 0 0 0 #f0b44c00, 0 0 0 #f0b44c00; }
+  0% { opacity: 1; }
+  100% { opacity: 0; }
 }
 @media (prefers-reduced-motion: reduce) {
   #world.animated .composition, .composition.leaving { transition: none !important; }
-  .composition.arrived { animation: none !important; }
+  .composition.arrived::after { animation: none !important; display: none; }
 }
 .composition[aria-current="true"] { outline: 2px solid #f0b44c85; outline-offset: 6px; }
 .composition-surface { width: 100%; height: 100%; }
@@ -259,7 +265,8 @@ html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; }
   max-width: min(60ch, calc(100% - 28px)); padding: 7px 11px; border-radius: 8px; pointer-events: none;
   color: var(--ct-paper); background: #121a26e6; border: 1px solid var(--ct-line); font: 400 12px/1.4 var(--ct-mono);
 }
-#status-detail { color: var(--ct-muted); max-width: 22ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#status { white-space: nowrap; flex: none; }
+#status-detail { color: var(--ct-muted); min-width: 0; max-width: 22ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #status-elapsed { color: var(--ct-signal); font-variant-numeric: tabular-nums; flex: none; }
 #viewport.has-story #activity { bottom: 64px; }
 #activity[data-kind="idle"] { opacity: 0; }
