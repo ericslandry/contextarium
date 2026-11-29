@@ -60,5 +60,5 @@ Set `CONTEXTARIUM_BROWSER` if Chromium/Edge is not at the default Windows Edge p
 ## Documentation map
 
 - **Using Contextarium:** [Copilot plugin guide](docs/COPILOT-PLUGIN.md) · [Local demo & controls](prototype/README.md) · [Roadmap](docs/ROADMAP.md)
-- **Authoring & Architecture:** [Canonical authoring skill](prototype/skills/contextarium/SKILL.md) · [Current architecture](docs/REDESIGN-PROTOTYPE.md) · [Design spec](docs/REDESIGN.md) · [Implementation report](docs/REDESIGN-IMPLEMENTATION.md)
-- **Compatibility & history:** Older declarative scenes (`0.2.0` format) remain viewable via the [0.2.0 release branch](https://github.com/ericslandry/contextarium/tree/release/contextarium-0.2.0). See [legacy architecture & provenance](docs/Contextarium-Architecture.md) and [validation history](docs/VALIDATION-HISTORY.md).
+- **Authoring & Architecture:** [Canonical authoring skill](prototype/skills/contextarium/SKILL.md) · [Current architecture](docs/REDESIGN-PROTOTYPE.md) · [Design spec](docs/REDESIGN.md)
+- **Compatibility & history:** Older declarative scenes (`0.2.0` format) remain viewable via the [0.2.0 release branch](https://github.com/ericslandry/contextarium/tree/release/contextarium-0.2.0). Historical reports and provenance live in [`docs/history/`](docs/history/) ([implementation report](docs/history/REDESIGN-IMPLEMENTATION.md) · [legacy provenance](docs/history/Contextarium-Architecture.md) · [validation history](docs/history/VALIDATION-HISTORY.md)).
