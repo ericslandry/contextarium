@@ -20,6 +20,8 @@ const beatIndexLabel = byId('beat-index');
 const beatCaption = byId('beat-caption');
 const activity = byId('activity');
 const status = byId('status');
+const statusDetail = byId('status-detail');
+const statusElapsed = byId('status-elapsed');
 const activityAction = byId('activity-action');
 const motion = matchMedia('(prefers-reduced-motion: reduce)');
 const drawBackdrop = createBackdrop(byId('backdrop'));
@@ -57,6 +59,10 @@ let activityTarget = null;
 let offscreenTarget = null;
 let pendingInvitation = null;
 let activityPinned = false;
+let busyStarted = 0;
+let busyTick = 0;
+let busyFrame = 0;
+let ambientPhase = 0;
 let space = false;
 let selectingText = false;
 let pendingDrag;
@@ -93,12 +99,72 @@ function updateEmptyState(kind, detail) {
     : 'Ask Copilot to visualize something from this conversation, or import a workspace.';
 }
 
+function stopBusyAnimation() {
+  clearInterval(busyTick);
+  busyTick = 0;
+  cancelAnimationFrame(busyFrame);
+  busyFrame = 0;
+  busyStarted = 0;
+  ambientPhase = 0;
+  viewport.classList.remove('is-busy');
+  statusDetail.hidden = true;
+  statusDetail.textContent = '';
+  statusElapsed.hidden = true;
+  statusElapsed.textContent = '';
+}
+
+function updateBusyElapsed() {
+  if (!busyStarted) return;
+  const seconds = Math.floor((Date.now() - busyStarted) / 1000);
+  if (seconds >= 1) {
+    statusElapsed.textContent = seconds + 's';
+    statusElapsed.hidden = false;
+  }
+}
+
+function startBusyAnimation(detail) {
+  viewport.classList.add('is-busy');
+  if (!busyStarted) {
+    busyStarted = Date.now();
+    statusElapsed.hidden = true;
+    statusElapsed.textContent = '';
+    clearInterval(busyTick);
+    busyTick = setInterval(updateBusyElapsed, 1000);
+  }
+  if (detail) {
+    statusDetail.textContent = '· ' + detail;
+    statusDetail.hidden = false;
+  } else if (!statusDetail.textContent) {
+    statusDetail.hidden = true;
+  }
+  if (!busyFrame && !motion.matches) {
+    let last = performance.now();
+    const step = now => {
+      if (!busyStarted || motion.matches) {
+        busyFrame = 0;
+        return;
+      }
+      ambientPhase += Math.min(0.1, (now - last) / 1000);
+      last = now;
+      if (!animation) redraw();
+      busyFrame = requestAnimationFrame(step);
+    };
+    busyFrame = requestAnimationFrame(step);
+  }
+}
+
 function showActivity(text, kind = 'notice', targetId = null, detail = null) {
   clearTimeout(activityTimeout);
   activity.dataset.kind = kind;
   const message = kind === 'idle' ? '' : text;
   if (status.textContent !== message) status.textContent = message;
   updateEmptyState(kind, detail);
+  const working = kind === 'busy' && message !== 'Connecting' && message !== 'Reconnecting';
+  if (working) startBusyAnimation(detail);
+  else if (busyStarted || viewport.classList.contains('is-busy')) {
+    stopBusyAnimation();
+    redraw();
+  }
   const item = kind === 'notice' && targetId ? items.get(targetId) : null;
   activityTarget = item?.opacity > 0 ? item.id : null;
   if (activityTarget) {
@@ -178,7 +244,7 @@ function draw() {
     if (item) updateLod(entry, item);
   }
   updateOffscreenBeacon(width, height);
-  drawBackdrop(camera, width, height, x, y, Boolean(animation), motion.matches);
+  drawBackdrop(camera, width, height, x, y, Boolean(animation), motion.matches, ambientPhase);
 }
 
 function redraw() {
@@ -883,6 +949,7 @@ resize.observe(controls);
 resize.observe(story);
 motion.addEventListener('change', redraw);
 window.addEventListener('pagehide', () => {
+  stopBusyAnimation();
   stream?.close();
   for (const entry of mounted.values()) entry.dispose();
 });

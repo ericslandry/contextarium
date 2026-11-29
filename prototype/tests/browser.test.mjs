@@ -139,8 +139,10 @@ test('browser renders both scenes, publishes without stealing the camera, and cl
         document.querySelector('#demo-update').click();
       }`);
       await eventually(() => evaluate("window.observedActivity.includes('busy')"), 'background activity indicator');
+      await eventually(() => present('#viewport.is-busy'), 'top progress sweep activates while composing');
       await eventually(() => present('#surface-demo-update'), 'coalesced background publication');
       await eventually(() => evaluate("document.querySelector('#status').textContent === 'Workspace updated'"), 'publication feedback');
+      assert.equal(await present('#viewport.is-busy'), false);
       assert.equal(await evaluate("document.querySelector('#activity-action').hidden"), false);
       assert.equal(await evaluate("document.querySelector('#activity-action').textContent"), 'View New observation →');
       assert.equal(await evaluate("document.activeElement === document.querySelector('#overview')"), true);

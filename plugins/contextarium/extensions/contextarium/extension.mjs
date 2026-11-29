@@ -13,7 +13,7 @@ const guide = (await load('../../../../prototype/skills/contextarium/SKILL.md'))
 
 const schema = {
   type: 'object',
-  required: ['upsert', 'remove', 'focusId', 'beats', 'links'],
+  required: ['upsert', 'remove', 'focusId', 'beats', 'links', 'followUp'],
   additionalProperties: false,
   properties: {
     upsert: {
@@ -57,6 +57,7 @@ const schema = {
         },
       },
     },
+    followUp: { type: ['string', 'null'] },
   },
 };
 

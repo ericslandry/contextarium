@@ -31,9 +31,9 @@ export async function joinSession({ canvases, workflows }) {
             Object.assign(job, { prompt, agent: options });
             await delay(plan.delayMs ?? 60, undefined, { signal: plan.ignoreCancellation ? undefined : controller.signal });
             return {
-              remove: [], focusId: null, upsert: [{
+              remove: [], focusId: null, beats: null, links: null, followUp: plan.followUp ?? null, upsert: [{
                 id: 'result-' + runId, title: 'Integrated candidate', x: 900, y: 600, width: 320, height: 200,
-                scale: 1, opacity: 1, parent: null, html: '<p>Candidate from the workflow</p>',
+                scale: 1, opacity: 1, z: 0, parent: null, html: '<p>Candidate from the workflow</p>',
                 css: '', js: '',
               }],
             };

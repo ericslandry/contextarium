@@ -59,7 +59,8 @@ export class Coordinator {
   #schedule(delay) {
     if (this.#active || this.#closed) return;
     clearTimeout(this.#timer);
-    this.onStatus('Composition queued', 'busy', this.#detail(this.#pending?.request));
+    const label = this.#pending?.request.stage === 'enrich' ? 'Enriching workspace' : 'Composition queued';
+    this.onStatus(label, 'busy', this.#detail(this.#pending?.request));
     this.#timer = setTimeout(() => { void this.#run(); }, delay);
   }
 
@@ -68,26 +69,47 @@ export class Coordinator {
     const { request, queuedAt } = this.#pending;
     this.#pending = undefined;
     const ticket = this.workspace.ticket();
+    const snapshot = this.workspace.snapshot();
+    const stage = request.stage ?? (snapshot.compositions.length === 0 ? 'seed' : 'update');
+    const activeRequest = { ...request, stage };
     const presentation = this.presentation();
     const controller = new AbortController();
-    const timing = { queuedAt, composingAt: Date.now(), publishedAt: null, publicationStatus: null };
-    this.#active = { controller, kind: request.kind };
-    this.onStatus('Composing', 'busy', this.#detail(request));
+    const timing = { queuedAt, composingAt: Date.now(), publishedAt: null, publicationStatus: null, stage };
+    this.#active = { controller, kind: activeRequest.kind };
+    this.onStatus(stage === 'enrich' ? 'Enriching workspace' : 'Composing', 'busy', this.#detail(activeRequest));
     try {
       const candidate = await this.compose({
-        request, workspace: this.workspace.snapshot(), presentation, conversation: structuredClone(this.#context),
+        request: activeRequest, workspace: snapshot, presentation, conversation: structuredClone(this.#context),
       }, controller.signal, timing);
       if (controller.signal.aborted) return;
       const result = this.workspace.commit(ticket, candidate, presentation);
       timing.publicationStatus = result.status;
       if (result.status === 'committed') timing.publishedAt = Date.now();
-      if (result.status === 'stale' && request.kind === 'explicit' && this.#pending?.request.kind !== 'explicit' &&
+      if (result.status === 'stale' && activeRequest.kind === 'explicit' && this.#pending?.request.kind !== 'explicit' &&
           this.workspace.ticket().generation === ticket.generation) {
-        this.#pending = { request, queuedAt: Date.now() };
+        this.#pending = { request: activeRequest, queuedAt: Date.now() };
       }
-      const showResult = result.status === 'committed' || (result.status === 'unchanged' && request.kind === 'explicit');
-      this.onStatus(result.status === 'committed' ? 'Workspace updated' :
-        result.status === 'stale' ? 'Superseded update discarded' : 'Workspace is current', showResult ? 'notice' : 'idle');
+      const followUp = stage === 'seed' && result.status === 'committed' && typeof candidate?.followUp === 'string'
+        ? candidate.followUp.trim().slice(0, 1_500) : '';
+      const shouldEnrich = Boolean(followUp) && !this.#pending && !this.#closed &&
+        (activeRequest.kind === 'explicit' || this.#automatic);
+      if (shouldEnrich) {
+        this.#pending = {
+          request: {
+            kind: activeRequest.kind,
+            stage: 'enrich',
+            intent: followUp,
+            ...(activeRequest.intent ? { originIntent: activeRequest.intent } : {}),
+            ...(activeRequest.context ? { context: activeRequest.context } : {}),
+          },
+          queuedAt: Date.now(),
+        };
+      }
+      const showResult = result.status === 'committed' || (result.status === 'unchanged' && activeRequest.kind === 'explicit');
+      if (!shouldEnrich) {
+        this.onStatus(result.status === 'committed' ? 'Workspace updated' :
+          result.status === 'stale' ? 'Superseded update discarded' : 'Workspace is current', showResult ? 'notice' : 'idle');
+      }
     } catch (error) {
       if (!controller.signal.aborted) {
         const message = error instanceof Error ? error.message : String(error);
@@ -98,7 +120,7 @@ export class Coordinator {
     } finally {
       this.#active = undefined;
       if (controller.signal.aborted) timing.publicationStatus = 'cancelled';
-      if (this.#pending) this.#schedule(this.#pending.request.kind === 'explicit' ? 0 : this.delay);
+      if (this.#pending) this.#schedule(this.#pending.request.kind === 'explicit' || this.#pending.request.stage === 'enrich' ? 0 : this.delay);
     }
   }
 

@@ -1,16 +1,15 @@
 # Contextarium roadmap
 
-## Current baseline (0.5.4)
+## Current baseline (0.5.5)
 
 - Native GitHub Copilot Canvas plugin (`contextarium@contextarium`, Canvas ID `contextarium-experiment`) with standalone browser demo from the same runtime.
 - Session-owned authoritative workspace (`prototype/runtime/workspace.mjs`) with generation/revision/freshness fencing, manual import/export, and separate browser-owned presentation state.
-- Shared-document HTML/CSS/SVG/JavaScript spatial renderer with `z` layering, zero-overhead `data-lod` semantic zoom, opt-in `.ct-*` defaults, smooth live transitions, `data-focus` spatial portals, and auto-routing interactive `links`.
-- Guided Story Beats (`Prev / Next` + cinematic Play/Pause film mode), clickable update invitations, directional off-screen update compass, and streamlined quiet navigation chrome.
-- Asynchronous Dynamic Workflow worker with fast-model defaults and pre-warmed catalog lookup, live drafting empty state, and deterministic Node 24 + headless Edge regressions.
+- Shared-document HTML/CSS/SVG/JavaScript spatial renderer with `z` layering, zero-overhead `data-lod` semantic zoom, opt-in `.ct-*` defaults, smooth live transitions, `data-focus` spatial portals, and auto-routing interactive `links` (clickable labels, curves, and endpoint dots).
+- Guided Story Beats (`Prev / Next` + cinematic Play/Pause film mode), clickable update invitations, directional off-screen update compass, active-work progress sweep + live elapsed timer + ambient dust drift, and streamlined quiet navigation chrome.
+- Two-stage fast first paint (`seed` → optional `enrich`) on empty workspaces, pre-warmed fast-model catalog lookup, live drafting empty state, and deterministic Node 24 + headless Edge regressions.
 
 ## Next work
 
-- **Two-stage fast first paint → enrich:** Publish a lightweight overview landmark quickly on empty workspaces before enriching with deeper diagrams or interactive instruments.
 - **Live Copilot session validation & model benchmarks:** Measure paired time-to-useful-visual and visual quality across fast models using `dev/background-model-benchmark.mjs`.
 - **Human curation affordances (as needed):** Pin/dismiss signals on the canvas if long multi-turn sessions accumulate clutter despite skill guidance.
 - **Spatial quick jump:** Keyboard filterable jump (`/` or `Ctrl+K`) for larger workspaces.

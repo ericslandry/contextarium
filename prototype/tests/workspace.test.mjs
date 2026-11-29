@@ -152,6 +152,66 @@ test('coalescing publishes the current intent while foreground remains responsiv
   coordinator.close();
 });
 
+test('two-stage seed publishes fast first landmark and runs at most one enrich pass', async () => {
+  const workspace = new Workspace('two-stage', document());
+  const jobs = [];
+  const statuses = [];
+  const completions = [];
+  const coordinator = new Coordinator({
+    workspace, delay: 5, presentation: () => ({ follow: true, rendererId: 'v', epoch: 0 }),
+    onStatus: (text, kind) => statuses.push({ text, kind }),
+    compose: (input, signal) => new Promise(resolve => {
+      jobs.push({ input, signal });
+      completions.push(resolve);
+    }),
+  });
+  const until = async predicate => {
+    for (let tries = 0; tries < 70; tries++) {
+      if (predicate()) return;
+      await wait(5);
+    }
+    throw new Error('Timed out');
+  };
+  coordinator.request('Explain agent loops');
+  await until(() => jobs.length === 1);
+  assert.equal(jobs[0].input.request.stage, 'seed');
+  completions[0]({ ...delta([card('overview')], [], 'overview'), followUp: 'Add interactive lab and links' });
+  await until(() => workspace.snapshot().revision === 1 && jobs.length === 2);
+  assert.equal(jobs[1].input.request.stage, 'enrich');
+  assert.equal(jobs[1].input.request.intent, 'Add interactive lab and links');
+  assert.equal(jobs[1].input.request.originIntent, 'Explain agent loops');
+  assert.ok(statuses.some(s => s.text === 'Enriching workspace' && s.kind === 'busy'));
+  // Even if stage 2 returns a followUp, stage 3 must never be scheduled.
+  completions[1]({ ...delta([card('lab', { parent: 'overview' })]), followUp: 'Should be ignored' });
+  await until(() => workspace.snapshot().revision === 2);
+  await wait(25);
+  assert.equal(jobs.length, 2);
+  assert.deepEqual(workspace.export().compositions.map(item => item.id), ['overview', 'lab']);
+  // Subsequent updates on non-empty workspaces start in update stage.
+  coordinator.request('Refine lab');
+  await until(() => jobs.length === 3);
+  assert.equal(jobs[2].input.request.stage, 'update');
+  // Resetting to an empty workspace re-enables seed, and a newer request aborts enrich cleanly.
+  assert.equal(workspace.import(document(), workspace.ticket()).status, 'committed');
+  coordinator.reset();
+  completions[2](delta());
+  coordinator.request('Fresh topic');
+  await until(() => jobs.length === 4);
+  assert.equal(jobs[3].input.request.stage, 'seed');
+  completions[3]({ ...delta([card('seed-only')]), followUp: 'Slow enrich' });
+  await until(() => jobs.length === 5);
+  assert.equal(jobs[4].input.request.stage, 'enrich');
+  coordinator.request('User changed mind');
+  assert.equal(jobs[4].signal.aborted, true);
+  completions[4](delta([card('stale-enrich')]));
+  await until(() => jobs.length === 6);
+  assert.equal(jobs[5].input.request.intent, 'User changed mind');
+  completions[5](delta([card('final-choice')]));
+  await until(() => workspace.snapshot().revision === 2);
+  assert.deepEqual(workspace.export().compositions.map(item => item.id), ['seed-only', 'final-choice']);
+  coordinator.close();
+});
+
 test('transport serves revisioned snapshots and exposes only renderer operations', async () => {
   const workspace = new Workspace('a', document(card('map')));
   const server = await startWorkspaceServer({

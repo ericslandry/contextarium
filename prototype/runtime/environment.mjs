@@ -54,7 +54,7 @@ export function createBackdrop(canvas) {
     context.stroke();
   }
 
-  return (camera, width, height, translateX, translateY, flying, reducedMotion) => {
+  return (camera, width, height, translateX, translateY, flying, reducedMotion, ambient = 0) => {
     if (!width || !height) return;
     const ratio = Math.min(2, devicePixelRatio || 1);
     const pixelWidth = Math.round(width * ratio);
@@ -76,12 +76,15 @@ export function createBackdrop(canvas) {
     const speed = Math.hypot(vx, vy);
     const streak = flying && !reducedMotion && speed > 3;
     const length = streak ? Math.min(0.32, 18 / speed) : 0;
+    const drifting = ambient > 0 && !reducedMotion;
     const count = Math.min(dust.length, Math.round(28 + width * height / 14500));
     for (let i = 0; i < count; i++) {
       const { x, y, depth, radius, opacity } = dust[i];
       const parallax = reducedMotion ? 0 : camera.zoom * 0.08 * depth;
-      const px = wrap(x * width - camera.x * parallax, width);
-      const py = wrap(y * height - camera.y * parallax, height);
+      const driftX = drifting ? ambient * 14 * depth : 0;
+      const driftY = drifting ? -ambient * 22 * depth : 0;
+      const px = wrap(x * width - camera.x * parallax + driftX, width);
+      const py = wrap(y * height - camera.y * parallax + driftY, height);
       context.beginPath();
       if (streak) {
         context.strokeStyle = `rgba(240, 180, 76, ${opacity * 0.78})`;
@@ -90,7 +93,10 @@ export function createBackdrop(canvas) {
         context.lineTo(px + vx * length * depth, py + vy * length * depth);
         context.stroke();
       } else {
-        context.fillStyle = `rgba(236, 229, 214, ${opacity})`;
+        const pulse = drifting ? 0.8 + 0.35 * Math.sin(ambient * 3.2 + i) : 1;
+        context.fillStyle = drifting && i % 3 === 0
+          ? `rgba(240, 180, 76, ${Math.min(0.75, opacity * 1.45 * pulse)})`
+          : `rgba(236, 229, 214, ${opacity * pulse})`;
         context.arc(px, py, radius, 0, Math.PI * 2);
         context.fill();
       }

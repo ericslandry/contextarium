@@ -46,6 +46,7 @@
     </div>
   </header>
   <main id="viewport" aria-label="Spatial workspace" tabindex="0" aria-describedby="navigation-hint">
+    <div id="busy-bar" aria-hidden="true"></div>
     <canvas id="backdrop" aria-hidden="true"></canvas>
     <div id="world"></div>
     <div id="empty" data-state="idle" hidden>
@@ -62,7 +63,7 @@
       <button id="beat-next" type="button" aria-label="Next stop" title="Next stop (])">›</button>
       <span class="story-progress" aria-hidden="true"></span>
     </nav>
-    <div id="activity" data-kind="busy"><span class="activity-dot" aria-hidden="true"></span><span id="status" role="status">Connecting</span><button id="activity-action" type="button" hidden></button></div>
+    <div id="activity" data-kind="busy"><span class="activity-dot" aria-hidden="true"></span><span id="status" role="status">Connecting</span><span id="status-detail" hidden></span><span id="status-elapsed" hidden></span><button id="activity-action" type="button" hidden></button></div>
   </main>
   <p id="navigation-hint" hidden>Drag or use the arrow keys to pan. Use the wheel or plus and minus keys to zoom. Turn on Select text to highlight text.</p>
   <dialog id="trust">

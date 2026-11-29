@@ -69,6 +69,7 @@ test('native adapter publishes workflow results, reports failures, and recovers 
     const update = await eventually(() => events.find(message => message.type === 'delta'));
     assert.equal(update.revision, 1);
     assert.equal(update.upsert[0].id, 'result-1');
+    assert.equal(fixture.jobs[0].args.request.stage, 'seed');
     assert.deepEqual(fixture.jobs[0].args.conversation, [{ user: 'Focus on the estuary', assistant: 'Use a new composition' }]);
     assert.deepEqual(fixture.jobs[0].args.workspace.beats, []);
     assert.deepEqual(fixture.jobs[0].args.workspace.links, []);
