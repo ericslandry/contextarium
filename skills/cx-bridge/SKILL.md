@@ -9,17 +9,17 @@ argument-hint: "[on|off | list | run <name> | <cli or source> <what to track> [-
 ## Status, toggle, or saved bridges
 
 - **No arguments (or `status`):** Call `configure_external_bridge({})` and report bridge status plus any saved manifests via `node "<pushScript>" bridge list`.
-- **`on`:** Call `configure_external_bridge({ "enabled": true })` to enable the loopback bridge (which also updates `~/.contextarium/active-bridge.json` for automatic discovery/reconnection).
+- **`on`:** Open the Contextarium canvas if it is not open yet, then call `configure_external_bridge({ "enabled": true })` to enable the loopback bridge (which also updates `~/.contextarium/active-bridge.json` for automatic discovery/reconnection).
 - **`off`:** Call `configure_external_bridge({ "enabled": false })` to disable the bridge, revoke the session token, and clear the active bridge registry entry.
 - **`list`:** Run `node "<pushScript>" bridge list` to show saved user-scope (`~/.contextarium/bridges/*.bridge.json`) and repo-scope (`.contextarium/bridges/*.bridge.json`) manifests.
-- **`run <name> [--once] [--interval <s>]`:** Ensure the bridge is enabled (`configure_external_bridge({ "enabled": true })`), run a `--once` verification via `node "<pushScript>" bridge run <name> --once`, and unless `--once` was requested, launch `node "<pushScript>" bridge run <name>` in the background (it auto-discovers the active bridge and auto-reconnects if the canvas server restarts).
+- **`run <name> [--once] [--interval <s>]`:** Open the Contextarium canvas if it is not open yet, ensure the bridge is enabled (`configure_external_bridge({ "enabled": true })`), run a `--once` verification via `node "<pushScript>" bridge run <name> --once`, and unless `--once` was requested, launch `node "<pushScript>" bridge run <name>` in the background (it auto-discovers the active bridge and auto-reconnects if the canvas server restarts).
 
 ## Data-shape-first CLI / system-of-record bridge (`<cli or source> <what to track>`)
 
 Follow this four-step workflow to wire up a reusable, zero-AI live bridge:
 
 ### 1. Inspect schema/ontology AND sample data to classify the data shape
-- Enable the bridge via `configure_external_bridge({ "enabled": true })` to obtain `{ url, token, pushScript, nodeExecutable }`.
+- Open the Contextarium canvas if it is not open yet, then enable the bridge via `configure_external_bridge({ "enabled": true })` to obtain `{ url, token, pushScript, nodeExecutable }`.
 - Run read-only commands (`<cli> --help`, subcommand help, **any schema/ontology command** such as `<cli> schema --json`, and a read-only sample query) under normal Copilot approval. Never run destructive or mutating commands.
 - **Inspect the schema even when the live store is empty or sparse** so you model the real entity and relationship types instead of falling back to flat status cards.
 - Classify the data shape: **graph** (entities + relationships), **tabular** (rows/columns), **timeline** (chronological events), or **custom** spatial architecture.

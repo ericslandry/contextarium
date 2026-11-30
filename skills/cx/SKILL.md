@@ -6,7 +6,7 @@ argument-hint: "<topic, layout change, or canvas instruction>"
 
 # Drive Contextarium (`/cx`)
 
-Interpret the user's plain-English request and call the matching Contextarium Canvas tool directly, keeping your chat confirmation concise:
+Interpret the user's plain-English request, open the Contextarium canvas first if it is not open yet, and call the matching Contextarium Canvas tool directly, keeping your chat confirmation concise:
 
 - **Visualize, map, explain, diagram, or tidy:** Call `request_visualization` with a clear `intent` and relevant `context` from the current conversation.
 - **Direct canvas control (clear, focus, overview, play/pause/step):** Call `control_canvas` immediately without starting a background model run.
