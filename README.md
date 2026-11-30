@@ -12,11 +12,11 @@
 
 ## Hello World in 30 seconds
 
-**3 clicks in GitHub Copilot Desktop:**
+**In GitHub Copilot Desktop** (each shortcut uses GitHub's official `github.com/copilot/app/launch` link and only pre-fills the form or draft — nothing installs or runs until you confirm):
 
-1. **[Add the Contextarium marketplace](https://github.com/copilot/app/launch?open=ghapp%3A%2F%2Fplugins%2Fmarketplace%2Fadd%3Fsource%3Dericslandry%252Fcontextarium)** (`ericslandry/contextarium`) and confirm.
-2. **[Install Contextarium](https://github.com/copilot/app/launch?open=ghapp%3A%2F%2Fplugins%2Finstall%3Fsource%3Dcontextarium%2540contextarium)** (`contextarium@contextarium`) and confirm.
-3. **[Open a Hello World session](https://github.com/copilot/app/launch?open=ghapp%3A%2F%2Fsession%2Fnew%3Fprompt%3D%252Fcx-brief%2520how%2520OAuth%2520PKCE%2520works)** and press **Enter** on the pre-filled prompt:
+1. **Add the marketplace** `ericslandry/contextarium` under **Customize → Add → Manage marketplaces** — or [pre-fill it in Copilot Desktop ↗](https://github.com/copilot/app/launch?open=ghapp%3A%2F%2Fplugins%2Fmarketplace%2Fadd%3Fsource%3Dericslandry%252Fcontextarium).
+2. **Install `contextarium`** from the marketplace (or click **Refresh catalog → Update** if already installed) — or [open the install prompt ↗](https://github.com/copilot/app/launch?open=ghapp%3A%2F%2Fplugins%2Finstall%3Fsource%3Dcontextarium%2540contextarium).
+3. **Run your first prompt** in a fresh session — or [open a draft chat ↗](https://github.com/copilot/app/launch?open=ghapp%3A%2F%2Fsession%2Fnew%3Fprompt%3D%252Fcx-brief%2520how%2520OAuth%2520PKCE%2520works) and press **Enter**:
 
 ```text
 /cx-brief how OAuth PKCE works
@@ -30,11 +30,8 @@ Other great first prompts:
 - `/cx-narrate` — export the live canvas as a single offline HTML file with neural voiceover
 
 <details>
-<summary>Install manually or via Copilot CLI</summary>
+<summary>Install via Copilot CLI instead</summary>
 
-**Copilot Desktop UI:** **Customize → Add → Manage marketplaces** → add `ericslandry/contextarium` → install **contextarium**.
-
-**Copilot CLI:**
 ```sh
 copilot plugin marketplace add ericslandry/contextarium
 copilot plugin install contextarium@contextarium
