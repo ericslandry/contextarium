@@ -76,7 +76,12 @@ export async function apiRequest(baseUrl, token, path, body) {
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   });
   const data = await response.json();
-  if (!response.ok) throw new Error(data.error ?? 'Bridge request failed (' + response.status + ')');
+  if (!response.ok) {
+    const error = new Error(data.error ?? 'Bridge request failed (' + response.status + ')');
+    error.source = 'bridge';
+    error.status = response.status;
+    throw error;
+  }
   return data;
 }
 
@@ -210,7 +215,7 @@ export function buildPrCandidate({ repo, pr, files = [], checkRuns = [], reviews
   const passedChecks = checkRuns.filter(c => c.status === 'completed' && ['success', 'neutral', 'skipped'].includes(c.conclusion));
   const failedChecks = checkRuns.filter(c => c.status === 'completed' && !['success', 'neutral', 'skipped'].includes(c.conclusion));
   const runningChecks = checkRuns.filter(c => c.status !== 'completed');
-  const totalActivity = reviews.length + comments.length + reviewComments.length;
+  const totalActivity = reviews.length + Math.max(comments.length, pr.comments ?? 0) + Math.max(reviewComments.length, pr.review_comments ?? 0);
 
   const changeReasons = [];
   if (previous) {
@@ -289,21 +294,21 @@ export function buildPrCandidate({ repo, pr, files = [], checkRuns = [], reviews
   };
 
   const recentEvents = [
-    ...reviews.slice(-5).map(r => ({
+    ...reviews.map(r => ({
       time: r.submitted_at || '',
       who: r.user?.login ?? 'reviewer',
       tag: String(r.state || 'REVIEW').replace(/_/g, ' '),
       text: (r.body || '').trim().slice(0, 110) || String(r.state || '').replace(/_/g, ' ').toLowerCase(),
       url: safeUrl(r.html_url),
     })),
-    ...comments.slice(-5).map(c => ({
+    ...comments.map(c => ({
       time: c.created_at || '',
       who: c.user?.login ?? 'commenter',
       tag: 'COMMENT',
       text: (c.body || '').replace(/\s+/g, ' ').trim().slice(0, 110),
       url: safeUrl(c.html_url),
     })),
-    ...reviewComments.slice(-5).map(c => {
+    ...reviewComments.map(c => {
       const filePart = (c.path || '').split('/').pop();
       const linePart = c.line ?? c.original_line ?? '';
       return {
@@ -314,7 +319,7 @@ export function buildPrCandidate({ repo, pr, files = [], checkRuns = [], reviews
         url: safeUrl(c.html_url),
       };
     }),
-  ].sort((a, b) => a.time.localeCompare(b.time)).slice(-6).reverse();
+  ].sort((a, b) => b.time.localeCompare(a.time)).slice(0, 6);
 
   const eventRows = recentEvents.map(e => {
     const tagHtml = e.url
@@ -458,7 +463,9 @@ export function ghApiGet(endpoint, etag = null, cwd = process.cwd(), runGh = def
       const nextEtag = stdout.match(/^etag:\s*(.+)$/im)?.[1]?.trim() ?? etag;
       return { modified: false, etag: nextEtag, data: null };
     }
-    throw new Error(stderr.trim() || message || 'gh api request failed');
+    const err = new Error(stderr.trim() || message || 'gh api request failed');
+    err.source = 'github';
+    throw err;
   }
   const split = raw.search(/\r?\n\r?\n/);
   const headersBlock = split >= 0 ? raw.slice(0, split) : raw;
@@ -467,7 +474,16 @@ export function ghApiGet(endpoint, etag = null, cwd = process.cwd(), runGh = def
   const status = statusMatch ? Number(statusMatch[1]) : 200;
   const nextEtag = headersBlock.match(/^etag:\s*(.+)$/im)?.[1]?.trim() ?? etag;
   if (status === 304) return { modified: false, etag: nextEtag, data: null };
-  return { modified: true, etag: nextEtag, data: bodyBlock ? JSON.parse(bodyBlock) : null };
+  const linkHeader = headersBlock.match(/^link:\s*(.+)$/im)?.[1] ?? '';
+  const lastMatch = linkHeader.match(/<[^>]*[?&]page=(\d+)[^>]*>;\s*rel="last"/i);
+  const nextMatch = linkHeader.match(/<[^>]*[?&]page=(\d+)[^>]*>;\s*rel="next"/i);
+  const lastPage = lastMatch ? Number(lastMatch[1]) : nextMatch ? Number(nextMatch[1]) : null;
+  return {
+    modified: true,
+    etag: nextEtag,
+    data: bodyBlock ? JSON.parse(bodyBlock) : null,
+    ...(lastPage && lastPage > 1 ? { lastPage } : {}),
+  };
 }
 
 export async function watchPr({
@@ -480,8 +496,8 @@ export async function watchPr({
     pr: { etag: null, data: null },
     files: { etag: null, data: [] },
     checks: { etag: null, data: [] },
-    reviews: { etag: null, data: [] },
-    comments: { etag: null, data: [] },
+    reviews: { etag: null, data: [], page: 1 },
+    comments: { etag: null, data: [], page: 1 },
     reviewComments: { etag: null, data: [] },
   };
   let previous = null;
@@ -492,6 +508,16 @@ export async function watchPr({
   const stop = () => { stopped = true; };
   process.once('SIGINT', stop);
 
+  const callBridge = async (path, body) => {
+    try {
+      return await api(baseUrl, token, path, body);
+    } catch (error) {
+      const err = error instanceof Error ? error : new Error(String(error));
+      err.source = 'bridge';
+      throw err;
+    }
+  };
+
   const poll = (key, endpoint, extract = d => d) => {
     const res = ghApiGet(endpoint, cache[key].etag, cwd, runGh);
     cache[key].etag = res.etag;
@@ -499,19 +525,43 @@ export async function watchPr({
     return res.modified;
   };
 
+  const pollLatest = (key, baseEndpoint) => {
+    const entry = cache[key];
+    const endpoint = entry.page > 1 ? `${baseEndpoint}?per_page=100&page=${entry.page}` : `${baseEndpoint}?per_page=100`;
+    const res = ghApiGet(endpoint, entry.etag, cwd, runGh);
+    entry.etag = res.etag;
+    if (!res.modified) return false;
+    let items = Array.isArray(res.data) ? res.data : [];
+    if (res.lastPage && res.lastPage > entry.page) {
+      const lastRes = ghApiGet(`${baseEndpoint}?per_page=100&page=${res.lastPage}`, null, cwd, runGh);
+      entry.page = res.lastPage;
+      entry.etag = lastRes.etag;
+      const lastItems = Array.isArray(lastRes.data) ? lastRes.data : [];
+      items = lastItems.length >= 10 ? lastItems : [...items.slice(-(10 - lastItems.length)), ...lastItems];
+    } else if (items.length === 0 && entry.page > 1) {
+      entry.page = 1;
+      entry.etag = null;
+      const firstRes = ghApiGet(`${baseEndpoint}?per_page=100`, null, cwd, runGh);
+      entry.etag = firstRes.etag;
+      items = Array.isArray(firstRes.data) ? firstRes.data : [];
+    }
+    entry.data = items;
+    return true;
+  };
+
   try {
     while (!stopped && polls < maxPolls) {
       polls++;
       try {
-        if (!previous) await api(baseUrl, token, 'status', { kind: 'busy', text: 'Syncing PR #' + num, detail: repo });
+        if (!previous) await callBridge('status', { kind: 'busy', text: 'Syncing PR #' + num, detail: repo });
         const prChanged = poll('pr', `repos/${repo}/pulls/${num}`);
         const filesChanged = poll('files', `repos/${repo}/pulls/${num}/files?per_page=100`);
         const headSha = typeof cache.pr.data?.head?.sha === 'string' && shaPattern.test(cache.pr.data.head.sha)
           ? cache.pr.data.head.sha : null;
         const checksChanged = headSha ? poll('checks', `repos/${repo}/commits/${headSha}/check-runs?per_page=100`, d => d.check_runs ?? []) : false;
-        const reviewsChanged = poll('reviews', `repos/${repo}/pulls/${num}/reviews?per_page=30`);
-        const commentsChanged = poll('comments', `repos/${repo}/issues/${num}/comments?per_page=20`);
-        const reviewCommentsChanged = poll('reviewComments', `repos/${repo}/pulls/${num}/comments?per_page=20`);
+        const reviewsChanged = pollLatest('reviews', `repos/${repo}/pulls/${num}/reviews`);
+        const commentsChanged = pollLatest('comments', `repos/${repo}/issues/${num}/comments`);
+        const reviewCommentsChanged = poll('reviewComments', `repos/${repo}/pulls/${num}/comments?sort=created&direction=desc&per_page=100`);
 
         consecutiveFailures = 0;
         let committed = false;
@@ -521,7 +571,7 @@ export async function watchPr({
             reviews: cache.reviews.data, comments: cache.comments.data, reviewComments: cache.reviewComments.data,
           }, previous);
           if (!previous || meta.fingerprint !== previous.fingerprint) {
-            const result = await api(baseUrl, token, 'commit', candidate);
+            const result = await callBridge('commit', candidate);
             previous = meta;
             committed = true;
             console.log(JSON.stringify({ pr: num, repo, status: result.status, revision: result.revision, headSha: meta.headSha }));
@@ -529,23 +579,29 @@ export async function watchPr({
         }
         if (errorShown) {
           errorShown = false;
-          if (!committed) await api(baseUrl, token, 'status', { kind: 'idle', text: '' }).catch(() => {});
+          if (!committed) await callBridge('status', { kind: 'idle', text: '' }).catch(() => {});
         }
       } catch (error) {
         const msg = error instanceof Error ? error.message : String(error);
-        if (/401|404|Unauthorized|disabled/i.test(msg)) {
-          console.error('Contextarium bridge closed:', msg);
-          return;
+        const isBridgeClosed = error?.source === 'bridge' &&
+          (error.status === 401 || error.status === 404 || /401|404|Unauthorized|disabled|ECONNREFUSED|fetch failed/i.test(msg));
+        if (isBridgeClosed) {
+          if (!once) {
+            console.error('Contextarium bridge closed:', msg);
+            return;
+          }
+          onError(msg);
+          throw error;
         }
         consecutiveFailures++;
         onError(msg);
         if (once) {
-          await api(baseUrl, token, 'status', { kind: 'error', text: 'PR #' + num + ' sync failed' }).catch(() => {});
+          await callBridge('status', { kind: 'error', text: 'PR #' + num + ' sync failed' }).catch(() => {});
           throw error;
         }
         if (consecutiveFailures >= errorThreshold && !errorShown) {
           errorShown = true;
-          await api(baseUrl, token, 'status', { kind: 'error', text: 'PR #' + num + ' sync failed' }).catch(() => {});
+          await callBridge('status', { kind: 'error', text: 'PR #' + num + ' sync failed' }).catch(() => {});
         }
       }
       if (once || stopped || polls >= maxPolls) return;

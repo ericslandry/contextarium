@@ -1,9 +1,52 @@
 
-const ignoredCommands = /^\/(?:contextarium[:/])?(?:feedback|cx-(?:pr|bridge|narrate)|cx\s+(?:focus|overview|play|pause|step|clear|auto))(?:\s|$)/i;
+const ignoredCommands = /^\/(?:contextarium[:/])?(?:feedback|cx(?:-(?:brief|lab|compare|pr|bridge|narrate))?)(?:\s|$)/i;
 const visualRequestCue = /\b(visuali[sz]e|diagram|map out|walk me through|flowchart|architecture|compare|comparison|trade-?offs?|contrast|simulate|model|graph|chart|timeline|breakdown|illustrate)\b/i;
 const tablePattern = /^\s*\|.+\|\s*\r?\n\s*\|[\s:-]+\|/m;
 const diagramPattern = /```mermaid\b|[─│┌┐└┘├┤┬┴┼→←↔⇒⇐]{3,}/;
 const structuredCue = /\b(pros?\b[\s\S]*\bcons?\b|trade-?offs?|versus|\bvs\.?\b|step\s+\d|tick\s+\d|stage\s+\d|phase\s+\d|latency|throughput|bottleneck|backlog)\b/i;
+
+export function sanitizeCandidate(candidate, snapshot) {
+  if (!candidate || typeof candidate !== 'object' || !Array.isArray(candidate.upsert) || !Array.isArray(candidate.remove)) {
+    return { candidate, sanitized: null };
+  }
+  const nextIds = new Set((snapshot?.compositions ?? []).map(item => item.id));
+  for (const id of candidate.remove) nextIds.delete(id);
+  for (const item of candidate.upsert) {
+    if (typeof item?.id === 'string' && item.id) nextIds.add(item.id);
+  }
+  const next = { ...candidate };
+  const dropped = {};
+  if (next.focusId && !nextIds.has(next.focusId)) {
+    next.focusId = null;
+    dropped.focusId = candidate.focusId;
+  }
+  if (Array.isArray(next.beats)) {
+    const validBeats = next.beats.filter(entry =>
+      entry && typeof entry === 'object' &&
+      (entry.id == null || (typeof entry.id === 'string' && nextIds.has(entry.id))) &&
+      typeof entry.caption === 'string' && entry.caption.trim()
+    );
+    const droppedCount = next.beats.length - validBeats.length;
+    if (droppedCount > 0) {
+      dropped.beats = droppedCount;
+      next.beats = validBeats.length > 0 ? validBeats : null;
+    }
+  }
+  if (Array.isArray(next.links)) {
+    const validLinks = next.links.filter(entry =>
+      entry && typeof entry === 'object' &&
+      typeof entry.from === 'string' && nextIds.has(entry.from) &&
+      typeof entry.to === 'string' && nextIds.has(entry.to) &&
+      entry.from !== entry.to
+    );
+    const droppedCount = next.links.length - validLinks.length;
+    if (droppedCount > 0) {
+      dropped.links = droppedCount;
+      next.links = validLinks.length > 0 ? validLinks : null;
+    }
+  }
+  return { candidate: next, sanitized: Object.keys(dropped).length ? dropped : null };
+}
 
 export function isVisualArtifact(turn) {
   const user = typeof turn?.user === 'string' ? turn.user.trim() : '';
@@ -24,8 +67,8 @@ export class Coordinator {
   #context = [];
   #mode = 'off';
 
-  constructor({ workspace, compose, presentation, onStatus = () => {}, delay = 450 }) {
-    Object.assign(this, { workspace, compose, presentation, onStatus, delay });
+  constructor({ workspace, compose, presentation, onStatus = () => {}, onPublicationError = () => {}, delay = 450 }) {
+    Object.assign(this, { workspace, compose, presentation, onStatus, onPublicationError, delay });
   }
 
   get mode() {
@@ -55,15 +98,15 @@ export class Coordinator {
 
   observe(turn) {
     if (this.#closed || ignoredCommands.test(turn.user?.trimStart() ?? '')) return;
-    this.#context = [...this.#context.slice(-3), turn];
-    if (this.#mode === 'off') return;
-    if (this.#mode === 'smart' && !isVisualArtifact(turn)) return;
+    const { handled, ...record } = turn;
+    this.#context = [...this.#context.slice(-3), record];
+    if (handled || this.#mode === 'off') return;
+    if (this.#mode === 'smart' && !isVisualArtifact(record)) return;
+    if (this.#active?.kind === 'explicit' || this.#pending?.request.kind === 'explicit') return;
     this.workspace.advanceContext();
-    if (this.#pending?.request.kind !== 'explicit') {
-      this.#pending = { request: { kind: 'conversation' }, queuedAt: Date.now() };
-      const delay = this.workspace.snapshot().compositions.length ? this.delay : Math.min(this.delay, 50);
-      this.#schedule(delay);
-    }
+    this.#pending = { request: { kind: 'conversation' }, queuedAt: Date.now() };
+    const delay = this.workspace.snapshot().compositions.length ? this.delay : Math.min(this.delay, 50);
+    this.#schedule(delay);
     if (this.#active?.kind === 'conversation') this.#active.controller.abort(new Error('Superseded by a newer conversation turn'));
   }
 
@@ -104,11 +147,15 @@ export class Coordinator {
     const timing = { queuedAt, composingAt: Date.now(), publishedAt: null, publicationStatus: null, stage };
     this.#active = { controller, kind: activeRequest.kind };
     this.onStatus(stage === 'enrich' ? 'Enriching workspace' : 'Composing', 'busy', this.#detail(activeRequest));
+    let composed = false;
     try {
-      const candidate = await this.compose({
+      const rawCandidate = await this.compose({
         request: activeRequest, workspace: snapshot, presentation, conversation: structuredClone(this.#context),
       }, controller.signal, timing);
+      composed = true;
       if (controller.signal.aborted) return;
+      const { candidate, sanitized } = sanitizeCandidate(rawCandidate, snapshot);
+      if (sanitized) timing.sanitized = sanitized;
       const result = this.workspace.commit(ticket, candidate, presentation);
       timing.publicationStatus = result.status;
       if (result.status === 'committed') timing.publishedAt = Date.now();
@@ -142,6 +189,7 @@ export class Coordinator {
         const message = error instanceof Error ? error.message : String(error);
         timing.publicationStatus = 'error';
         timing.publicationError = message;
+        if (composed) this.onPublicationError(message, timing);
         this.onStatus(message || 'Composition failed', 'error');
       }
     } finally {

@@ -85,6 +85,7 @@ const workflow = defineWorkflow({
 });
 
 let session;
+let activeSessionId;
 let workspace;
 let coordinator;
 let observer;
@@ -99,6 +100,7 @@ const fastDefault = Object.freeze({ mode: 'fast' });
 let backgroundAgent = null;
 let cachedFastAgent = null;
 let cachedCatalogEmpty = false;
+let catalogLoaded = false;
 let warmingFastAgent = null;
 let shutDown = false;
 let activated = false;
@@ -106,6 +108,22 @@ let activated = false;
 function setStatus(text, kind = 'notice', detail = null) {
   activity = detail ? { text, kind, detail } : { text, kind };
   server?.broadcastStatus(activity);
+}
+
+function recordPublicationError(message, timing) {
+  if (lastWorkflow && lastWorkflow.timing === timing) {
+    lastWorkflow.status = 'error';
+    lastWorkflow.error = message;
+    lastWorkflowFailure = lastWorkflow;
+  } else {
+    const diagnostic = {
+      runId: null, attempt: null, status: 'error', hostStatus: null,
+      elapsedMs: null, admissionMs: null, timing, agentOptions: {}, fallback: null,
+      error: message, reason: null, failure: null, agents: null,
+    };
+    lastWorkflow = diagnostic;
+    lastWorkflowFailure = diagnostic;
+  }
 }
 
 const errorMessage = error => error instanceof Error ? error.message : String(error);
@@ -128,6 +146,7 @@ async function modelCatalog() {
   }));
   cachedFastAgent = matchingFastModels(models)[0]?.settings ?? null;
   cachedCatalogEmpty = models.length === 0;
+  catalogLoaded = true;
   return {
     models,
     priceCategories: modelPriceCategories ?? [],
@@ -135,7 +154,7 @@ async function modelCatalog() {
 }
 
 function warmFastModel() {
-  if (cachedFastAgent || warmingFastAgent || backgroundAgent !== null || shutDown) return;
+  if (catalogLoaded || warmingFastAgent || backgroundAgent !== null || shutDown) return;
   warmingFastAgent = modelCatalog().catch(() => {}).finally(() => { warmingFastAgent = null; });
 }
 
@@ -146,6 +165,7 @@ async function configureBackgroundAgent({ model, reasoningEffort, contextTier, m
     }
     backgroundAgent = null;
     cachedFastAgent = null;
+    catalogLoaded = false;
     return { backgroundAgent: fastDefault };
   }
   if (model !== null && (typeof model !== 'string' || !model)) throw new Error('Supply a model ID or null to inherit');
@@ -157,7 +177,7 @@ async function configureBackgroundAgent({ model, reasoningEffort, contextTier, m
     const { models } = await modelCatalog();
     const available = models.find(entry => entry.id === model);
     if (!available) throw new Error('Background model is not selectable in this session: ' + model);
-    if (reasoningEffort && !available.supportedReasoningEfforts.includes(reasoningEffort)) {
+    if (reasoningEffort && available.supportedReasoningEfforts.length && !available.supportedReasoningEfforts.includes(reasoningEffort)) {
       throw new Error('Background model does not advertise reasoning effort ' + reasoningEffort + ': ' + model);
     }
     if (contextTier && !available.supportedContextTiers.includes(contextTier)) {
@@ -170,6 +190,7 @@ async function configureBackgroundAgent({ model, reasoningEffort, contextTier, m
     ...(contextTier == null ? {} : { contextTier }),
   };
   cachedFastAgent = null;
+  catalogLoaded = false;
   return { backgroundAgent };
 }
 
@@ -244,7 +265,7 @@ async function compose(input, signal, timing) {
     if (agentOptions === null) {
       if (warmingFastAgent) await warmingFastAgent;
       signal.throwIfAborted();
-      if (!cachedFastAgent) {
+      if (!catalogLoaded) {
         await modelCatalog();
         signal.throwIfAborted();
       }
@@ -302,8 +323,8 @@ const canvas = createCanvas({
       description: 'Read the current workspace, authoring guidance, presentation context and recent workflow diagnostics.',
       inputSchema: emptyInput,
       handler: async () => ({
-        workspace: workspace.snapshot(), presentation: presentation ?? null, guide, status: activity.text,
-        automaticMode: coordinator.mode, externalBridge: server?.bridgeStatus() ?? { enabled: false, url: null },
+        workspace: workspace?.snapshot() ?? null, presentation: presentation ?? null, guide, status: activity.text,
+        automaticMode: coordinator?.mode ?? 'off', externalBridge: server?.bridgeStatus() ?? { enabled: false, url: null },
         backgroundAgent: backgroundAgent ?? fastDefault,
         lastUsage: lastWorkflow?.agents ?? null, lastWorkflow, lastWorkflowFailure,
       }),
@@ -337,6 +358,7 @@ const canvas = createCanvas({
         const { intent, context } = input ?? {};
         if (typeof intent !== 'string' || !intent.trim()) throw new Error('Provide a visualization intent');
         activated = true;
+        observer?.markHandled();
         coordinator.request(intent.trim().slice(0, 4_000), typeof context === 'string' ? context.slice(0, 7_000) : '');
         return { status: 'queued' };
       },
@@ -357,10 +379,13 @@ const canvas = createCanvas({
         if (!['focus', 'overview', 'play', 'pause', 'step', 'clear'].includes(action)) {
           throw new Error('Provide a valid canvas control action');
         }
+        if (action !== 'clear' && (!server || !server.hasOpenViews())) {
+          throw new Error('Open the Contextarium canvas before controlling it');
+        }
         activated = true;
         const snapshot = workspace.snapshot();
         if (action === 'overview') {
-          server?.broadcastControl({ action: 'focus', id: null });
+          server.broadcastControl({ action: 'focus', id: null });
           return { status: 'overview' };
         }
         if (action === 'focus') {
@@ -371,18 +396,18 @@ const canvas = createCanvas({
             ?? snapshot.compositions.find(item => item.title.toLowerCase() === lower)
             ?? snapshot.compositions.find(item => item.title.toLowerCase().includes(lower) || item.id.toLowerCase().includes(lower));
           if (!match) throw new Error('No matching composition found for: ' + query);
-          server?.broadcastControl({ action: 'focus', id: match.id });
+          server.broadcastControl({ action: 'focus', id: match.id });
           return { status: 'focused', id: match.id, title: match.title };
         }
         if (action === 'play') {
           const beats = snapshot.beats ?? [];
           if (!beats.length) return { status: 'no-beats', message: 'This workspace has no Story Beats yet.' };
           const index = Number.isInteger(beatIndex) ? Math.max(0, Math.min(beats.length - 1, beatIndex)) : null;
-          server?.broadcastControl({ action: 'play', beatIndex: index });
+          server.broadcastControl({ action: 'play', beatIndex: index });
           return { status: 'playing', beats: beats.length };
         }
         if (action === 'pause') {
-          server?.broadcastControl({ action: 'pause' });
+          server.broadcastControl({ action: 'pause' });
           return { status: 'paused' };
         }
         if (action === 'step') {
@@ -391,7 +416,7 @@ const canvas = createCanvas({
           if (!Number.isInteger(beatIndex) || beatIndex < 0 || beatIndex >= beats.length) {
             throw new Error('beatIndex must be between 0 and ' + (beats.length - 1));
           }
-          server?.broadcastControl({ action: 'step', beatIndex });
+          server.broadcastControl({ action: 'step', beatIndex });
           return { status: 'stepped', beatIndex, beat: beats[beatIndex] };
         }
         coordinator.reset('Workspace cleared');
@@ -442,7 +467,14 @@ const canvas = createCanvas({
     },
   ],
   open: async ({ sessionId, instanceId }) => {
-    if (shutDown || sessionId !== session.sessionId) throw new Error('Canvas session is inactive');
+    if (typeof sessionId !== 'string' || !sessionId) throw new Error('Canvas session is inactive');
+    if (shutDown || (session.sessionId && sessionId === session.sessionId && sessionId !== activeSessionId)) {
+      if (!shutDown) closeSession();
+      startSession(sessionId);
+    } else if (sessionId !== activeSessionId) {
+      throw new Error('Canvas session is inactive');
+    }
+    const openEpoch = sessionEpoch;
     startingServer ??= startWorkspaceServer({
       workspace, activity: () => activity,
       onImport: () => { coordinator.reset(); setStatus('Workspace imported'); },
@@ -451,35 +483,85 @@ const canvas = createCanvas({
       onExternalStatus: value => { activity = value; },
       onExternalControl: ({ action }) => { if (action === 'clear') coordinator.reset('Workspace cleared'); },
     }).catch(error => { startingServer = undefined; throw error; });
-    server = await startingServer;
-    if (shutDown) {
-      server.close();
+    const started = await startingServer;
+    if (shutDown || openEpoch !== sessionEpoch) {
+      started.close();
+      if (startingServer) startingServer = undefined;
       throw new Error('Canvas session closed');
     }
+    server = started;
     activated = true;
     warmFastModel();
+    openCounts.set(instanceId, (openCounts.get(instanceId) ?? 0) + 1);
     return { url: server.open(instanceId), title: displayName };
   },
-  onClose: async ({ instanceId }) => { server?.closeView(instanceId); },
+  onClose: async ({ instanceId }) => {
+    const remaining = (openCounts.get(instanceId) ?? 0) - 1;
+    if (remaining > 0) {
+      openCounts.set(instanceId, remaining);
+      return;
+    }
+    openCounts.delete(instanceId);
+    server?.closeView(instanceId);
+  },
 });
+
+let sessionEpoch = 0;
+const openCounts = new Map();
+
+function resetWorkspaceForClear() {
+  if (shutDown || !workspace) return;
+  coordinator?.reset('Workspace cleared');
+  workspace.import({ format: 'contextarium-workspace', version: 1, compositions: [] }, workspace.ticket());
+  setStatus('Automatic composition paused', 'idle');
+}
 
 function closeSession() {
   shutDown = true;
+  sessionEpoch++;
+  openCounts.clear();
+  activated = false;
+  presentation = undefined;
   cachedFastAgent = null;
+  cachedCatalogEmpty = false;
+  catalogLoaded = false;
   warmingFastAgent = null;
   unsubscribe?.();
+  unsubscribe = undefined;
   observer?.close();
+  observer = undefined;
   coordinator?.close();
-  server?.close();
+  coordinator = undefined;
+  const activeServer = server;
+  server = undefined;
+  startingServer = undefined;
+  activeServer?.close();
   workspace?.close();
+  workspace = undefined;
+}
+
+function startSession(sessionId) {
+  shutDown = false;
+  sessionEpoch++;
+  activeSessionId = sessionId;
+  activated = false;
+  presentation = undefined;
+  activity = { text: 'Automatic composition paused', kind: 'idle' };
+  lastWorkflow = null;
+  lastWorkflowFailure = null;
+  workspace = new Workspace(sessionId);
+  coordinator = new Coordinator({
+    workspace, compose, presentation: () => presentation, onStatus: setStatus, onPublicationError: recordPublicationError,
+  });
+  observer = observeForeground(sessionId, turn => coordinator.observe(turn));
+  unsubscribe?.();
+  unsubscribe = session.on(event => {
+    if (event.type === 'session.shutdown') closeSession();
+    else if (event.type === 'session.clear' || event.type === 'session.reset') resetWorkspaceForClear();
+    else if (activated) observer.handle(event);
+  });
 }
 
 session = await joinSession({ canvases: { definitions: [canvas] }, workflows: [workflow] });
-workspace = new Workspace(session.sessionId);
-coordinator = new Coordinator({ workspace, compose, presentation: () => presentation, onStatus: setStatus });
-observer = observeForeground(session.sessionId, turn => coordinator.observe(turn));
-unsubscribe = session.on(event => {
-  if (event.type === 'session.shutdown') closeSession();
-  else if (activated) observer.handle(event);
-});
+startSession(session.sessionId);
 process.once('exit', closeSession);

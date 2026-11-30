@@ -64,7 +64,7 @@ try {
   const metadata = {
     authenticated: auth.isAuthenticated, authType: auth.authType ?? null, providerCount: providers?.length ?? 0,
     selectableModels: list.map(model => model.id), profiles,
-    recognizedCandidates: (modelPriceCategories ?? []).filter(model => candidates.some(candidate => candidate.id === model.id)),
+    recognizedCandidates: (modelPriceCategories ?? []).filter(model => candidates.some(candidate => candidate.id === model.id || candidate.match?.test(model.id))),
     extensionStatus: extensions.find(extension => extension.id === 'plugin:contextarium:contextarium')?.status ?? null,
   };
   console.log(JSON.stringify(metadata, null, 2));

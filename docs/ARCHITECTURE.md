@@ -55,7 +55,7 @@ flowchart TB
 
 ## Background model selection
 
-The extension pre-warms the session's model catalog on Canvas open and prefers fast models in order (`mai-code-2-flash`, `claude-haiku-4.5`, `gemini-3.8-flash`) with minimal/low reasoning effort when offered. On hosts or plans where `model.list` is empty or exposes no matching fast candidate (such as Copilot Free automatic routing), it falls back automatically to inherited session routing and records the fallback in `inspect_workspace`.
+The extension pre-warms the session's model catalog on Canvas open and prefers the newest available fast model in order (MAI Flash, Claude Haiku, Gemini Flash) with minimal/low reasoning effort (defaulting to `low` when a host returns an empty `supportedReasoningEfforts` list). On hosts or plans where `model.list` is empty or exposes no matching fast candidate (such as Copilot Free automatic routing), it caches that result and falls back automatically to inherited session routing, recording the fallback in `inspect_workspace`.
 
 ## Security & trust model
 

@@ -5,19 +5,26 @@ import { openBenchmarkBrowser, poll, testSimulation } from '../../dev/benchmark-
 import { startWorkspaceServer } from '../runtime/server.mjs';
 import { Workspace } from '../runtime/workspace.mjs';
 
-test('background-model plan uses identical workloads and the lowest advertised experiment effort', () => {
+test('background-model plan uses identical workloads, matches newest fast families, and defaults empty efforts to low', () => {
   const profiles = eligibleProfiles([
     { id: 'mai-code-2-flash', supportedReasoningEfforts: ['low', 'minimal'] },
-    { id: 'claude-haiku-4.5' },
+    { id: 'claude-haiku-4.5', supportedReasoningEfforts: [] },
+    { id: 'claude-haiku-5.5', supportedReasoningEfforts: [] },
+    { id: 'gemini-3.8-flash' },
+    { id: 'gemini-4-flash-lite' },
+    { id: 'gemini-4-flash', supportedReasoningEfforts: ['medium', 'high'] },
     { id: 'other-model', supportedReasoningEfforts: ['low'] },
   ]);
   assert.deepEqual(profiles.map(profile => profile.settings), [
-    { model: null }, { model: 'mai-code-2-flash', reasoningEffort: 'minimal' }, { model: 'claude-haiku-4.5' },
+    { model: null },
+    { model: 'mai-code-2-flash', reasoningEffort: 'minimal' },
+    { model: 'claude-haiku-5.5', reasoningEffort: 'low' },
+    { model: 'gemini-4-flash' },
   ]);
   const rows = benchmarkMatrix(profiles);
-  assert.equal(rows.length, 9);
-  for (const workload of workloads) assert.equal(rows.filter(row => row.workload === workload).length, 3);
-  assert.equal(rows[3].profile.id, 'mai-code-2-flash');
+  assert.equal(rows.length, 12);
+  for (const workload of workloads) assert.equal(rows.filter(row => row.workload === workload).length, 4);
+  assert.equal(rows[4].profile.id, 'mai-code-2-flash');
 
   const timing = summarizeTiming({
     timing: { queuedAt: 100, composingAt: 104, publishedAt: 145 }, admissionMs: 7,

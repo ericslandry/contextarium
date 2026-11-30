@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { setTimeout as wait } from 'node:timers/promises';
 import { Workspace } from '../runtime/workspace.mjs';
-import { Coordinator, isVisualArtifact } from '../runtime/coordinator.mjs';
+import { Coordinator, isVisualArtifact, sanitizeCandidate } from '../runtime/coordinator.mjs';
 import { observeForeground } from '../runtime/foreground.mjs';
 import { startWorkspaceServer } from '../runtime/server.mjs';
 import { exportStandaloneHtml } from '../runtime/export-html.mjs';
@@ -607,4 +607,202 @@ test('exportStandaloneHtml supports narration slot and embedded audio timeline',
   });
   assert.match(narratedHtml, /id="contextarium-narration"/);
   assert.match(narratedHtml, /window\.__CONTEXTARIUM_NARRATION__/);
+});
+
+test('coordinator sanitizes dangling beat/link/focus targets on seed and preserves enrich flow', async () => {
+  const workspace = new Workspace('sanitize', document());
+  const jobs = [];
+  const timings = [];
+  const coordinator = new Coordinator({
+    workspace, delay: 5, presentation: () => ({ follow: true, rendererId: 'v', epoch: 0 }),
+    compose: (input, _signal, timing) => {
+      jobs.push(input);
+      timings.push(timing);
+      if (input.request.stage === 'seed') {
+        return {
+          upsert: [card('overview')],
+          remove: [],
+          focusId: 'host',
+          beats: [
+            { id: null, caption: 'Whole system' },
+            { id: 'host', caption: 'Inspect host (not yet created)' },
+          ],
+          links: [
+            { from: 'overview', to: 'host', label: 'future' },
+            { from: 'overview', to: 'overview', label: 'self' },
+          ],
+          followUp: 'Add host panel and full walkthrough',
+        };
+      }
+      return {
+        upsert: [card('host', { parent: 'overview' })],
+        remove: [],
+        focusId: 'host',
+        beats: [
+          { id: null, caption: 'Whole system' },
+          { id: 'host', caption: 'Inspect host' },
+        ],
+        links: [{ from: 'overview', to: 'host', label: 'drives' }],
+        followUp: null,
+      };
+    },
+  });
+  coordinator.request('Build a 4-5 stop walkthrough');
+  for (let tries = 0; tries < 80 && workspace.snapshot().revision < 2; tries++) await wait(5);
+  assert.equal(jobs.length, 2);
+  assert.equal(workspace.snapshot().revision, 2);
+  assert.deepEqual(timings[0].sanitized, { focusId: 'host', beats: 1, links: 2 });
+  assert.deepEqual(workspace.export().compositions.map(c => c.id), ['overview', 'host']);
+  assert.equal(workspace.export().beats.length, 2);
+  assert.equal(workspace.export().links.length, 1);
+
+  // When every proposed beat is dangling, sanitizeCandidate falls back to null instead of clearing existing beats.
+  const onlyDangling = sanitizeCandidate({
+    upsert: [], remove: [], focusId: null,
+    beats: [{ id: 'missing', caption: 'Ghost' }], links: [{ from: 'overview', to: 'missing', label: '' }],
+  }, workspace.snapshot());
+  assert.equal(onlyDangling.candidate.beats, null);
+  assert.equal(onlyDangling.candidate.links, null);
+  assert.deepEqual(onlyDangling.sanitized, { beats: 1, links: 1 });
+  coordinator.close();
+});
+
+test('explicit visualizations are not invalidated as stale by triggering turns under automatic mode', async () => {
+  const workspace = new Workspace('explicit-auto', document());
+  const jobs = [];
+  const completions = [];
+  const coordinator = new Coordinator({
+    workspace, delay: 5, presentation: () => ({ follow: false }),
+    compose: (input, signal) => new Promise(resolve => {
+      jobs.push({ input, signal });
+      completions.push(resolve);
+    }),
+  });
+  const until = async predicate => {
+    for (let tries = 0; tries < 70; tries++) {
+      if (predicate()) return;
+      await wait(5);
+    }
+    throw new Error('Timed out');
+  };
+  coordinator.configure('always');
+  // /cx-brief, /cx-lab, /cx-compare, and /cx commands are ignored by observe().
+  coordinator.observe({ user: '/cx-brief explain consensus', assistant: 'Queued.' });
+  coordinator.observe({ user: '/cx-lab queue backlog', assistant: 'Queued.' });
+  coordinator.observe({ user: '/cx-compare REST vs GraphQL', assistant: 'Queued.' });
+  coordinator.observe({ user: '/cx map the service', assistant: 'Queued.' });
+  await wait(30);
+  assert.equal(jobs.length, 0);
+
+  // Plain visualization request while automatic mode is always must not bump freshness and cause a duplicate run.
+  coordinator.request('Visualize the ring buffer');
+  await until(() => jobs.length === 1);
+  coordinator.observe({ user: 'Visualize the ring buffer', assistant: 'Queued a ring buffer diagram.' });
+  completions[0](delta([card('ring-buffer')]));
+  await until(() => workspace.snapshot().revision === 1);
+  await wait(30);
+  assert.equal(jobs.length, 1);
+  assert.deepEqual(workspace.export().compositions.map(c => c.id), ['ring-buffer']);
+
+  // A handled turn from observeForeground().markHandled() never schedules a duplicate run even after fast explicit completion.
+  coordinator.observe({ user: 'Compare queues and streams', assistant: 'Queued.', handled: true });
+  await wait(30);
+  assert.equal(jobs.length, 1);
+  coordinator.close();
+});
+
+test('PR watcher distinguishes GitHub 401/404 from bridge closure and paginates to newest comments and reviews', async () => {
+  // GitHub 404 under --once must reject and report PR sync error instead of exiting 0 as "bridge closed".
+  const gh404Calls = [];
+  const gh404Errors = [];
+  await assert.rejects(() => watchPr({
+    target: 'acme/app#99999', once: true, baseUrl: 'http://127.0.0.1:9999/api', token: 'tok',
+    api: async (_u, _t, path, body) => { gh404Calls.push({ path, body }); return {}; },
+    runGh: () => { const err = new Error('not found'); err.stderr = 'gh: Not Found (HTTP 404)\n'; throw err; },
+    onError: msg => gh404Errors.push(msg),
+  }), /HTTP 404/);
+  assert.equal(gh404Errors.length, 1);
+  assert.equal(gh404Calls.some(c => c.path === 'status' && c.body.kind === 'error'), true);
+
+  // GitHub 401 in continuous mode counts failures and shows error toast instead of exiting as bridge closed.
+  const gh401Api = [];
+  const gh401Errors = [];
+  await watchPr({
+    target: 'acme/app#42', once: false, maxPolls: 2, errorThreshold: 2,
+    baseUrl: 'http://127.0.0.1:9999/api', token: 'tok', sleep: async () => {},
+    api: async (_u, _t, path, body) => { gh401Api.push({ path, body }); return {}; },
+    runGh: () => { const err = new Error('unauth'); err.stderr = 'gh: Unauthorized (HTTP 401)\n'; throw err; },
+    onError: msg => gh401Errors.push(msg),
+  });
+  assert.equal(gh401Errors.length, 2);
+  assert.equal(gh401Api.some(c => c.path === 'status' && c.body.kind === 'error'), true);
+
+  // Genuine bridge 401 in continuous mode exits cleanly without throwing.
+  let bridgePolls = 0;
+  await watchPr({
+    target: 'acme/app#42', once: false, maxPolls: 5,
+    baseUrl: 'http://127.0.0.1:9999/api', token: 'tok', sleep: async () => {},
+    api: async () => { bridgePolls++; const err = new Error('Unauthorized external bridge token'); err.status = 401; throw err; },
+    runGh: () => { throw new Error('should not run after bridge 401'); },
+    onError: () => { throw new Error('should not call onError on bridge close'); },
+  });
+  assert.equal(bridgePolls, 1);
+
+  // Pagination: Link rel="last" fetches the newest page of comments/reviews and sort=created&direction=desc fetches newest inline comments.
+  const requestedEndpoints = [];
+  const commits = [];
+  const prPayload = {
+    number: 88, title: 'Busy PR', state: 'open', draft: false, comments: 102, review_comments: 30,
+    user: { login: 'dev' }, head: { ref: 'busy', sha: '1234567890' }, base: { ref: 'main' },
+    additions: 10, deletions: 2,
+  };
+  const runGh = args => {
+    const endpoint = args[2];
+    requestedEndpoints.push(endpoint);
+    if (endpoint === 'repos/acme/app/pulls/88') {
+      return `HTTP/2.0 200 OK\r\netag: W/"pr"\r\n\r\n${JSON.stringify(prPayload)}`;
+    }
+    if (endpoint.includes('/files')) return 'HTTP/2.0 200 OK\r\netag: W/"f"\r\n\r\n[]';
+    if (endpoint.includes('/check-runs')) return 'HTTP/2.0 200 OK\r\netag: W/"c"\r\n\r\n{"check_runs":[]}';
+    if (endpoint === 'repos/acme/app/pulls/88/reviews?per_page=100') {
+      return 'HTTP/2.0 200 OK\r\netag: W/"r1"\r\nlink: <https://api.github.com/repositories/1/pulls/88/reviews?per_page=100&page=2>; rel="last"\r\n\r\n' +
+        JSON.stringify([{ id: 1, user: { login: 'old-rev' }, state: 'COMMENTED', body: 'Old review', submitted_at: '2026-11-01T00:00:00Z' }]);
+    }
+    if (endpoint === 'repos/acme/app/pulls/88/reviews?per_page=100&page=2') {
+      return 'HTTP/2.0 200 OK\r\netag: W/"r2"\r\n\r\n' +
+        JSON.stringify([{ id: 101, user: { login: 'new-rev' }, state: 'APPROVED', body: 'Newest review on page 2', submitted_at: '2026-11-29T20:00:00Z' }]);
+    }
+    if (endpoint === 'repos/acme/app/issues/88/comments?per_page=100') {
+      return 'HTTP/2.0 200 OK\r\netag: W/"ic1"\r\nlink: <https://api.github.com/repositories/1/issues/88/comments?per_page=100&page=2>; rel="last"\r\n\r\n' +
+        JSON.stringify([{ id: 1, user: { login: 'old-user' }, body: 'Old comment #1', created_at: '2026-11-01T00:00:00Z', updated_at: '2026-11-01T00:00:00Z' }]);
+    }
+    if (endpoint === 'repos/acme/app/issues/88/comments?per_page=100&page=2') {
+      return 'HTTP/2.0 200 OK\r\netag: W/"ic2"\r\n\r\n' +
+        JSON.stringify([{ id: 102, user: { login: 'new-user' }, body: 'Newest issue comment on page 2', created_at: '2026-11-29T21:00:00Z', updated_at: '2026-11-29T21:00:00Z' }]);
+    }
+    if (endpoint === 'repos/acme/app/pulls/88/comments?sort=created&direction=desc&per_page=100') {
+      // Returned newest-first; buildPrCandidate must keep the newest item at index 0, not slice(-5).
+      return 'HTTP/2.0 200 OK\r\netag: W/"rc1"\r\n\r\n' + JSON.stringify([
+        { id: 30, user: { login: 'inline-new' }, path: 'a.mjs', line: 10, body: 'Newest inline comment', created_at: '2026-11-29T22:00:00Z', updated_at: '2026-11-29T22:00:00Z' },
+        ...Array.from({ length: 10 }, (_, i) => ({
+          id: i + 1, user: { login: 'inline-old' }, path: 'a.mjs', line: i + 1, body: 'Old inline ' + i,
+          created_at: `2026-11-01T00:0${i}:00Z`, updated_at: `2026-11-01T00:0${i}:00Z`,
+        })),
+      ]);
+    }
+    throw new Error('Unexpected endpoint: ' + endpoint);
+  };
+  await watchPr({
+    target: 'acme/app#88', once: true, baseUrl: 'http://127.0.0.1:9999/api', token: 'tok',
+    api: async (_u, _t, path, body) => { if (path === 'commit') commits.push(body); return { status: 'committed', revision: 1 }; },
+    runGh,
+  });
+  assert.equal(commits.length, 1);
+  const activityHtml = commits[0].upsert.find(c => c.id === 'pr-88-activity').html;
+  assert.match(activityHtml, /Newest inline comment/);
+  assert.match(activityHtml, /Newest issue comment on page 2/);
+  assert.match(activityHtml, /Newest review on page 2/);
+  assert.ok(requestedEndpoints.includes('repos/acme/app/pulls/88/reviews?per_page=100&page=2'));
+  assert.ok(requestedEndpoints.includes('repos/acme/app/issues/88/comments?per_page=100&page=2'));
+  assert.ok(requestedEndpoints.includes('repos/acme/app/pulls/88/comments?sort=created&direction=desc&per_page=100'));
 });

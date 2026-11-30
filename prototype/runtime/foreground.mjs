@@ -58,7 +58,16 @@ export function observeForeground(sessionId, deliver) {
         if (messages.get(turn.user.interaction) === turn.user) messages.delete(turn.user.interaction);
         if (lastMessage === turn.user) lastMessage = undefined;
         remember(completed, turn.user.key, true, 256);
-        deliver({ user: turn.user.text.slice(0, 5_000), assistant: assistant.slice(0, 7_000) });
+        const payload = { user: turn.user.text.slice(0, 5_000), assistant: assistant.slice(0, 7_000) };
+        if (turn.handled || turn.user.handled) payload.handled = true;
+        deliver(payload);
+      }
+    },
+    markHandled() {
+      if (lastMessage) lastMessage.handled = true;
+      for (const turn of turns.values()) {
+        turn.handled = true;
+        if (turn.user) turn.user.handled = true;
       }
     },
     close() {

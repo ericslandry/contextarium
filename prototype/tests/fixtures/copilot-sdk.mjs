@@ -2,7 +2,7 @@
 import { setTimeout as delay } from 'node:timers/promises';
 
 export const fixture = {
-  jobs: [], subscribers: new Set(), runs: new Map(), plans: new Map(),
+  jobs: [], subscribers: new Set(), runs: new Map(), plans: new Map(), modelListCalls: 0,
   models: [{ id: 'mai-code-2-flash', name: 'MAI Code 2 Flash', supportedReasoningEfforts: ['minimal'], supportedContextTiers: ['default'] }],
 };
 export const createCanvas = attributes => attributes;
@@ -17,7 +17,7 @@ export async function joinSession({ canvases, workflows }) {
       fixture.subscribers.add(listener);
       return () => fixture.subscribers.delete(listener);
     },
-    rpc: { model: { list: async () => ({ list: fixture.models }) } },
+    rpc: { model: { list: async () => { fixture.modelListCalls++; return { list: fixture.models }; } } },
     workflow: {
       async start(workflow, options) {
         const runId = String(fixture.runs.size + 1);
@@ -30,6 +30,7 @@ export async function joinSession({ canvases, workflows }) {
           async agent(prompt, options) {
             Object.assign(job, { prompt, agent: options });
             await delay(plan.delayMs ?? 60, undefined, { signal: plan.ignoreCancellation ? undefined : controller.signal });
+            if (plan.result) return typeof plan.result === 'function' ? plan.result(runId) : plan.result;
             return {
               remove: [], focusId: null, beats: null, links: null, followUp: plan.followUp ?? null, upsert: [{
                 id: 'result-' + runId, title: 'Integrated candidate', x: 900, y: 600, width: 320, height: 200,

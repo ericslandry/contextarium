@@ -1,6 +1,6 @@
 # Contextarium for GitHub Copilot Canvas
 
-Contextarium (`contextarium@contextarium`, currently `0.5.15`) bundles the spatial canvas runtime and `/cx*` skills directly in the plugin package — Copilot Desktop loads everything with no separate checkout or build.
+Contextarium (`contextarium@contextarium`, currently `0.5.16`) bundles the spatial canvas runtime and `/cx*` skills directly in the plugin package — Copilot Desktop loads everything with no separate checkout or build.
 
 ## Install or update in Copilot Desktop
 
@@ -11,7 +11,7 @@ Contextarium (`contextarium@contextarium`, currently `0.5.15`) bundles the spati
 
 ## Background model
 
-Contextarium tries MAI Code 2 Flash first, then Claude Haiku 4.5, followed by Gemini 3.8 Flash. It requests minimal or low reasoning when offered. On hosts or plans that do not expose selectable fast models (such as Copilot Free automatic routing, where `model.list` returns an empty catalog), Contextarium falls back automatically to the session's inherited Copilot routing and records the fallback in `inspect_workspace`. You can still ask Copilot to set a canvas-only override or restore automatic fast model selection for the session.
+Contextarium tries the newest available fast model in order: MAI Flash (`mai-code-2-flash`), Claude Haiku, then Gemini Flash. It requests `minimal` or `low` reasoning effort when advertised, and defaults to `low` when the host omits `supportedReasoningEfforts`. On hosts or plans that do not expose selectable fast models (such as Copilot Free automatic routing, where `model.list` returns an empty catalog), Contextarium caches that catalog result, falls back automatically to the session's inherited Copilot routing, and records the fallback in `inspect_workspace`. You can still ask Copilot to set a canvas-only override or restore automatic fast model selection for the session.
 
 ## Drive from chat with `/cx*` skills
 

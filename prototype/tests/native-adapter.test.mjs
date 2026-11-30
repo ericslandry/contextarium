@@ -35,6 +35,7 @@ test('native adapter publishes workflow results, reports failures, and recovers 
     throw new Error('Expected integration event did not arrive');
   };
   await assert.rejects(() => canvas.open({ sessionId: 'wrong', instanceId }), /inactive/);
+  await assert.rejects(() => invoke('control_canvas', { action: 'overview' }), /Open the Contextarium canvas/);
   const { url, title } = await canvas.open({ sessionId, instanceId });
   assert.equal(title, 'Contextarium');
   const stream = await fetch(url + 'events');
@@ -178,24 +179,70 @@ test('native adapter publishes workflow results, reports failures, and recovers 
 
     assert.deepEqual(await invoke('set_background_model', { mode: 'fast' }), { backgroundAgent: { mode: 'fast' } });
     fixture.models = [];
+    const listCallsBeforeEmpty = fixture.modelListCalls;
     await invoke('request_visualization', { intent: 'Empty catalog fallback' });
     const emptyFallback = await eventually(() => events.find(message => message.type === 'delta' && message.revision === 5));
     assert.equal(emptyFallback.upsert[0].id, 'result-9');
     assert.equal(Object.hasOwn(fixture.jobs[8].agent, 'model'), false);
     assert.equal((await inspect()).lastWorkflow.fallback, 'empty-model-catalog');
+    assert.equal(fixture.modelListCalls, listCallsBeforeEmpty + 1);
+
+    // Consecutive composition reuses cached empty catalog without re-querying model.list.
+    await invoke('request_visualization', { intent: 'Cached empty catalog fallback' });
+    await eventually(() => events.find(message => message.type === 'delta' && message.revision === 6));
+    assert.equal(fixture.modelListCalls, listCallsBeforeEmpty + 1);
+    assert.equal((await inspect()).lastWorkflow.fallback, 'empty-model-catalog');
 
     fixture.models = [{ id: 'conversation-model' }];
+    assert.deepEqual(await invoke('set_background_model', { mode: 'fast' }), { backgroundAgent: { mode: 'fast' } });
     await invoke('request_visualization', { intent: 'Unavailable fast model fallback' });
-    await eventually(() => events.find(message => message.type === 'delta' && message.revision === 6));
-    assert.equal(Object.hasOwn(fixture.jobs[9].agent, 'model'), false);
+    await eventually(() => events.find(message => message.type === 'delta' && message.revision === 7));
+    assert.equal(Object.hasOwn(fixture.jobs[10].agent, 'model'), false);
     assert.equal((await inspect()).lastWorkflow.fallback, 'no-fast-candidate');
 
-    fixture.models = [{ id: 'gemini-3.8-flash' }, { id: 'claude-haiku-4.5', supportedReasoningEfforts: ['medium', 'low'] }];
+    // Newer Haiku 5.5 with empty supportedReasoningEfforts defaults to low effort over Gemini 4 Flash.
+    fixture.models = [
+      { id: 'gemini-4-flash', supportedReasoningEfforts: [] },
+      { id: 'claude-haiku-5.5', supportedReasoningEfforts: [] },
+    ];
+    assert.deepEqual(await invoke('set_background_model', { mode: 'fast' }), { backgroundAgent: { mode: 'fast' } });
     await invoke('request_visualization', { intent: 'Use the first available fast alternative' });
-    await eventually(() => events.find(message => message.type === 'delta' && message.revision === 7));
-    assert.equal(fixture.jobs[10].agent.model, 'claude-haiku-4.5');
-    assert.equal(fixture.jobs[10].agent.reasoningEffort, 'low');
+    await eventually(() => events.find(message => message.type === 'delta' && message.revision === 8));
+    assert.equal(fixture.jobs[11].agent.model, 'claude-haiku-5.5');
+    assert.equal(fixture.jobs[11].agent.reasoningEffort, 'low');
     assert.equal((await inspect()).lastWorkflow.fallback, null);
+
+    // Publication validation errors are recorded in lastWorkflow and lastWorkflowFailure.
+    fixture.plans.set('Bad publication', {
+      result: {
+        upsert: [{
+          id: 'orphan-child', title: 'Orphan', x: 0, y: 0, width: 200, height: 120,
+          scale: 1, opacity: 1, z: 0, parent: 'missing-parent', html: '<p>Bad</p>', css: '', js: '',
+        }],
+        remove: [], focusId: null, beats: null, links: null, followUp: null,
+      },
+    });
+    await invoke('request_visualization', { intent: 'Bad publication' });
+    await eventually(() => events.some(message => message.type === 'status' && message.kind === 'error' && /ancestry/i.test(message.text)));
+    const pubFailed = await inspect();
+    assert.equal(pubFailed.lastWorkflow.status, 'error');
+    assert.equal(pubFailed.lastWorkflow.hostStatus, 'completed');
+    assert.match(pubFailed.lastWorkflow.error, /ancestry/i);
+    assert.equal(pubFailed.lastWorkflowFailure.runId, pubFailed.lastWorkflow.runId);
+    assert.match(pubFailed.lastWorkflowFailure.timing.publicationError, /ancestry/i);
+
+    // Explicit visualization under automatic mode "always" commits once without duplicate re-run.
+    assert.deepEqual(await invoke('set_automatic_composition', { mode: 'always' }), { automatic: true, mode: 'always' });
+    const jobsBeforeExplicit = fixture.jobs.length;
+    event('user.message', { interactionId: 'exp-auto', messageId: 'exp-u', content: 'Visualize the ring buffer' });
+    event('assistant.turn_start', { interactionId: 'exp-auto', turnId: 'exp-t', agentMode: 'interactive' });
+    await invoke('request_visualization', { intent: 'Visualize the ring buffer' });
+    event('assistant.message', { interactionId: 'exp-auto', messageId: 'exp-a', content: 'Queued ring buffer diagram.', originatingMessageId: 'exp-u' });
+    event('assistant.turn_end', { turnId: 'exp-t' });
+    await eventually(() => events.find(message => message.type === 'delta' && message.revision === 9));
+    await delay(120);
+    assert.equal(fixture.jobs.length, jobsBeforeExplicit + 1);
+    assert.deepEqual(await invoke('set_automatic_composition', { mode: 'off' }), { automatic: false, mode: 'off' });
 
     // Instant canvas controls must work without spawning a background workflow.
     const jobsBeforeControl = fixture.jobs.length;
@@ -241,12 +288,38 @@ test('native adapter publishes workflow results, reports failures, and recovers 
     assert.deepEqual(await invoke('configure_external_bridge', { enabled: false }), { enabled: false, url: null, token: null });
     assert.equal((await fetch(bridge.url + '/workspace', { headers: { Authorization: 'Bearer ' + bridge.token } })).status, 404);
 
+    // Closing the canvas view rejects non-clear control_canvas commands.
+    await canvas.onClose({ instanceId });
+    await assert.rejects(() => invoke('control_canvas', { action: 'overview' }), /Open the Contextarium canvas/);
+
+    // Simulate a /clear reload race: open(instanceId) arrives before stale onClose(instanceId) from old view.
+    const reloaded1 = await canvas.open({ sessionId, instanceId });
+    const reloaded2 = await canvas.open({ sessionId, instanceId });
+    await canvas.onClose({ instanceId }); // stale close for reloaded1 must NOT kill reloaded2
+    assert.equal((await fetch(reloaded2.url)).status, 200);
+    await canvas.onClose({ instanceId }); // real close for reloaded2
+    assert.equal((await fetch(reloaded2.url)).status, 404);
+
+    // session.clear resets workspace in place while keeping the view open.
+    const activeAfterOpen = await canvas.open({ sessionId, instanceId });
+    event('session.clear');
+    assert.deepEqual((await inspect()).workspace.compositions, []);
+    assert.equal((await fetch(activeAfterOpen.url)).status, 200);
+
     await invoke('request_visualization', { intent: 'Cancel this update on shutdown' });
-    const shutdownJob = await eventually(() => fixture.jobs[11]);
+    const shutdownJob = await eventually(() => fixture.jobs.find(job => job.args.request.intent === 'Cancel this update on shutdown'));
     event('session.shutdown');
     await eventually(() => shutdownJob.controller.signal.aborted);
     assert.equal(shutdownJob.cancelCount, 1);
     assert.equal(fixture.subscribers.size, 0);
+
+    // Simulate Copilot /clear reopening the Canvas after session.shutdown with a new sessionId.
+    const reopened = await canvas.open({ sessionId: 'cleared-session-2', instanceId });
+    assert.equal(reopened.title, 'Contextarium');
+    assert.equal((await fetch(reopened.url)).status, 200);
+    assert.deepEqual((await inspect()).workspace.compositions, []);
+    assert.equal(fixture.subscribers.size, 1);
+    await assert.rejects(() => canvas.open({ sessionId: 'other-session', instanceId }), /inactive/);
   } finally {
     event('session.shutdown');
     await reader.cancel().catch(() => {});

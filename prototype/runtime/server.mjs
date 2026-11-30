@@ -295,6 +295,9 @@ export async function startWorkspaceServer({ workspace, activity, onImport, onPr
         for (const response of view.streams) response.end();
       }
     },
+    hasOpenViews() {
+      return views.size > 0;
+    },
     broadcastStatus,
     broadcastControl,
     configureBridge(enabled) {
