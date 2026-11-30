@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { openBenchmarkBrowser, poll } from '../../dev/benchmark-browser.mjs';
+import { captureCanvasView, findBrowserExecutable } from '../runtime/capture.mjs';
 import {
   listBridgeManifests,
   loadBridgeManifest,
@@ -287,6 +288,21 @@ test('browser supports lifecycle linked-brushing bus, semantic CSS tokens, and p
         const snap = await apiRequest(bridge.url, bridge.token, 'workspace');
         return snap.diagnostics?.length === 0 ? snap : null;
       }, 'diagnostics cleared after removal');
+
+      // captureCanvasView captures a bounded JPEG overview without disturbing the live view.
+      assert.ok(findBrowserExecutable());
+      const capUrl = server.open('cap-test');
+      try {
+        const jpegShot = await captureCanvasView({ url: capUrl, expectedCount: 2, width: 640, height: 400, format: 'jpeg' });
+        assert.equal(jpegShot.mimeType, 'image/jpeg');
+        assert.equal(jpegShot.width, 640);
+        assert.equal(jpegShot.height, 400);
+        assert.ok(jpegShot.bytes > 500);
+        assert.deepEqual([...Buffer.from(jpegShot.dataBase64, 'base64').subarray(0, 2)], [0xff, 0xd8]);
+        assert.deepEqual(jpegShot.consoleErrors, []);
+      } finally {
+        server.closeView('cap-test');
+      }
     } finally {
       server.close();
       workspace.close();

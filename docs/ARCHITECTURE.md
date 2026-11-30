@@ -28,7 +28,7 @@ flowchart TB
 
 | File | Responsibility |
 | :--- | :--- |
-| [extension.mjs](../plugins/contextarium/extensions/contextarium/extension.mjs) | Registers the Copilot Canvas (`contextarium-experiment`), native actions (`inspect_workspace`, `request_visualization`, `control_canvas`, `set_automatic_composition`, `configure_external_bridge`, background model controls), and the Dynamic Workflow composer. |
+| [extension.mjs](../plugins/contextarium/extensions/contextarium/extension.mjs) & [capture.mjs](../prototype/runtime/capture.mjs) | Registers the Copilot Canvas (`contextarium-experiment`), native actions (`inspect_workspace`, `request_visualization`, `control_canvas`, `capture_canvas`, `set_automatic_composition`, `configure_external_bridge`, background model controls), isolated headless screenshot capture, and the Dynamic Workflow composer. |
 | [foreground.mjs](../prototype/runtime/foreground.mjs) | Observes completed root conversation turns while ignoring worker/replay/interleaved events. |
 | [coordinator.mjs](../prototype/runtime/coordinator.mjs) | Runs at most one active background composition job, coalesces bursts, cancels superseded runs, handles two-stage `seed → enrich` fast first paint, and enforces `off` / `smart` / `always` automatic modes. |
 | [workspace.mjs](../prototype/runtime/workspace.mjs) | Session-owned authoritative state (`compositions`, `beats`, `links`) with strict schema validation and generation/revision/freshness fencing. |

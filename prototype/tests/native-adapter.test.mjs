@@ -43,6 +43,7 @@ test('native adapter publishes workflow results, reports failures, and recovers 
   };
   await assert.rejects(() => canvas.open({ sessionId: 'wrong', instanceId }), /inactive/);
   await assert.rejects(() => invoke('control_canvas', { action: 'overview' }), /Open the Contextarium canvas/);
+  await assert.rejects(() => invoke('capture_canvas', {}), /Open the Contextarium canvas/);
   const { url, title } = await canvas.open({ sessionId, instanceId });
   assert.equal(title, 'Contextarium');
   const stream = await fetch(url + 'events');
@@ -294,6 +295,17 @@ test('native adapter publishes workflow results, reports failures, and recovers 
     });
     assert.equal(pushed.status, 200);
     assert.equal((await inspect()).workspace.compositions[0].id, 'ext-card');
+    await assert.rejects(() => invoke('capture_canvas', { targetId: 'no-such-panel' }), /No matching composition/);
+    await assert.rejects(() => invoke('capture_canvas', { format: 'gif' }), /png.*jpeg/);
+    const shot = await invoke('capture_canvas', { targetId: 'ext-card', width: 640, height: 420, format: 'png' });
+    assert.equal(shot.mimeType, 'image/png');
+    assert.equal(shot.targetId, 'ext-card');
+    assert.equal(shot.targetTitle, 'External card');
+    assert.equal(shot.width, 640);
+    assert.equal(shot.height, 420);
+    assert.ok(shot.bytes > 500);
+    assert.deepEqual([...Buffer.from(shot.dataBase64, 'base64').subarray(0, 4)], [0x89, 0x50, 0x4e, 0x47]);
+    assert.deepEqual(shot.consoleErrors, []);
     assert.deepEqual(await invoke('configure_external_bridge', { enabled: false }), { enabled: false, url: null, token: null });
     assert.equal(existsSync(regFile), false);
     assert.equal((await fetch(bridge.url + '/workspace', { headers: { Authorization: 'Bearer ' + bridge.token } })).status, 404);

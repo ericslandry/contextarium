@@ -1,10 +1,12 @@
 
+import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createCanvas, defineWorkflow, joinSession } from '@github/copilot-sdk/extension';
 import { matchingFastModels } from '../../../../prototype/runtime/background-model.mjs';
+import { captureCanvasView } from '../../../../prototype/runtime/capture.mjs';
 import { Coordinator } from '../../../../prototype/runtime/coordinator.mjs';
 import { observeForeground } from '../../../../prototype/runtime/foreground.mjs';
 import { startWorkspaceServer } from '../../../../prototype/runtime/server.mjs';
@@ -427,6 +429,53 @@ const canvas = createCanvas({
         workspace.import({ format: 'contextarium-workspace', version: 1, compositions: [] }, workspace.ticket());
         setStatus('Workspace cleared', 'notice');
         return { status: 'cleared' };
+      },
+    },
+    {
+      name: 'capture_canvas',
+      description: 'Capture a bounded PNG or JPEG screenshot of the current Contextarium overview or a named composition via headless Chromium/Edge so you can verify contrast, framing, and zoom readability.',
+      inputSchema: {
+        type: 'object', additionalProperties: false,
+        properties: {
+          targetId: { type: ['string', 'null'] },
+          width: { type: 'integer', minimum: 320, maximum: 1280 },
+          height: { type: 'integer', minimum: 320, maximum: 900 },
+          format: { enum: ['png', 'jpeg'] },
+        },
+      },
+      handler: async ({ input }) => {
+        if (!server) throw new Error('Open the Contextarium canvas before capturing a screenshot');
+        const { targetId, width = 960, height = 600, format = 'png' } = input ?? {};
+        if (!['png', 'jpeg'].includes(format)) throw new Error('format must be "png" or "jpeg"');
+        const snapshot = workspace.snapshot();
+        let resolvedTarget = null;
+        if (targetId != null && String(targetId).trim()) {
+          const query = String(targetId).trim();
+          const lower = query.toLowerCase();
+          resolvedTarget = snapshot.compositions.find(item => item.id === query)
+            ?? snapshot.compositions.find(item => item.title.toLowerCase() === lower)
+            ?? snapshot.compositions.find(item => item.title.toLowerCase().includes(lower) || item.id.toLowerCase().includes(lower));
+          if (!resolvedTarget) throw new Error('No matching composition found for: ' + query);
+        }
+        const captureInstanceId = 'capture-' + randomUUID();
+        const captureUrl = server.open(captureInstanceId);
+        try {
+          const shot = await captureCanvasView({
+            url: captureUrl,
+            targetId: resolvedTarget?.id ?? null,
+            expectedCount: snapshot.compositions.length,
+            width,
+            height,
+            format,
+          });
+          return {
+            ...shot,
+            targetTitle: resolvedTarget?.title ?? null,
+            diagnostics: server.diagnostics(),
+          };
+        } finally {
+          server?.closeView(captureInstanceId);
+        }
       },
     },
     {
