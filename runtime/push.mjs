@@ -655,13 +655,13 @@ async function main() {
       });
       return;
     }
-    throw new Error('Usage: node prototype/runtime/push.mjs bridge <list|save|run> [...]');
+    throw new Error('Usage: node runtime/push.mjs bridge <list|save|run> [...]');
   }
   const discovered = (!flags.url && !process.env.CONTEXTARIUM_URL) ? readActiveBridge() : null;
   const baseUrl = flags.url ?? process.env.CONTEXTARIUM_URL ?? discovered?.url;
   const token = flags.token ?? process.env.CONTEXTARIUM_TOKEN ?? discovered?.token;
   if (!command || !baseUrl || !token) {
-    console.error('Usage: [CONTEXTARIUM_URL=... CONTEXTARIUM_TOKEN=...] node prototype/runtime/push.mjs <inspect|commit|card|control|status|diff|pr|graph|bridge|export-html> [...]');
+    console.error('Usage: [CONTEXTARIUM_URL=... CONTEXTARIUM_TOKEN=...] node runtime/push.mjs <inspect|commit|card|control|status|diff|pr|graph|bridge|export-html> [...]');
     process.exit(1);
   }
   if (command === 'graph') {

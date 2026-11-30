@@ -5,10 +5,10 @@ Works on Windows, macOS, and Linux with Python 3.10+ and `pip install edge-tts`
 (no ffmpeg or Node.js required).
 
 Usage:
-  python prototype/runtime/narrate.py contextarium-explainer.html
-  python prototype/runtime/narrate.py contextarium-explainer.html --out narrated.html
-  python prototype/runtime/narrate.py contextarium-explainer.html --external-audio
-  python prototype/runtime/narrate.py contextarium-workspace.json --out-dir ./narration
+  python runtime/narrate.py contextarium-explainer.html
+  python runtime/narrate.py contextarium-explainer.html --out narrated.html
+  python runtime/narrate.py contextarium-explainer.html --external-audio
+  python runtime/narrate.py contextarium-workspace.json --out-dir ./narration
 """
 from __future__ import annotations
 

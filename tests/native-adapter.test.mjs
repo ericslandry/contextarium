@@ -21,7 +21,7 @@ test('native adapter publishes workflow results, reports failures, and recovers 
       return next(specifier, context);
     },
   });
-  try { await import('../../plugins/contextarium/extensions/contextarium/extension.mjs'); }
+  try { await import('../plugins/contextarium/extensions/contextarium/extension.mjs'); }
   finally { hooks.deregister(); }
 
   const { canvas } = fixture;

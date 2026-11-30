@@ -1,5 +1,5 @@
-import { matchingFastModels } from '../prototype/runtime/background-model.mjs';
-export { fastModelCandidates as candidates } from '../prototype/runtime/background-model.mjs';
+import { matchingFastModels } from '../runtime/background-model.mjs';
+export { fastModelCandidates as candidates } from '../runtime/background-model.mjs';
 
 export const workloads = [
   {

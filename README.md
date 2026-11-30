@@ -7,7 +7,7 @@
 **Chat scrolls away; Contextarium holds your evolving maps, interactive labs, live PR dashboards, and guided explainers — while *you* hold the camera.**
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-[![Node 24+](https://img.shields.io/badge/node-24%2B-3c873a.svg)](prototype/README.md)
+[![Node 24+](https://img.shields.io/badge/node-24%2B-3c873a.svg)](runtime/README.md)
 [![Copilot Canvas Plugin](https://img.shields.io/badge/GitHub%20Copilot-Canvas%20Plugin-f0b44c.svg)](docs/COPILOT-PLUGIN.md)
 
 </div>
@@ -18,7 +18,7 @@
 
 ![Contextarium running live inside GitHub Copilot Desktop with /cx* skills and its self-explainer workspace](docs/preview-copilot.jpg)
 
-<sub><em>Contextarium inside GitHub Copilot Desktop — showing the <code>/cx*</code> slash skills alongside Contextarium's own interactive workspace (<a href="prototype/examples/about-contextarium.json"><code>about-contextarium.json</code></a>, exported to <a href="docs/explainer.html"><code>docs/explainer.html</code></a>).</em></sub>
+<sub><em>Contextarium inside GitHub Copilot Desktop — showing the <code>/cx*</code> slash skills alongside Contextarium's own interactive workspace (<a href="examples/about-contextarium.json"><code>about-contextarium.json</code></a>, exported to <a href="docs/explainer.html"><code>docs/explainer.html</code></a>).</em></sub>
 
 ## See it up close
 
@@ -40,7 +40,7 @@
 </table>
 
 > **Explore this exact canvas yourself:**
-> - **In Contextarium (Copilot Desktop):** Open **`⋯ → Import workspace…`** and select [`prototype/examples/about-contextarium.json`](prototype/examples/about-contextarium.json) — click the `/cx*` tabs, hit **Simulate live update**, zoom into **04 · ENGINE**, or press **`▶`** to play all 6 Story Beats.
+> - **In Contextarium (Copilot Desktop):** Open **`⋯ → Import workspace…`** and select [`examples/about-contextarium.json`](examples/about-contextarium.json) — click the `/cx*` tabs, hit **Simulate live update**, zoom into **04 · ENGINE**, or press **`▶`** to play all 6 Story Beats.
 > - **Offline in any browser:** Download and open [`docs/explainer.html`](docs/explainer.html) directly via `file://` — zero server required.
 
 ---
@@ -73,10 +73,10 @@ See [docs/COPILOT-PLUGIN.md](docs/COPILOT-PLUGIN.md) for Copilot CLI install com
 Requires **Node.js 24+** and Edge or Chromium:
 
 ```sh
-node prototype/runtime/demo.mjs
+node runtime/demo.mjs
 ```
 
-Open the printed `http://127.0.0.1:<port>/.../` URL to explore the built-in scenes, Story Beats, semantic zoom, and single-file HTML export with no Copilot requests. Pass `--bridge` to also enable the local `/api` bridge for testing `prototype/runtime/push.mjs`.
+Open the printed `http://127.0.0.1:<port>/.../` URL to explore the built-in scenes, Story Beats, semantic zoom, and single-file HTML export with no Copilot requests. Pass `--bridge` to also enable the local `/api` bridge for testing `runtime/push.mjs`.
 
 ---
 
@@ -93,17 +93,17 @@ See [SECURITY.md](SECURITY.md) for vulnerability reporting and [docs/ARCHITECTUR
 ## Development & documentation
 
 ```sh
-node --test prototype/tests/*.test.mjs
+node --test tests/*.test.mjs
 ```
 
 Set `CONTEXTARIUM_BROWSER` if Chromium/Edge is not at the default Windows Edge path.
 
 - [Copilot plugin guide](docs/COPILOT-PLUGIN.md) — Install, `/cx*` commands, background model, and troubleshooting
-- [Local demo & controls](prototype/README.md) — Offline demos, camera shortcuts, and exports
+- [Local demo & controls](runtime/README.md) — Offline demos, camera shortcuts, and exports
 - [Architecture & security](docs/ARCHITECTURE.md) — System diagram, invariants, and trust boundaries
-- [Authoring guide](prototype/skills/contextarium/SKILL.md) — Shared spatial composition instructions
+- [Authoring guide](skills/contextarium/SKILL.md) — Shared spatial composition instructions
 - [Roadmap](docs/ROADMAP.md) — Current baseline and upcoming work
 
 ## License
 
-[MIT](LICENSE). Self-hosted fonts in `prototype/runtime/fonts/` are licensed under the SIL Open Font License 1.1.
+[MIT](LICENSE). Self-hosted fonts in `runtime/fonts/` are licensed under the SIL Open Font License 1.1.

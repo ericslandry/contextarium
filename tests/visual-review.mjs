@@ -7,12 +7,12 @@ import { join, resolve } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-const [output, checkout = fileURLToPath(new URL('../../', import.meta.url))] = process.argv.slice(2);
+const [output, checkout = fileURLToPath(new URL('../', import.meta.url))] = process.argv.slice(2);
 const browserPath = process.env.CONTEXTARIUM_BROWSER ||
   (process.platform === 'win32' ? 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe' : null);
 if (!output || !browserPath) throw new Error('Run visual-review.mjs <output-dir> [checkout] with Edge or CONTEXTARIUM_BROWSER');
 
-const runtime = pathToFileURL(resolve(checkout, 'prototype/runtime') + '/');
+const runtime = pathToFileURL(resolve(checkout, 'runtime') + '/');
 const { Workspace } = await import(new URL('workspace.mjs', runtime));
 const { startWorkspaceServer } = await import(new URL('server.mjs', runtime));
 const fixture = async name => JSON.parse(await readFile(new URL('../examples/' + name + '.json', import.meta.url), 'utf8'));

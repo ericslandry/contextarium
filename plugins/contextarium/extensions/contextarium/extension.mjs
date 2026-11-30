@@ -5,16 +5,16 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createCanvas, defineWorkflow, joinSession } from '@github/copilot-sdk/extension';
-import { matchingFastModels } from '../../../../prototype/runtime/background-model.mjs';
-import { captureCanvasView } from '../../../../prototype/runtime/capture.mjs';
-import { Coordinator } from '../../../../prototype/runtime/coordinator.mjs';
-import { observeForeground } from '../../../../prototype/runtime/foreground.mjs';
-import { startWorkspaceServer } from '../../../../prototype/runtime/server.mjs';
-import { Workspace } from '../../../../prototype/runtime/workspace.mjs';
+import { matchingFastModels } from '../../../../runtime/background-model.mjs';
+import { captureCanvasView } from '../../../../runtime/capture.mjs';
+import { Coordinator } from '../../../../runtime/coordinator.mjs';
+import { observeForeground } from '../../../../runtime/foreground.mjs';
+import { startWorkspaceServer } from '../../../../runtime/server.mjs';
+import { Workspace } from '../../../../runtime/workspace.mjs';
 
 const load = path => readFile(new URL(path, import.meta.url), 'utf8');
-const pushScript = fileURLToPath(new URL('../../../../prototype/runtime/push.mjs', import.meta.url));
-const guide = (await load('../../../../prototype/skills/contextarium/SKILL.md'))
+const pushScript = fileURLToPath(new URL('../../../../runtime/push.mjs', import.meta.url));
+const guide = (await load('../../../../skills/contextarium/SKILL.md'))
   .replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n/, '').trim();
 
 const schema = {

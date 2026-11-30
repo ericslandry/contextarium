@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { benchmarkMatrix, eligibleProfiles, summarizeTiming, workloads } from '../../dev/background-model-plan.mjs';
-import { openBenchmarkBrowser, poll, testSimulation } from '../../dev/benchmark-browser.mjs';
+import { benchmarkMatrix, eligibleProfiles, summarizeTiming, workloads } from '../dev/background-model-plan.mjs';
+import { openBenchmarkBrowser, poll, testSimulation } from '../dev/benchmark-browser.mjs';
 import { startWorkspaceServer } from '../runtime/server.mjs';
 import { Workspace } from '../runtime/workspace.mjs';
 

@@ -6,7 +6,7 @@ argument-hint: "[output-or-existing.html]"
 
 # Export & narrate a playable HTML explainer (`/cx-narrate`)
 
-Produce a self-contained playable HTML explainer with synced neural MP3 voice narration using `prototype/runtime/narrate.py` (`pip install edge-tts`; works on Windows, macOS, and Linux with no `ffmpeg`):
+Produce a self-contained playable HTML explainer with synced neural MP3 voice narration using `runtime/narrate.py` (`pip install edge-tts`; works on Windows, macOS, and Linux with no `ffmpeg`):
 
 1. **If the user passed an existing `.html` file path**, skip exporting and narrate that file directly in step 3.
 2. **Otherwise, export the current Contextarium canvas automatically:**
@@ -17,5 +17,5 @@ Produce a self-contained playable HTML explainer with synced neural MP3 voice na
      `"<nodeExecutable>" "<pushScript>" export-html "<out.html>" --url "<url>" --token "<token>"`
    - If the external bridge was previously disabled, call `configure_external_bridge({ enabled: false })` right after the export completes.
 3. **Synthesize and embed the neural MP3 narration:**
-   - Locate `prototype/runtime/narrate.py` (sibling to `push.mjs` in the plugin package) and run `python "<narrateScript>" "<explainer.html>"` (or `--out "<target.html>"` when replacing/naming the output) under normal Copilot permissions.
+   - Locate `runtime/narrate.py` (sibling to `push.mjs` in the plugin package) and run `python "<narrateScript>" "<explainer.html>"` (or `--out "<target.html>"` when replacing/naming the output) under normal Copilot permissions.
 4. Report the final narrated HTML file path and narration duration concisely.

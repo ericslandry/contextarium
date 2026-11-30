@@ -28,14 +28,14 @@ flowchart TB
 
 | File | Responsibility |
 | :--- | :--- |
-| [extension.mjs](../plugins/contextarium/extensions/contextarium/extension.mjs) & [capture.mjs](../prototype/runtime/capture.mjs) | Registers the Copilot Canvas (`contextarium-experiment`), native actions (`inspect_workspace`, `request_visualization`, `control_canvas`, `capture_canvas`, `set_automatic_composition`, `configure_external_bridge`, background model controls), isolated headless screenshot capture, and the Dynamic Workflow composer. |
-| [foreground.mjs](../prototype/runtime/foreground.mjs) | Observes completed root conversation turns while ignoring worker/replay/interleaved events. |
-| [coordinator.mjs](../prototype/runtime/coordinator.mjs) | Runs at most one active background composition job, coalesces bursts, cancels superseded runs, handles two-stage `seed → enrich` fast first paint, and enforces `off` / `smart` / `always` automatic modes. |
-| [workspace.mjs](../prototype/runtime/workspace.mjs) | Session-owned authoritative state (`compositions`, `beats`, `links`) with strict schema validation and generation/revision/freshness fencing. |
-| [server.mjs](../prototype/runtime/server.mjs) | Loopback HTTP + SSE server serving the spatial renderer, JSON/HTML exports, and the opt-in token-gated `/api/*` bridge. |
-| [spatial.mjs](../prototype/runtime/spatial.mjs) & [environment.mjs](../prototype/runtime/environment.mjs) | Browser-side spatial renderer: camera physics, arc flights, adaptive grid & parallax dust, `@scope` CSS mounting, `data-lod` semantic zoom, Story Beats, auto-routing clickable `links`, and offline playback. |
-| [push.mjs](../prototype/runtime/push.mjs), [bridges.mjs](../prototype/runtime/bridges.mjs) & [graph-renderer.mjs](../prototype/runtime/graph-renderer.mjs) | Zero-dependency CLI for the opt-in loopback bridge (`inspect`, `commit`, `card`, `control`, `status`, `diff`, `pr`, `graph`, `bridge`, `export-html`), persistent `.bridge.json` manifest runner with auto-reconnect, declarative ontology encoding, persistent item-level diff cues, and built-in hybrid graph, table, and timeline renderers. |
-| [export-html.mjs](../prototype/runtime/export-html.mjs) & [narrate.py](../prototype/runtime/narrate.py) | Single-file offline HTML export (inlining fonts, CSS, JS, and workspace data) plus optional OS-agnostic neural MP3 narration synced to Story Beats via `edge-tts`. |
+| [extension.mjs](../plugins/contextarium/extensions/contextarium/extension.mjs) & [capture.mjs](../runtime/capture.mjs) | Registers the Copilot Canvas (`contextarium-experiment`), native actions (`inspect_workspace`, `request_visualization`, `control_canvas`, `capture_canvas`, `set_automatic_composition`, `configure_external_bridge`, background model controls), isolated headless screenshot capture, and the Dynamic Workflow composer. |
+| [foreground.mjs](../runtime/foreground.mjs) | Observes completed root conversation turns while ignoring worker/replay/interleaved events. |
+| [coordinator.mjs](../runtime/coordinator.mjs) | Runs at most one active background composition job, coalesces bursts, cancels superseded runs, handles two-stage `seed → enrich` fast first paint, and enforces `off` / `smart` / `always` automatic modes. |
+| [workspace.mjs](../runtime/workspace.mjs) | Session-owned authoritative state (`compositions`, `beats`, `links`) with strict schema validation and generation/revision/freshness fencing. |
+| [server.mjs](../runtime/server.mjs) | Loopback HTTP + SSE server serving the spatial renderer, JSON/HTML exports, and the opt-in token-gated `/api/*` bridge. |
+| [spatial.mjs](../runtime/spatial.mjs) & [environment.mjs](../runtime/environment.mjs) | Browser-side spatial renderer: camera physics, arc flights, adaptive grid & parallax dust, `@scope` CSS mounting, `data-lod` semantic zoom, Story Beats, auto-routing clickable `links`, and offline playback. |
+| [push.mjs](../runtime/push.mjs), [bridges.mjs](../runtime/bridges.mjs) & [graph-renderer.mjs](../runtime/graph-renderer.mjs) | Zero-dependency CLI for the opt-in loopback bridge (`inspect`, `commit`, `card`, `control`, `status`, `diff`, `pr`, `graph`, `bridge`, `export-html`), persistent `.bridge.json` manifest runner with auto-reconnect, declarative ontology encoding, persistent item-level diff cues, and built-in hybrid graph, table, and timeline renderers. |
+| [export-html.mjs](../runtime/export-html.mjs) & [narrate.py](../runtime/narrate.py) | Single-file offline HTML export (inlining fonts, CSS, JS, and workspace data) plus optional OS-agnostic neural MP3 narration synced to Story Beats via `edge-tts`. |
 
 ## Core design invariants
 
@@ -52,7 +52,7 @@ flowchart TB
 - **Passive render diagnostics:** The renderer reports composition script errors, broken `data-focus` targets, and severe overflow warnings over the existing `/presentation` channel so `inspect_workspace` and `GET /api/workspace` surface render health without adding any browser-to-host native dispatch.
 - **Spatial links & portals:** Workspace `links: [{ from, to, label }]` render as auto-routing curved SVG connectors with clickable labels and endpoint dots; in-panel `[data-focus="<id>"]` attributes create declarative camera portals.
 - **Guided Story Beats:** Workspace `beats: [{ id, caption, narration }]` (also accepting `targetId` as an alias for `id`) drive `Prev / Next` stepping, cinematic `▶ Play` film mode, and optional synced `<audio>` or browser-speech narration in exported HTML files.
-- **Authoring instructions:** [prototype/skills/contextarium/SKILL.md](../prototype/skills/contextarium/SKILL.md) is the single shared source of authoring instructions for both the background composer and foreground agents.
+- **Authoring instructions:** [skills/contextarium/SKILL.md](../skills/contextarium/SKILL.md) is the single shared source of authoring instructions for both the background composer and foreground agents.
 
 ## Background model selection
 
@@ -70,7 +70,7 @@ The extension pre-warms the session's model catalog on Canvas open and prefers t
 Run the deterministic Node 24 + headless Edge test suite from the repository root:
 
 ```sh
-node --test prototype/tests/*.test.mjs
+node --test tests/*.test.mjs
 ```
 
 Set `CONTEXTARIUM_BROWSER` if Chromium/Edge is not installed at the default Windows Edge path.
