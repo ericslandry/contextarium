@@ -289,7 +289,7 @@ export function buildPrCandidate({ repo, pr, files = [], checkRuns = [], reviews
       'h2 { font-size: 26px; margin: 8px 0 12px; } ul { list-style: none; padding: 0; margin: 0; display: grid; gap: 7px; font: 400 12px/1.3 var(--ct-mono); } ' +
       'li { display: grid; grid-template-columns: 16px 1fr auto; gap: 8px; align-items: center; } ' +
       '.cname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: inherit; text-decoration: none; } ' +
-      'a.cname:hover { text-decoration: underline; color: var(--ct-paper); } ' +
+      'a.cname:hover { text-decoration: underline; color: var(--ct-fg); } ' +
       'li.ok .mark, li.ok .cstate { color: var(--ct-ok); } li.fail .mark, li.fail .cstate { color: var(--ct-earth); } li.run .mark, li.run .cstate { color: var(--ct-signal); } li.empty { color: var(--ct-muted); } ' +
       '.more { margin: 8px 0 0; font: 400 11px var(--ct-mono); color: var(--ct-muted); }',
     js: '',
@@ -405,7 +405,7 @@ export function buildPrCandidate({ repo, pr, files = [], checkRuns = [], reviews
         'h2 small { font: 500 12px var(--ct-mono); color: var(--ct-muted); } ul { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; font: 400 12px/1.25 var(--ct-mono); } ' +
         'li.plain, .fdiff > summary { display: grid; grid-template-columns: 1fr auto auto; gap: 2px 6px; align-items: center; } ' +
         '.fdiff > summary { list-style: none; cursor: pointer; } .fdiff > summary::-webkit-details-marker { display: none; } ' +
-        '.fdiff > summary:hover .fname { color: var(--ct-paper); text-decoration: underline; } ' +
+        '.fdiff > summary:hover .fname { color: var(--ct-fg); text-decoration: underline; } ' +
         '.fname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } ' +
         '.fstat { color: var(--ct-signal); } .flink { color: var(--ct-sense); text-decoration: none; padding: 0 2px; } .flink:hover { color: var(--ct-signal); } ' +
         '.fbar { grid-column: 1 / -1; height: 3px; border-radius: 99px; background: #28334688; overflow: hidden; } ' +

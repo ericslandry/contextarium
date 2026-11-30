@@ -30,7 +30,7 @@ Pass `--bridge` to also enable the opt-in loopback `/api` bridge and print `CONT
 
 ## Composition theme
 
-Compositions inherit the dark drafting-table palette (`--ct-ink`, `--ct-paper`, `--ct-muted`, `--ct-line`, `--ct-signal`, `--ct-sense`, `--ct-earth`, `--ct-ok`), bundled fonts (**Bricolage Grotesque**, **IBM Plex Sans**, **IBM Plex Mono**), and opt-in `.ct-*` helper classes (`.ct-stage`, `.ct-sheet`, `.ct-callout`, `.ct-eyebrow`, `.ct-lead`, `.ct-grid`, `.ct-pill`, `.ct-lod-far`, `.ct-lod-detail`). Authored CSS is wrapped in `@scope` so panels stay isolated.
+Compositions inherit the dark observatory palette (`--ct-bg`, `--ct-surface`, `--ct-border`, `--ct-fg`, `--ct-fg-muted`, `--ct-accent`, `--ct-info`, `--ct-warn`, `--ct-success`), bundled fonts (**Bricolage Grotesque**, **IBM Plex Sans**, **IBM Plex Mono**), and opt-in `.ct-*` helper classes (`.ct-stage`, `.ct-panel`, `.ct-sheet`, `.ct-callout`, `.ct-eyebrow`, `.ct-lead`, `.ct-grid`, `.ct-pill`, `.ct-lod-stack`, `.ct-lod-far`, `.ct-lod-detail`). Authored CSS is wrapped in `@scope` so panels stay isolated.
 
 Font files are self-hosted Latin subsets under the SIL Open Font License ([Bricolage Grotesque](runtime/fonts/OFL-Bricolage-Grotesque.txt), [IBM Plex Sans](runtime/fonts/OFL-IBM-Plex-Sans.txt), [IBM Plex Mono](runtime/fonts/OFL-IBM-Plex-Mono.txt)).
 

@@ -51,13 +51,13 @@ Follow this four-step workflow to wire up a reusable, zero-AI live bridge:
 - **For custom spatial layouts (`renderer: "raw"` or standalone script):** Treat the canvas as spatial terrain, not a grid of identical cards. Use hero + satellite panels with `.ct-lod-stack`, cross-panel selection via `lifecycle.on('select', ...)` / `data-select`, and persistent item-level recency cues.
 
 ### 3. Accurate Contextarium `/api/*` & CSS token contract cheat sheet
-- **Theme tokens (Contextarium is DARK-THEMED — prefer semantic aliases!):**
-  - `--ct-bg`: `#0b0f16` (deep dark canvas background; legacy alias `--ct-ink` — **do NOT use `--ct-ink` for text!**)
-  - `--ct-surface`: `#121a26` (elevated dark panel surface; legacy `--ct-ink-light`)
-  - `--ct-border`: `#283346` (subtle border; legacy `--ct-line`)
-  - `--ct-fg`: `#ece5d6` (light primary text; legacy `--ct-paper`)
-  - `--ct-fg-muted`: `#8d97a8` (secondary text; legacy `--ct-muted`)
-  - `--ct-accent`: `#f0b44c` (brass amber highlight; legacy `--ct-signal`)
+- **Theme tokens (Contextarium is DARK-THEMED):**
+  - `--ct-bg`: `#0b0f16` (deep dark canvas background)
+  - `--ct-surface`: `#121a26` (elevated dark panel surface)
+  - `--ct-border`: `#283346` (subtle border)
+  - `--ct-fg`: `#ece5d6` (light primary text)
+  - `--ct-fg-muted`: `#8d97a8` (secondary text)
+  - `--ct-accent`: `#f0b44c` (brass amber highlight)
   - `--ct-info`: `#7fb0da`, `--ct-warn`: `#d27a45`, `--ct-success`: `#5ccb8a`
 - **Built-in utility classes:** `.ct-panel` (dark elevated panel), `.ct-sheet` (warm light parchment panel with dark text `#19222d`), `.ct-stage`, `.ct-callout`, `.ct-eyebrow`, `.ct-lead`, `.ct-grid`, `.ct-pill`, and turnkey semantic zoom `.ct-lod-stack` (`<div class="ct-lod-far">...</div>` + `<div class="ct-lod-detail">...</div>`).
 - **Cross-panel linked brushing:** Use `data-select="<key>"`, `data-focus="<panelId>"`, `lifecycle.select(key)`, `lifecycle.focus(panelId, { select: key })`, `lifecycle.emit(event, payload)`, and `lifecycle.on(event, handler)`.

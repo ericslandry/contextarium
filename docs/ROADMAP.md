@@ -1,6 +1,6 @@
 # Contextarium roadmap
 
-## Current baseline (0.5.23)
+## Current baseline (0.5.24)
 
 - Native GitHub Copilot Canvas plugin (`contextarium@contextarium`, Canvas ID `contextarium-experiment`) with standalone browser demo, Planetarium Dome SVG emblem & favicon, single-file **Export playable HTML** (Silent or built-in Browser Voice), and `/cx-narrate` auto-export + OS-agnostic neural MP3 narration (`prototype/runtime/narrate.py` via `edge-tts`).
 - Session-owned authoritative workspace (`prototype/runtime/workspace.mjs`) with generation/revision/freshness fencing, idempotent removals (`removeIfPresent` / `ignoreMissingRemovals`), manual import/export, separate browser-owned presentation state, and passive render diagnostics (`script-error`, `missing-focus-target`, `overflow`).
