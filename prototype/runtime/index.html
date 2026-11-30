@@ -87,17 +87,10 @@
         </label>
         <label class="export-option" id="export-speech-option">
           <input type="radio" name="narration-mode" value="speech" id="export-mode-speech">
-          <span><strong>Browser voice</strong><small id="export-speech-hint">Instant, 0 tokens. Speaks Story Beats using the viewer's built-in browser voice.</small></span>
-        </label>
-        <label class="export-option">
-          <input type="radio" name="narration-mode" value="neural" id="export-mode-neural">
-          <span><strong>Neural MP3 via Copilot (<code>/cx-narrate</code>)</strong><small>Exports HTML now and copies a <code>/cx-narrate</code> prompt for Copilot to write/enrich spoken narration and bake in neural MP3 audio.</small></span>
+          <span><strong>Browser voice (robotic)</strong><small id="export-speech-hint">Instant, 0 tokens. Speaks Story Beats using the viewer's built-in browser voice (sounds robotic).</small></span>
         </label>
       </fieldset>
-      <label class="token-confirm" id="export-token-confirm" hidden>
-        <input type="checkbox" id="export-token-checkbox">
-        <span>I understand that generating or enriching narration scripts in Copilot will use tokens.</span>
-      </label>
+      <p class="export-note" id="export-narrate-note">Want a natural neural voice instead? Run <code>/cx-narrate</code> in Copilot chat to export this canvas with studio-quality MP3 narration.</p>
       <div class="dialog-actions">
         <button type="button" id="export-cancel">Cancel</button>
         <button type="submit" id="export-submit" value="export">Export HTML</button>

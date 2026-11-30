@@ -118,48 +118,24 @@ test('browser renders both scenes, publishes without stealing the camera, and cl
       const speechHtml = await (await fetch(demo.url + 'export.html?narration=speech')).text();
       const speechPath = join(dir, 'explainer-speech.html');
       await writeFile(speechPath, speechHtml, 'utf8');
-      // Verify export dialog (silent, browser voice, neural MP3 with token confirmation) + JSON export + Save picker.
+      // Verify export dialog (silent, robotic browser voice, non-clickable /cx-narrate note) + JSON export + Save picker.
       await evaluate(`(() => {
         window.exportLog = [];
-        window.copiedText = null;
         const origClick = HTMLAnchorElement.prototype.click;
         HTMLAnchorElement.prototype.click = function () {
           if (this.download) window.exportLog.push({ kind: 'download', filename: this.download, attached: this.isConnected });
           else origClick.call(this);
         };
-        try {
-          Object.defineProperty(navigator, 'clipboard', {
-            configurable: true,
-            value: { writeText: async text => { window.copiedText = text; } },
-          });
-        } catch {}
         window.showSaveFilePicker = async () => { throw new DOMException('Blocked in subframe', 'SecurityError'); };
         document.querySelector('#export-html').click();
       })()`);
       assert.equal(await evaluate("document.querySelector('#export-dialog').open"), true);
-      assert.equal(await evaluate("document.querySelector('#export-token-confirm').hidden"), true);
-      assert.equal(await evaluate("document.querySelector('#export-submit').disabled"), false);
+      assert.equal(await evaluate("document.querySelectorAll('#export-dialog input[name=\"narration-mode\"]').length"), 2);
+      assert.match(await evaluate("document.querySelector('#export-speech-option').textContent"), /robotic/i);
+      assert.match(await evaluate("document.querySelector('#export-narrate-note').textContent"), /\/cx-narrate/);
       // Silent export submits directly.
       await evaluate("document.querySelector('#export-submit').click()");
       await eventually(() => evaluate("document.querySelector('#status').textContent === 'Downloaded contextarium-explainer.html'"), 'silent HTML export feedback');
-      // Neural MP3 option requires explicit token confirmation before Export unlocks.
-      await evaluate(`(() => {
-        document.querySelector('#export-html').click();
-        const neural = document.querySelector('#export-mode-neural');
-        neural.checked = true;
-        neural.dispatchEvent(new Event('change'));
-      })()`);
-      assert.equal(await evaluate("document.querySelector('#export-token-confirm').hidden"), false);
-      assert.equal(await evaluate("document.querySelector('#export-submit').disabled"), true);
-      await evaluate(`(() => {
-        const box = document.querySelector('#export-token-checkbox');
-        box.checked = true;
-        box.dispatchEvent(new Event('change'));
-      })()`);
-      assert.equal(await evaluate("document.querySelector('#export-submit').disabled"), false);
-      await evaluate("document.querySelector('#export-submit').click()");
-      await eventually(() => evaluate("document.querySelector('#status').textContent.includes('/cx-narrate contextarium-explainer.html')"), 'neural export handoff feedback');
-      assert.equal(await evaluate('window.copiedText'), '/cx-narrate contextarium-explainer.html');
       // Browser voice export requests export.html?narration=speech.
       await evaluate(`(() => {
         document.querySelector('#export-html').click();
@@ -168,11 +144,10 @@ test('browser renders both scenes, publishes without stealing the camera, and cl
         speech.dispatchEvent(new Event('change'));
         document.querySelector('#export-submit').click();
       })()`);
-      await eventually(() => evaluate("document.querySelector('#status').textContent === 'Downloaded contextarium-explainer.html'"), 'speech HTML export feedback');
+      await eventually(() => evaluate("window.exportLog.length === 2 && document.querySelector('#status').textContent === 'Downloaded contextarium-explainer.html'"), 'speech HTML export feedback');
       await evaluate("document.querySelector('#export').click()");
       await eventually(() => evaluate("document.querySelector('#status').textContent === 'Downloaded contextarium-workspace.json'"), 'JSON export feedback');
       assert.deepEqual(await evaluate('window.exportLog'), [
-        { kind: 'download', filename: 'contextarium-explainer.html', attached: true },
         { kind: 'download', filename: 'contextarium-explainer.html', attached: true },
         { kind: 'download', filename: 'contextarium-explainer.html', attached: true },
         { kind: 'download', filename: 'contextarium-workspace.json', attached: true },

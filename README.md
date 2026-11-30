@@ -60,7 +60,7 @@ The canvas starts empty and automatic composition starts paused. Drive it natura
 | **`/cx-compare`** `<A> vs <B>` | Fast AI | Build a side-by-side spatial contrast with clickable links. |
 | **`/cx-pr`** `[number\|url]` | **0 AI calls** | Auto-detect the current branch's PR (or target a PR), sync immediately, and watch commits, failures-first CI checks, inline comments, and diffs live. |
 | **`/cx-bridge`** `[on\|off \| <cli> <goal>]` | **0 AI calls** | Toggle the local loopback `/api` bridge, or generate a deterministic watcher script for any local CLI or system of record. |
-| **`/cx-narrate`** `[explainer.html]` | **0 AI calls** | Embed OS-agnostic neural MP3 voice narration (`narrate.py` + `edge-tts`) synced to Story Beats on an exported HTML file. |
+| **`/cx-narrate`** `[explainer.html]` | **0 AI calls** | Export the live canvas (or take an existing HTML export) and embed OS-agnostic neural MP3 voice narration (`narrate.py` + `edge-tts`) synced to Story Beats. |
 | **`/contextarium:feedback`** `[file] <details>` | Chat | Draft or file a bug report or feature request. |
 
 See [docs/COPILOT-PLUGIN.md](docs/COPILOT-PLUGIN.md) for Copilot CLI install commands, background model selection, and troubleshooting.

@@ -1251,21 +1251,9 @@ async function saveExport({ filename, description, mimeType, extension, loadBlob
 const exportDialog = byId('export-dialog');
 const exportModeSpeech = byId('export-mode-speech');
 const exportSpeechHint = byId('export-speech-hint');
-const exportTokenConfirm = byId('export-token-confirm');
-const exportTokenCheckbox = byId('export-token-checkbox');
 const exportCancel = byId('export-cancel');
 const exportSubmit = byId('export-submit');
 
-function syncExportDialog() {
-  const mode = exportDialog.querySelector('input[name="narration-mode"]:checked')?.value ?? 'silent';
-  const isNeural = mode === 'neural';
-  exportTokenConfirm.hidden = !isNeural;
-  exportSubmit.disabled = isNeural && !exportTokenCheckbox.checked;
-}
-for (const radio of exportDialog.querySelectorAll('input[name="narration-mode"]')) {
-  radio.addEventListener('change', syncExportDialog);
-}
-exportTokenCheckbox.addEventListener('change', syncExportDialog);
 exportCancel.onclick = () => exportDialog.close('cancel');
 
 byId('export-html').onclick = () => {
@@ -1273,44 +1261,29 @@ byId('export-html').onclick = () => {
   const hasBeats = beats.length > 0;
   exportModeSpeech.disabled = !hasBeats;
   exportSpeechHint.textContent = hasBeats
-    ? 'Instant, 0 tokens. Speaks Story Beats using the viewer\'s built-in browser voice.'
+    ? 'Instant, 0 tokens. Speaks Story Beats using the viewer\'s built-in browser voice (sounds robotic).'
     : 'Add Story Beats first (e.g. /cx-brief) to enable browser voice narration.';
   exportDialog.querySelector('input[name="narration-mode"][value="silent"]').checked = true;
-  exportTokenCheckbox.checked = false;
-  syncExportDialog();
   exportDialog.showModal();
 };
 
 exportSubmit.onclick = async event => {
   event.preventDefault();
   const mode = exportDialog.querySelector('input[name="narration-mode"]:checked')?.value ?? 'silent';
-  if (mode === 'neural' && !exportTokenCheckbox.checked) return;
   exportDialog.close('export');
   try {
     const route = mode === 'speech' ? 'export.html?narration=speech' : 'export.html';
-    const result = await saveExport({
+    await saveExport({
       filename: 'contextarium-explainer.html',
       description: 'Contextarium playable HTML',
       mimeType: 'text/html',
       extension: '.html',
-      notify: mode !== 'neural',
       loadBlob: async () => {
         const response = await fetch(endpoint(route));
         if (!response.ok) throw new Error('HTML export unavailable');
         return response.blob();
       },
     });
-    if (!result?.saved || mode !== 'neural') return;
-    const command = '/cx-narrate ' + result.filename;
-    let copied = false;
-    try {
-      if (navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(command);
-        copied = true;
-      }
-    } catch {}
-    const verb = result.method === 'picker' ? 'Saved ' : 'Downloaded ';
-    showActivity(verb + result.filename + (copied ? ' · Copied ' + command : ' · Run ' + command + ' in chat'), 'notice');
   } catch (error) { showActivity(error.message, 'error'); }
 };
 byId('export').onclick = async () => {
