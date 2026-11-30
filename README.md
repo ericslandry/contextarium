@@ -60,7 +60,7 @@ The canvas starts empty and automatic composition starts paused. Drive it natura
 | **`/cx-lab`** `<question>` | Fast AI | Build an interactive simulation panel with sliders, controls, and live readouts. |
 | **`/cx-compare`** `<A> vs <B>` | Fast AI | Build a side-by-side spatial contrast with clickable links. |
 | **`/cx-pr`** `[number\|url]` | **0 AI calls** | Auto-detect the current branch's PR (or target a PR), sync immediately, and watch commits, failures-first CI checks, inline comments, and diffs live. |
-| **`/cx-bridge`** `[on\|off \| <cli> <goal>]` | **0 AI calls** | Toggle the local loopback `/api` bridge, or generate a deterministic watcher script for any local CLI or system of record. |
+| **`/cx-bridge`** `[on\|off \| list \| run <name> \| <cli> <goal>]` | **0 AI calls** | Toggle the local loopback `/api` bridge, save/run persistent `.bridge.json` manifests with auto-reconnect, or stream CLI data into built-in `graph`, `table`, or `timeline` + ontology renderers. |
 | **`/cx-narrate`** `[explainer.html]` | **0 AI calls** | Export the live canvas (or take an existing HTML export) and embed OS-agnostic neural MP3 voice narration (`narrate.py` + `edge-tts`) synced to Story Beats. |
 | **`/contextarium:feedback`** `[file] <details>` | Chat | Draft or file a bug report or feature request. |
 
@@ -83,7 +83,7 @@ Open the printed `http://127.0.0.1:<port>/.../` URL to explore the built-in scen
 ## Security & trust model
 
 - **Loopback-only & browser-isolated:** Binds strictly to `127.0.0.1`, validates `Host` (`421`) and `Origin` (`403`), and never exposes Copilot credentials or native host operations to browser code.
-- **Opt-in external bridge:** Disabled by default; requires a per-session 256-bit bearer token (`timingSafeEqual`), rejects browser `Origin` headers (`403`), and revokes its token immediately on disable or session close. `push.mjs` refuses to send bridge tokens to non-loopback URLs.
+- **Opt-in external bridge:** Disabled by default; requires a per-session 256-bit bearer token (`timingSafeEqual`), writes the active loopback URL/token only to a user-readable (`0600`) `~/.contextarium/active-bridge.json` file for auto-reconnect, rejects browser `Origin` headers (`403`), and revokes/removes both on disable or session close. `push.mjs` refuses to send bridge tokens to non-loopback URLs.
 - **Trusted compositions:** Copilot-authored panels and explicitly confirmed JSON imports execute HTML/CSS/SVG/JS in the canvas document by design. Only import workspace files you trust.
 
 See [SECURITY.md](SECURITY.md) for vulnerability reporting and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for full invariants.

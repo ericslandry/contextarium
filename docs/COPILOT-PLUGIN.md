@@ -29,13 +29,13 @@ Contextarium bundles focused slash skills under `contextarium` (fuzzy-matched in
 
 Use `/contextarium:feedback <details>` in the Copilot app to draft a bug report or improvement in chat. Use `/contextarium:feedback file <details>` when you want Copilot to file the issue in the Contextarium repository.
 
-## Composition failures
+## Composition failures & diagnostics
 
-The canvas activity indicator shows the error or termination reason Copilot returns. The existing workspace is preserved, and a later composition request can proceed. The native `inspect_workspace` action reports the most recent attempt and the most recent failure for this session. Copilot's Dynamic Workflow details also show run time and usage when available.
+The canvas activity indicator shows the error or termination reason Copilot returns. The existing workspace is preserved, and a later composition request can proceed. The native `inspect_workspace` action reports the most recent attempt, the most recent failure, and passive browser render diagnostics (script errors, broken `data-focus` targets, or severe overflow) for this session, and Copilot can run `capture_canvas` on demand for an isolated visual check. Copilot's Dynamic Workflow details also show run time and usage when available.
 
 ## Saving & exporting workspaces
 
-From the canvas **`⋯`** menu, use **Export JSON** / **Import JSON** to save and reload workspaces (imports prompt for confirmation because workspace files contain executable HTML/CSS/JS), or **Export playable HTML** to save a single self-contained offline HTML explainer.
+From the canvas **`⋯`** menu, use **Export JSON** / **Import JSON** to save and reload workspaces (imports prompt for confirmation because workspace files contain executable HTML/CSS/JS), or **Export playable HTML…** to choose **Silent** or built-in **Browser voice (robotic)** and save a single self-contained offline HTML explainer. For studio-quality neural MP3 narration, run `/cx-narrate` in chat to auto-export and narrate the live canvas.
 
 ## Manage with Copilot CLI
 

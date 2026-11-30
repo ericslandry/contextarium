@@ -25,8 +25,9 @@ Pass `--bridge` to also enable the opt-in loopback `/api` bridge and print `CONT
 
 ## Open, save, and export
 
-- **Export JSON / Import JSON:** Saves or loads a versioned `contextarium-workspace` file (such as [relay.json](examples/relay.json) or [reading.json](examples/reading.json)). Imports prompt for confirmation because workspaces contain executable HTML/CSS/JS, and omit conversation history, credentials, and runtime IDs.
-- **Export playable HTML:** Bundles all fonts, CSS, JS, Story Beats, links, and interactive panels into one offline `.html` file. Optionally add synced neural MP3 voice narration with `python prototype/runtime/narrate.py contextarium-explainer.html` (`pip install edge-tts`).
+- **Export JSON / Import JSON:** Saves or loads a versioned `contextarium-workspace` file (such as [about-contextarium.json](examples/about-contextarium.json), [relay.json](examples/relay.json), or [reading.json](examples/reading.json)). Imports prompt for confirmation because workspaces contain executable HTML/CSS/JS, and omit conversation history, credentials, and runtime IDs.
+- **Export playable HTML…:** Opens a dialog to bundle all fonts, CSS, JS, Story Beats, links, and interactive panels into one offline `.html` file — **Silent** or with built-in **Browser voice (robotic)**. Optionally add synced neural MP3 voice narration with `python prototype/runtime/narrate.py contextarium-explainer.html` (`pip install edge-tts`) or run `/cx-narrate` in Copilot.
+- **Loopback bridge CLI (`push.mjs`):** With `--bridge` enabled (or in a Copilot session with `/cx-bridge on`), use `node prototype/runtime/push.mjs` for `pr`, `diff`, `graph` (`graph` / `table` / `timeline` renderers + ontology), `bridge` (`list` / `run <name>` persistent `.bridge.json` manifests), `commit`, `control`, and `export-html`.
 
 ## Composition theme
 
@@ -38,6 +39,7 @@ Font files are self-hosted Latin subsets under the SIL Open Font License ([Brico
 
 ```sh
 node --test prototype/tests/*.test.mjs
+python -m unittest discover -s prototype/tests
 node prototype/tests/visual-review.mjs test-results/spatial-review/after
 ```
 
