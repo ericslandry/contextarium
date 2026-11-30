@@ -1,13 +1,13 @@
 # Contextarium for GitHub Copilot Canvas
 
-Contextarium (`contextarium@contextarium`, currently `0.5.27`) bundles the spatial canvas runtime and `/cx*` skills directly in the plugin package — Copilot Desktop loads everything with no separate checkout or build.
+Contextarium (`contextarium@contextarium`, currently `0.5.27`) bundles the spatial canvas runtime and `/cx*` skills directly in the plugin package — the [GitHub Copilot app](https://docs.github.com/en/copilot/how-tos/github-copilot-app) loads everything with no separate checkout or build.
 
-## Install or update in Copilot Desktop
+## Install or update in the GitHub Copilot app
 
 The optional shortcuts below use GitHub's official `github.com/copilot/app/launch` links and only pre-fill the form or chat draft — nothing installs or runs until you confirm.
 
 1. In **Customize → Add → Manage marketplaces**, add `ericslandry/contextarium` (or click **Refresh catalog** if already registered).
-   - Or [pre-fill it in Copilot Desktop ↗](https://github.com/copilot/app/launch?open=ghapp%3A%2F%2Fplugins%2Fmarketplace%2Fadd%3Fsource%3Dericslandry%252Fcontextarium)
+   - Or [pre-fill it in the GitHub Copilot app ↗](https://github.com/copilot/app/launch?open=ghapp%3A%2F%2Fplugins%2Fmarketplace%2Fadd%3Fsource%3Dericslandry%252Fcontextarium)
 2. Install **contextarium** from the marketplace, or click **Update** on an existing install.
    - Or [open the install prompt ↗](https://github.com/copilot/app/launch?open=ghapp%3A%2F%2Fplugins%2Finstall%3Fsource%3Dcontextarium%2540contextarium)
 3. Open a fresh session and run a `/cx*` command such as `/cx-brief how OAuth PKCE works` (the canvas starts empty and automatic composition starts paused).

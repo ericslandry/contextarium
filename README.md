@@ -1,8 +1,10 @@
 <div align="center">
 
-[![Contextarium — A living planetarium for your Copilot sessions.](docs/social-preview.jpg)](https://ericslandry.github.io/contextarium/docs/explainer.html)
+[![Contextarium — A living planetarium for your GitHub Copilot sessions.](docs/social-preview.jpg)](https://ericslandry.github.io/contextarium/docs/explainer.html)
 
-**Chat scrolls away; Contextarium holds your evolving maps, interactive labs, live PR dashboards, and guided explainers — while *you* hold the camera.**
+### A living planetarium for your GitHub Copilot sessions.
+
+A native Canvas plugin for the **[GitHub Copilot app](https://docs.github.com/en/copilot/how-tos/github-copilot-app)** — GitHub's desktop app for orchestrating AI coding agents across macOS, Windows, and Linux. Chat scrolls away; Contextarium holds your evolving maps, interactive labs, live PR dashboards, and guided explainers while *you* hold the camera.
 
 **[▶ Try the live narrated explainer](https://ericslandry.github.io/contextarium/docs/explainer.html)** &nbsp;·&nbsp; No install required — pan, zoom, click any panel, or press `▶`
 
@@ -10,12 +12,12 @@
 
 ---
 
-## Hello World in 30 seconds
+## Quick Start
 
-**In GitHub Copilot Desktop** (each shortcut uses GitHub's official `github.com/copilot/app/launch` link and only pre-fills the form or draft — nothing installs or runs until you confirm):
+**In the [GitHub Copilot app](https://docs.github.com/en/copilot/how-tos/github-copilot-app)** (optional shortcuts use GitHub's official `github.com/copilot/app/launch` links and only pre-fill the form or draft — nothing installs or runs until you confirm):
 
 1. **Add the marketplace** `ericslandry/contextarium` under **Customize → Add → Manage marketplaces**.
-   - Or [pre-fill it in Copilot Desktop ↗](https://github.com/copilot/app/launch?open=ghapp%3A%2F%2Fplugins%2Fmarketplace%2Fadd%3Fsource%3Dericslandry%252Fcontextarium)
+   - Or [pre-fill it in the GitHub Copilot app ↗](https://github.com/copilot/app/launch?open=ghapp%3A%2F%2Fplugins%2Fmarketplace%2Fadd%3Fsource%3Dericslandry%252Fcontextarium)
 2. **Install `contextarium`** from the marketplace (or click **Refresh catalog → Update** if already installed).
    - Or [open the install prompt ↗](https://github.com/copilot/app/launch?open=ghapp%3A%2F%2Fplugins%2Finstall%3Fsource%3Dcontextarium%2540contextarium)
 3. **Run your first prompt** in a fresh session:
@@ -46,7 +48,9 @@ copilot plugin install contextarium@contextarium
 
 ## See it in action
 
-![Contextarium running live inside GitHub Copilot Desktop with /cx* skills and its self-explainer workspace](docs/preview-copilot.jpg)
+Contextarium runs side by side with your chat inside the GitHub Copilot app. The screenshots below show Contextarium's own self-explainer workspace — interactive HTML, SVG, and JavaScript panels you can click, zoom into, or play through stop-by-stop — and you can explore this exact canvas live in your browser with the [narrated explainer](https://ericslandry.github.io/contextarium/docs/explainer.html).
+
+![Contextarium running live inside the GitHub Copilot app with /cx* skills and its self-explainer workspace](docs/preview-copilot.jpg)
 
 <table>
   <tr>
@@ -65,7 +69,7 @@ copilot plugin install contextarium@contextarium
   </tr>
 </table>
 
-<sub>Want to open the canvas shown above inside Copilot Desktop? Choose <strong>⋯ → Import workspace…</strong> and select <a href="examples/about-contextarium.json"><code>examples/about-contextarium.json</code></a>.</sub>
+<sub>Want to open the canvas shown above inside the GitHub Copilot app? Choose <strong>⋯ → Import workspace…</strong> and select <a href="examples/about-contextarium.json"><code>examples/about-contextarium.json</code></a>.</sub>
 
 ---
 
