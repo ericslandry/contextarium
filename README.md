@@ -1,82 +1,92 @@
 <div align="center">
 
-![Contextarium — A living planetarium for your Copilot sessions.](docs/social-preview.jpg)
-
-<br>
+[![Contextarium — A living planetarium for your Copilot sessions.](docs/social-preview.jpg)](https://ericslandry.github.io/contextarium/docs/explainer.html)
 
 **Chat scrolls away; Contextarium holds your evolving maps, interactive labs, live PR dashboards, and guided explainers — while *you* hold the camera.**
 
-<br>
-
-### ▶ [Explore the live narrated explainer](https://ericslandry.github.io/contextarium/docs/explainer.html)
-<sub>Pan, zoom, click the interactive panels, or press <strong>▶</strong> for the guided voice tour — runs right in your browser, no install required.</sub>
-
-<br>
-
-[![Live Explainer](https://img.shields.io/badge/demo-Live%20Narrated%20Explainer-f0b44c.svg)](https://ericslandry.github.io/contextarium/docs/explainer.html)
-[![Copilot Canvas Plugin](https://img.shields.io/badge/GitHub%20Copilot-Canvas%20Plugin-7fb0da.svg)](docs/COPILOT-PLUGIN.md)
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+**[▶ Try the live narrated explainer](https://ericslandry.github.io/contextarium/docs/explainer.html)** &nbsp;·&nbsp; No install required — pan, zoom, click any panel, or press `▶`
 
 </div>
 
 ---
 
-## Live in GitHub Copilot Desktop
+## Hello World in 30 seconds
+
+**Install in GitHub Copilot Desktop:**
+
+1. Open **Customize → Add → Manage marketplaces** and add `ericslandry/contextarium`.
+2. Install **contextarium** (or click **Refresh catalog → Update**).
+3. Under **Customize → Installed → Canvas**, select **Contextarium**, then open a fresh session.
+
+**Create your first canvas** — paste any of these into chat:
+
+```text
+/cx-brief how OAuth PKCE works
+```
+
+Copilot composes a multi-panel walkthrough with clickable links and guided Story Beats. Press **`▶`** in the bottom bar to watch the camera fly stop-to-stop — or pan and zoom anytime; manual navigation always wins.
+
+Other great first prompts:
+- `/cx-lab queue backlog vs review capacity` — interactive simulation with live sliders
+- `/cx-pr` — stream your current branch's open PR, CI checks, comments, and diffs (0 AI calls)
+- `/cx-narrate` — export the live canvas as a single offline HTML file with neural voiceover
+
+<details>
+<summary>Install via Copilot CLI instead</summary>
+
+```sh
+copilot plugin marketplace add ericslandry/contextarium
+copilot plugin install contextarium@contextarium
+```
+
+</details>
+
+---
+
+## See it in action
 
 ![Contextarium running live inside GitHub Copilot Desktop with /cx* skills and its self-explainer workspace](docs/preview-copilot.jpg)
-
-<sub><em>Contextarium inside GitHub Copilot Desktop — showing the <code>/cx*</code> slash skills alongside Contextarium's own interactive workspace (<a href="examples/about-contextarium.json"><code>about-contextarium.json</code></a>, published live at <a href="https://ericslandry.github.io/contextarium/docs/explainer.html"><code>explainer.html</code></a>).</em></sub>
-
-## See it up close
 
 <table>
   <tr>
     <td width="50%" valign="top">
       <img src="docs/preview-toolkit.png" alt="Interactive /cx* toolkit card zoomed in on Contextarium" />
       <br><br>
-      <strong>Interactive panels &amp; <code>/cx*</code> workflows</strong><br>
-      Panels run real HTML, CSS, SVG, and JS right inside the canvas — interactive sliders, tabbed toolkits, clickable links, and guided Story Beats (<code>▶ Play</code>).
+      <strong>Real HTML, SVG &amp; JS panels</strong><br>
+      Interactive sliders, tabbed toolkits, cross-panel linked brushing, clickable links, and Story Beats (<code>▶ Play</code>) right inside the canvas.
     </td>
     <td width="50%" valign="top">
       <img src="docs/preview-zoom.png" alt="Semantic zoom revealing nested 0.32x architecture detail panel" />
       <br><br>
-      <strong>Semantic zoom &amp; human-first camera</strong><br>
-      Nested panels (like the <code>0.32×</code> card above) crossfade automatically from clean silhouettes to full detail using <code>data-lod</code>. Manual pan and zoom always take precedence.
+      <strong>Semantic zoom &amp; human camera</strong><br>
+      Nested panels crossfade automatically from clean silhouettes to full detail as you zoom in. Manual pan and zoom always take precedence.
     </td>
   </tr>
 </table>
 
-> **Try this exact canvas yourself:**
-> - **In your browser right now:** Open the **[live narrated explainer](https://ericslandry.github.io/contextarium/docs/explainer.html)** — click the `/cx*` tabs, hit **Simulate live update**, zoom into **04 · ENGINE**, or press **`▶`** for all 6 narrated Story Beats.
-> - **In Contextarium (Copilot Desktop):** Open **`⋯ → Import workspace…`** and select [`examples/about-contextarium.json`](examples/about-contextarium.json).
+<sub>Want to open the canvas shown above inside Copilot Desktop? Choose <strong>⋯ → Import workspace…</strong> and select <a href="examples/about-contextarium.json"><code>examples/about-contextarium.json</code></a>.</sub>
 
 ---
 
-## Quick start in GitHub Copilot Desktop
+## Commands
 
-1. Open **Customize → Add → Manage marketplaces** and add `ericslandry/contextarium`.
-2. Install **contextarium** (or click **Refresh catalog → Update** on an existing install).
-3. Under **Customize → Installed → Canvas**, select **Contextarium** (`Plugin: contextarium:contextarium`), then open a fresh session.
+The canvas starts empty with automatic composition paused. Drive it naturally in chat or with `/cx*`:
 
-The canvas starts empty and automatic composition starts paused. Drive it naturally in chat or with the bundled `/cx*` skills:
-
-| Command | Mode | What it does |
+| Command | Cost | What it does |
 | :--- | :--- | :--- |
-| **`/cx`** `<request>` | Auto-inferred | Plain-English catch-all — visualize, tidy, clear, camera control, or toggle auto mode (`smart` / `always` / `off`). |
-| **`/cx-brief`** `<topic>` | Fast AI | Build a 4–5 stop guided Story Beat walkthrough ready for `▶ Play`. |
-| **`/cx-lab`** `<question>` | Fast AI | Build an interactive simulation panel with sliders, controls, and live readouts. |
-| **`/cx-compare`** `<A> vs <B>` | Fast AI | Build a side-by-side spatial contrast with clickable links. |
-| **`/cx-pr`** `[number\|url]` | **0 AI calls** | Auto-detect the current branch's PR (or target a PR), sync immediately, and watch commits, failures-first CI checks, inline comments, and diffs live. |
-| **`/cx-bridge`** `[on\|off \| list \| run <name> \| <cli> <goal>]` | **0 AI calls** | Toggle the local loopback `/api` bridge, save/run persistent `.bridge.json` manifests with auto-reconnect, or stream CLI data into built-in `graph`, `table`, or `timeline` + ontology renderers. |
-| **`/cx-narrate`** `[explainer.html]` | **0 AI calls** | Export the live canvas (or take an existing HTML export) and embed OS-agnostic neural MP3 voice narration (`narrate.py` + `edge-tts`) synced to Story Beats. |
+| **`/cx`** `<request>` | Auto | Plain-English catch-all — visualize, tidy, clear, steer the camera, or toggle auto mode (`smart` / `always` / `off`). |
+| **`/cx-brief`** `<topic>` | Fast AI | Build a 4–5 stop guided Story Beat tour ready for `▶ Play`. |
+| **`/cx-lab`** `<question>` | Fast AI | Build an interactive simulation with live sliders, controls, and readouts. |
+| **`/cx-compare`** `<A> vs <B>` | Fast AI | Build a side-by-side spatial contrast with clickable boundary links. |
+| **`/cx-pr`** `[number\|url]` | **0 AI** | Watch a PR live — commits, failures-first CI checks, inline comments, and expandable diffs. |
+| **`/cx-bridge`** `[on\|off \| list \| run <name> \| <cli> <goal>]` | **0 AI** | Save/run persistent `.bridge.json` CLI watchers with auto-reconnect and built-in `graph`, `table`, or `timeline` + ontology renderers. |
+| **`/cx-narrate`** `[file.html]` | **0 AI** | Auto-export the live canvas (or take an HTML file) and embed synced neural MP3 voice narration. |
 | **`/contextarium:feedback`** `[file] <details>` | Chat | Draft or file a bug report or feature request. |
-
-See [docs/COPILOT-PLUGIN.md](docs/COPILOT-PLUGIN.md) for Copilot CLI install commands, background model selection, and troubleshooting.
 
 ---
 
 <div align="center">
 
-[Plugin Guide](docs/COPILOT-PLUGIN.md) · [Architecture](docs/ARCHITECTURE.md) · [Security & Trust Model](SECURITY.md) · [Roadmap](docs/ROADMAP.md) · [MIT License](LICENSE)
+[Plugin Guide](docs/COPILOT-PLUGIN.md) · [Architecture](docs/ARCHITECTURE.md) · [Security](SECURITY.md) · [Roadmap](docs/ROADMAP.md) · [MIT License](LICENSE)
 
 </div>
