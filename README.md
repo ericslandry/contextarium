@@ -1,16 +1,48 @@
+<div align="center">
+
 # Contextarium
 
-**Contextarium** is a living spatial canvas plugin for **GitHub Copilot Desktop**. Instead of burying architecture maps, comparisons, simulations, and PR reviews in a scrolling chat log, Copilot composes interactive HTML/CSS/SVG/JS panels on an infinite zoomable canvas — while you stay in full control of the camera.
+**A living spatial canvas plugin for GitHub Copilot Desktop.**<br>
+Chat scrolls away; Contextarium holds your evolving maps, interactive labs, live PR dashboards, and guided explainers — while *you* hold the camera.
 
-![Contextarium spatial canvas showing a linked architecture diagram, interactive simulation instrument, semantic zoom detail, and Story Beats bar](docs/preview.png)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![Node 24+](https://img.shields.io/badge/node-24%2B-3c873a.svg)](prototype/README.md)
+[![Copilot Canvas Plugin](https://img.shields.io/badge/GitHub%20Copilot-Canvas%20Plugin-f0b44c.svg)](docs/COPILOT-PLUGIN.md)
 
-## What you can do
+<br>
 
-- **Spatial explanations & Story Beats:** Pan and zoom across linked compositions, dive into nested detail with automatic semantic zoom (`data-lod`), and step or play through guided Story Beats (`▶ Play`).
-- **Interactive simulations:** Ask Copilot for a `/cx-lab` to explore trade-offs with live sliders, toggles, and real-time readouts right inside the canvas.
-- **Live GitHub PR dashboard:** Run `/cx-pr` to sync the current branch's PR (or any PR number/URL) and watch new commits, failures-first CI checks, inline & general review comments, and expandable diff previews update live with zero AI calls.
-- **Deterministic CLI bridges:** Use `/cx-bridge` to connect any local CLI or system of record (e.g., a database or deployment tool) to the canvas via an opt-in loopback API — zero AI calls at runtime.
-- **Single-file offline exports & narration:** Click **⋯ → Export playable HTML** to save a self-contained offline explainer (fonts, animations, links, Story Play mode included), and optionally add OS-agnostic neural MP3 voice narration with `/cx-narrate` (`narrate.py` + `edge-tts`).
+![Contextarium explaining itself on its own spatial canvas](docs/preview.png)
+
+<sub><em>Contextarium explaining Contextarium — authored as a real workspace (<a href="prototype/examples/about-contextarium.json"><code>about-contextarium.json</code></a>) and exported to <a href="docs/explainer.html"><code>docs/explainer.html</code></a>.</em></sub>
+
+</div>
+
+---
+
+## See it up close
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/preview-toolkit.png" alt="Interactive /cx* toolkit card zoomed in on Contextarium" />
+      <br><br>
+      <strong>Interactive panels &amp; <code>/cx*</code> workflows</strong><br>
+      Panels run real HTML, CSS, SVG, and JS right inside the canvas — interactive sliders, tabbed toolkits, clickable links, and guided Story Beats (<code>▶ Play</code>).
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/preview-zoom.png" alt="Semantic zoom revealing nested 0.32x architecture detail panel" />
+      <br><br>
+      <strong>Semantic zoom &amp; human-first camera</strong><br>
+      Nested panels (like the <code>0.32×</code> card above) crossfade automatically from clean silhouettes to full detail using <code>data-lod</code>. Manual pan and zoom always take precedence.
+    </td>
+  </tr>
+</table>
+
+> **Explore this exact canvas yourself:**
+> - **In Contextarium (Copilot Desktop):** Open **`⋯ → Import JSON`** and select [`prototype/examples/about-contextarium.json`](prototype/examples/about-contextarium.json) — click the `/cx*` tabs, hit **Simulate live update**, zoom into **04 · ENGINE**, or press **`▶`** to play all 5 Story Beats.
+> - **Offline in any browser:** Download and open [`docs/explainer.html`](docs/explainer.html) directly via `file://` — zero server required.
+
+---
 
 ## Quick start in GitHub Copilot Desktop
 
@@ -20,18 +52,20 @@
 
 The canvas starts empty and automatic composition starts paused. Drive it naturally in chat or with the bundled `/cx*` skills:
 
-| Command | What it does |
-| :--- | :--- |
-| `/cx <request>` | Plain-English catch-all (visualize, tidy, clear, camera control, or auto mode; bare `/cx` inspects the canvas). |
-| `/cx-brief <topic>` | Build a 4–5 stop guided Story Beat walkthrough ready for `▶ Play`. |
-| `/cx-lab <question>` | Build an interactive simulation panel with sliders, controls, and live readouts. |
-| `/cx-compare <A> vs <B>` | Build a side-by-side spatial contrast with clickable links. |
-| `/cx-pr [number\|url]` | Auto-detect the current branch's PR (or target a PR), sync immediately, and watch it live. |
-| `/cx-bridge [on\|off \| <cli> <goal>]` | Toggle the local loopback `/api` bridge, or generate a deterministic watcher for a local CLI. |
-| `/cx-narrate [explainer.html]` | Add synced neural MP3 voice narration to an exported playable HTML file. |
-| `/contextarium:feedback [file] <details>` | Draft or file a bug report or feature request. |
+| Command | Mode | What it does |
+| :--- | :--- | :--- |
+| **`/cx`** `<request>` | Auto-inferred | Plain-English catch-all — visualize, tidy, clear, camera control, or toggle auto mode (`smart` / `always` / `off`). |
+| **`/cx-brief`** `<topic>` | Fast AI | Build a 4–5 stop guided Story Beat walkthrough ready for `▶ Play`. |
+| **`/cx-lab`** `<question>` | Fast AI | Build an interactive simulation panel with sliders, controls, and live readouts. |
+| **`/cx-compare`** `<A> vs <B>` | Fast AI | Build a side-by-side spatial contrast with clickable links. |
+| **`/cx-pr`** `[number\|url]` | **0 AI calls** | Auto-detect the current branch's PR (or target a PR), sync immediately, and watch commits, failures-first CI checks, inline comments, and diffs live. |
+| **`/cx-bridge`** `[on\|off \| <cli> <goal>]` | **0 AI calls** | Toggle the local loopback `/api` bridge, or generate a deterministic watcher script for any local CLI or system of record. |
+| **`/cx-narrate`** `[explainer.html]` | **0 AI calls** | Embed OS-agnostic neural MP3 voice narration (`narrate.py` + `edge-tts`) synced to Story Beats on an exported HTML file. |
+| **`/contextarium:feedback`** `[file] <details>` | Chat | Draft or file a bug report or feature request. |
 
 See [docs/COPILOT-PLUGIN.md](docs/COPILOT-PLUGIN.md) for Copilot CLI install commands, background model selection, and troubleshooting.
+
+---
 
 ## Try it locally without Copilot
 
@@ -41,17 +75,21 @@ Requires **Node.js 24+** and Edge or Chromium:
 node prototype/runtime/demo.mjs
 ```
 
-Open the printed `http://127.0.0.1:<port>/.../` URL to explore the built-in scenes, Story Beats, semantic zoom, playable HTML export, and a synthetic live update — no Copilot requests required. Pass `--bridge` to also print a local `/api` bridge URL and token for testing `prototype/runtime/push.mjs`.
+Open the printed `http://127.0.0.1:<port>/.../` URL to explore the built-in scenes, Story Beats, semantic zoom, and single-file HTML export with no Copilot requests. Pass `--bridge` to also enable the local `/api` bridge for testing `prototype/runtime/push.mjs`.
 
-See [prototype/README.md](prototype/README.md) for camera shortcuts and demo controls.
+---
 
 ## Security & trust model
 
-- **Loopback-only & browser-isolated:** The canvas server binds strictly to `127.0.0.1`, validates `Host` and `Origin` headers, and never exposes Copilot credentials or native host operations to browser code.
-- **Opt-in external bridge:** The local `/api/*` push bridge is disabled by default, requires a per-session 256-bit bearer token (`timingSafeEqual`), rejects any request carrying a browser `Origin` header (`403`), and revokes its token immediately when disabled or when the session closes. `push.mjs` refuses to send bridge tokens to non-loopback URLs.
-- **Trusted compositions:** Copilot-authored panels and explicitly confirmed workspace imports run HTML/CSS/SVG/JS in the canvas document by design. Only import workspace `.json` files you trust.
+- **Loopback-only & browser-isolated:** Binds strictly to `127.0.0.1`, validates `Host` (`421`) and `Origin` (`403`), and never exposes Copilot credentials or native host operations to browser code.
+- **Opt-in external bridge:** Disabled by default; requires a per-session 256-bit bearer token (`timingSafeEqual`), rejects browser `Origin` headers (`403`), and revokes its token immediately on disable or session close. `push.mjs` refuses to send bridge tokens to non-loopback URLs.
+- **Trusted compositions:** Copilot-authored panels and explicitly confirmed JSON imports execute HTML/CSS/SVG/JS in the canvas document by design. Only import workspace files you trust.
 
-## Development & testing
+See [SECURITY.md](SECURITY.md) for vulnerability reporting and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for full invariants.
+
+---
+
+## Development & documentation
 
 ```sh
 node --test prototype/tests/*.test.mjs
@@ -59,11 +97,9 @@ node --test prototype/tests/*.test.mjs
 
 Set `CONTEXTARIUM_BROWSER` if Chromium/Edge is not at the default Windows Edge path.
 
-## Documentation
-
 - [Copilot plugin guide](docs/COPILOT-PLUGIN.md) — Install, `/cx*` commands, background model, and troubleshooting
-- [Local demo & controls](prototype/README.md) — Run offline demos, camera shortcuts, and exports
-- [Architecture & security](docs/ARCHITECTURE.md) — System design, invariants, and trust boundaries
+- [Local demo & controls](prototype/README.md) — Offline demos, camera shortcuts, and exports
+- [Architecture & security](docs/ARCHITECTURE.md) — System diagram, invariants, and trust boundaries
 - [Authoring guide](prototype/skills/contextarium/SKILL.md) — Shared spatial composition instructions
 - [Roadmap](docs/ROADMAP.md) — Current baseline and upcoming work
 
