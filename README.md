@@ -6,9 +6,16 @@
 
 **Chat scrolls away; Contextarium holds your evolving maps, interactive labs, live PR dashboards, and guided explainers — while *you* hold the camera.**
 
+<br>
+
+### ▶ [Explore the live narrated explainer](https://ericslandry.github.io/contextarium/docs/explainer.html)
+<sub>Pan, zoom, click the interactive panels, or press <strong>▶</strong> for the guided voice tour — runs right in your browser, no install required.</sub>
+
+<br>
+
+[![Live Explainer](https://img.shields.io/badge/demo-Live%20Narrated%20Explainer-f0b44c.svg)](https://ericslandry.github.io/contextarium/docs/explainer.html)
+[![Copilot Canvas Plugin](https://img.shields.io/badge/GitHub%20Copilot-Canvas%20Plugin-7fb0da.svg)](docs/COPILOT-PLUGIN.md)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-[![Node 24+](https://img.shields.io/badge/node-24%2B-3c873a.svg)](runtime/README.md)
-[![Copilot Canvas Plugin](https://img.shields.io/badge/GitHub%20Copilot-Canvas%20Plugin-f0b44c.svg)](docs/COPILOT-PLUGIN.md)
 
 </div>
 
@@ -18,7 +25,7 @@
 
 ![Contextarium running live inside GitHub Copilot Desktop with /cx* skills and its self-explainer workspace](docs/preview-copilot.jpg)
 
-<sub><em>Contextarium inside GitHub Copilot Desktop — showing the <code>/cx*</code> slash skills alongside Contextarium's own interactive workspace (<a href="examples/about-contextarium.json"><code>about-contextarium.json</code></a>, exported to <a href="docs/explainer.html"><code>docs/explainer.html</code></a>).</em></sub>
+<sub><em>Contextarium inside GitHub Copilot Desktop — showing the <code>/cx*</code> slash skills alongside Contextarium's own interactive workspace (<a href="examples/about-contextarium.json"><code>about-contextarium.json</code></a>, published live at <a href="https://ericslandry.github.io/contextarium/docs/explainer.html"><code>explainer.html</code></a>).</em></sub>
 
 ## See it up close
 
@@ -39,9 +46,9 @@
   </tr>
 </table>
 
-> **Explore this exact canvas yourself:**
-> - **In Contextarium (Copilot Desktop):** Open **`⋯ → Import workspace…`** and select [`examples/about-contextarium.json`](examples/about-contextarium.json) — click the `/cx*` tabs, hit **Simulate live update**, zoom into **04 · ENGINE**, or press **`▶`** to play all 6 Story Beats.
-> - **Offline in any browser:** Download and open [`docs/explainer.html`](docs/explainer.html) directly via `file://` — zero server required.
+> **Try this exact canvas yourself:**
+> - **In your browser right now:** Open the **[live narrated explainer](https://ericslandry.github.io/contextarium/docs/explainer.html)** — click the `/cx*` tabs, hit **Simulate live update**, zoom into **04 · ENGINE**, or press **`▶`** for all 6 narrated Story Beats.
+> - **In Contextarium (Copilot Desktop):** Open **`⋯ → Import workspace…`** and select [`examples/about-contextarium.json`](examples/about-contextarium.json).
 
 ---
 
@@ -68,42 +75,8 @@ See [docs/COPILOT-PLUGIN.md](docs/COPILOT-PLUGIN.md) for Copilot CLI install com
 
 ---
 
-## Try it locally without Copilot
+<div align="center">
 
-Requires **Node.js 24+** and Edge or Chromium:
+[Plugin Guide](docs/COPILOT-PLUGIN.md) · [Architecture](docs/ARCHITECTURE.md) · [Security & Trust Model](SECURITY.md) · [Roadmap](docs/ROADMAP.md) · [MIT License](LICENSE)
 
-```sh
-node runtime/demo.mjs
-```
-
-Open the printed `http://127.0.0.1:<port>/.../` URL to explore the built-in scenes, Story Beats, semantic zoom, and single-file HTML export with no Copilot requests. Pass `--bridge` to also enable the local `/api` bridge for testing `runtime/push.mjs`.
-
----
-
-## Security & trust model
-
-- **Loopback-only & browser-isolated:** Binds strictly to `127.0.0.1`, validates `Host` (`421`) and `Origin` (`403`), and never exposes Copilot credentials or native host operations to browser code.
-- **Opt-in external bridge:** Disabled by default; requires a per-session 256-bit bearer token (`timingSafeEqual`), writes the active loopback URL/token only to a user-readable (`0600`) `~/.contextarium/active-bridge.json` file for auto-reconnect, rejects browser `Origin` headers (`403`), and revokes/removes both on disable or session close. `push.mjs` refuses to send bridge tokens to non-loopback URLs.
-- **Trusted compositions:** Copilot-authored panels and explicitly confirmed JSON imports execute HTML/CSS/SVG/JS in the canvas document by design. Only import workspace files you trust.
-
-See [SECURITY.md](SECURITY.md) for vulnerability reporting and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for full invariants.
-
----
-
-## Development & documentation
-
-```sh
-node --test tests/*.test.mjs
-```
-
-Set `CONTEXTARIUM_BROWSER` if Chromium/Edge is not at the default Windows Edge path.
-
-- [Copilot plugin guide](docs/COPILOT-PLUGIN.md) — Install, `/cx*` commands, background model, and troubleshooting
-- [Local demo & controls](runtime/README.md) — Offline demos, camera shortcuts, and exports
-- [Architecture & security](docs/ARCHITECTURE.md) — System diagram, invariants, and trust boundaries
-- [Authoring guide](skills/contextarium/SKILL.md) — Shared spatial composition instructions
-- [Roadmap](docs/ROADMAP.md) — Current baseline and upcoming work
-
-## License
-
-[MIT](LICENSE). Self-hosted fonts in `runtime/fonts/` are licensed under the SIL Open Font License 1.1.
+</div>
