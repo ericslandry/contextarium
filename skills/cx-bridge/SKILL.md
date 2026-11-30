@@ -64,7 +64,7 @@ Follow this four-step workflow to wire up a reusable, zero-AI live bridge:
 - **Loopback HTTP endpoints** (`Authorization: Bearer <token>`, `Content-Type: application/json`, **no `Origin` header**):
   - `GET <url>/workspace` → `{ "workspace": { "generation", "revision", "compositions": [...], "beats": [...], "links": [...] }, "presentation": {...}|null, "diagnostics": [{ "id", "kind", "message" }] }`
   - `POST <url>/commit` → `{ "upsert": [...], "remove": [...], "removeIfPresent": [...], "ignoreMissingRemovals": true, "links": [{ "from", "to", "label" }], "beats": [{ "id": "<existing-or-upserted-composition-id-or-null>", "caption": "..." }], "focusId": "<id>"|null }`
-    - **Important:** `beat.id` (or alias `beat.targetId`) must be an existing/upserted composition ID or `null` for overview — never an invented beat ID.
+    - **Important:** `beat.id` (or alias `beat.targetId`) must be an existing/upserted composition ID or `null` for overview; never invent a beat ID.
     - Prefer `removeIfPresent` or `ignoreMissingRemovals: true` for idempotent stateless cleanup.
   - `POST <url>/status` → `{ "kind": "busy" | "idle" | "notice" | "error", "text": "...", "detail": "..." }`
   - `POST <url>/control` → `{ "action": "focus" | "overview" | "play" | "pause" | "step" | "clear", "targetId"?, "beatIndex"? }`
@@ -72,4 +72,4 @@ Follow this four-step workflow to wire up a reusable, zero-AI live bridge:
 ### 4. Verify with `--once`, check diagnostics, and start live background watcher automatically
 - Run a `--once` sync immediately (`"<nodeExecutable>" "<pushScript>" bridge run <name> --once`, or run the custom script with `--once` passing `CONTEXTARIUM_URL` / `CONTEXTARIUM_TOKEN` via env vars without echoing the raw token).
 - Call `inspect_workspace` and verify `diagnostics` is empty (no script errors, broken `data-focus` targets, or severe overflow).
-- **Unless the user passed `--once`**, launch the live watcher automatically in the background (matching `/cx-pr` zero-copy ergonomics — do not just print a manual command for the user to copy). Report the saved manifest path, rendered summary, and how to re-attach later (`/cx-bridge run <name>`).
+- **Unless the user passed `--once`**, launch the live watcher automatically in the background (matching `/cx-pr` zero-copy ergonomics; do not just print a manual command for the user to copy). Report the saved manifest path, rendered summary, and how to re-attach later (`/cx-bridge run <name>`).

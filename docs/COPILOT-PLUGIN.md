@@ -1,10 +1,10 @@
 # Contextarium for GitHub Copilot Canvas
 
-Contextarium (`contextarium@contextarium`, currently `0.5.27`) bundles the spatial canvas runtime and `/cx*` skills directly in the plugin package — the [GitHub Copilot app](https://docs.github.com/en/copilot/how-tos/github-copilot-app) loads everything with no separate checkout or build.
+Contextarium (`contextarium@contextarium`, currently `0.5.27`) bundles the spatial canvas runtime and `/cx*` skills directly in the plugin package, so the [GitHub Copilot app](https://github.com/github/app) ([docs](https://docs.github.com/en/copilot/how-tos/github-copilot-app)) loads everything with no separate checkout or build.
 
 ## Install or update in the GitHub Copilot app
 
-The optional shortcuts below use GitHub's official `github.com/copilot/app/launch` links and only pre-fill the form or chat draft — nothing installs or runs until you confirm.
+The optional shortcuts below use GitHub's official `github.com/copilot/app/launch` links and only pre-fill the form or chat draft; nothing installs or runs until you confirm.
 
 1. In **Customize → Add → Manage marketplaces**, add `ericslandry/contextarium` (or click **Refresh catalog** if already registered).
    - Or [pre-fill it in the GitHub Copilot app ↗](https://github.com/copilot/app/launch?open=ghapp%3A%2F%2Fplugins%2Fmarketplace%2Fadd%3Fsource%3Dericslandry%252Fcontextarium)
@@ -21,7 +21,7 @@ Contextarium tries the newest available fast model in order: MAI Flash (`mai-cod
 
 Contextarium bundles focused slash skills under `contextarium` (fuzzy-matched in `/` autocomplete when you type `/cx`):
 
-- **`/cx <request>`**: Plain-English catch-all — visualize a topic, tidy, clear, control the camera, or toggle automatic mode (`smart` / `always` / `off`). Bare `/cx` inspects the canvas.
+- **`/cx <request>`**: Plain-English catch-all: visualize a topic, tidy, clear, control the camera, or toggle automatic mode (`smart` / `always` / `off`). Bare `/cx` inspects the canvas.
 - **`/cx-brief <topic>`**: Build a 4–5 stop guided Story Beat walkthrough ready for `▶ Play` film mode.
 - **`/cx-lab <question>`**: Build an interactive simulation panel with sliders, controls, and live readouts.
 - **`/cx-compare <A> vs <B>`**: Build a side-by-side spatial contrast with clickable links highlighting tensions and trade-offs.

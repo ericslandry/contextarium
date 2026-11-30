@@ -6,10 +6,10 @@ argument-hint: "[number|url] [--once|--interval <s>]"
 
 # Live GitHub PR canvas sync (`/cx-pr`)
 
-Run the entire PR sync and watcher yourself under normal Copilot permissions — **do not** print a manual shell command for the user to run, **do not** ask first, and **never** ask the user to copy/paste a token:
+Run the entire PR sync and watcher yourself under normal Copilot permissions. **Do not** print a manual shell command for the user to run, **do not** ask first, and **never** ask the user to copy/paste a token:
 
 1. Open the Contextarium canvas if it is not open yet, then call `configure_external_bridge({ "enabled": true })` to obtain `{ url, token, pushScript, nodeExecutable }`.
-2. Immediately execute a one-shot sync (`--once`) with your shell tool so the PR appears on the canvas right away, passing `CONTEXTARIUM_URL` and `CONTEXTARIUM_TOKEN` via environment variables (never echoing the raw token to the user). If the user omitted `<number|url>`, omit it from the command too — `push.mjs pr` auto-detects the current branch's PR via `gh pr view`:
+2. Immediately execute a one-shot sync (`--once`) with your shell tool so the PR appears on the canvas right away, passing `CONTEXTARIUM_URL` and `CONTEXTARIUM_TOKEN` via environment variables (never echoing the raw token to the user). If the user omitted `<number|url>`, omit it from the command too (`push.mjs pr` auto-detects the current branch's PR via `gh pr view`):
    - PowerShell: `$env:CONTEXTARIUM_URL='<url>'; $env:CONTEXTARIUM_TOKEN='<token>'; & '<nodeExecutable>' '<pushScript>' pr [number|url] --once`
    - Bash/sh: `CONTEXTARIUM_URL='<url>' CONTEXTARIUM_TOKEN='<token>' '<nodeExecutable>' '<pushScript>' pr [number|url] --once`
    (Pass `--repo <owner/repo>` if the current working directory is not inside the PR's git repo.)

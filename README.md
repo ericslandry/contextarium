@@ -1,20 +1,14 @@
-<div align="center">
+[![Contextarium: A living planetarium for your GitHub Copilot sessions.](docs/social-preview.jpg)](https://ericslandry.github.io/contextarium/docs/explainer.html)
 
-[![Contextarium — A living planetarium for your GitHub Copilot sessions.](docs/social-preview.jpg)](https://ericslandry.github.io/contextarium/docs/explainer.html)
+Contextarium is a native Canvas plugin for the **[GitHub Copilot app](https://github.com/github/app)** ([docs](https://docs.github.com/en/copilot/how-tos/github-copilot-app)), GitHub's desktop app for orchestrating AI coding agents across macOS, Windows, and Linux. Chat scrolls away; Contextarium holds your evolving maps, interactive labs, live PR dashboards, and guided explainers while *you* hold the camera.
 
-### A living planetarium for your GitHub Copilot sessions.
-
-A native Canvas plugin for the **[GitHub Copilot app](https://docs.github.com/en/copilot/how-tos/github-copilot-app)** — GitHub's desktop app for orchestrating AI coding agents across macOS, Windows, and Linux. Chat scrolls away; Contextarium holds your evolving maps, interactive labs, live PR dashboards, and guided explainers while *you* hold the camera.
-
-**[▶ Try the live narrated explainer](https://ericslandry.github.io/contextarium/docs/explainer.html)** &nbsp;·&nbsp; No install required — pan, zoom, click any panel, or press `▶`
-
-</div>
+**[▶ Try the live narrated explainer](https://ericslandry.github.io/contextarium/docs/explainer.html)** (no install required: pan, zoom, click any panel, or press `▶`).
 
 ---
 
 ## Quick Start
 
-**In the [GitHub Copilot app](https://docs.github.com/en/copilot/how-tos/github-copilot-app)** (optional shortcuts use GitHub's official `github.com/copilot/app/launch` links and only pre-fill the form or draft — nothing installs or runs until you confirm):
+In the **[GitHub Copilot app](https://github.com/github/app)** (optional shortcuts use GitHub's official `github.com/copilot/app/launch` links and only pre-fill the form or draft; nothing installs or runs until you confirm):
 
 1. **Add the marketplace** `ericslandry/contextarium` under **Customize → Add → Manage marketplaces**.
    - Or [pre-fill it in the GitHub Copilot app ↗](https://github.com/copilot/app/launch?open=ghapp%3A%2F%2Fplugins%2Fmarketplace%2Fadd%3Fsource%3Dericslandry%252Fcontextarium)
@@ -27,12 +21,12 @@ A native Canvas plugin for the **[GitHub Copilot app](https://docs.github.com/en
 /cx-brief how OAuth PKCE works
 ```
 
-Copilot opens Contextarium and composes a multi-panel walkthrough with clickable links and guided Story Beats. Press **`▶`** in the bottom bar to watch the camera fly stop-to-stop — or pan and zoom anytime; manual navigation always wins.
+Copilot opens Contextarium and composes a multi-panel walkthrough with clickable links and guided Story Beats. Press **`▶`** in the bottom bar to watch the camera fly stop-to-stop, or pan and zoom anytime; manual navigation always wins.
 
 Other great first prompts:
-- `/cx-lab queue backlog vs review capacity` — interactive simulation with live sliders
-- `/cx-pr` — stream your current branch's open PR, CI checks, comments, and diffs (0 AI calls)
-- `/cx-narrate` — export the live canvas as a single offline HTML file with neural voiceover
+- `/cx-lab queue backlog vs review capacity`: interactive simulation with live sliders
+- `/cx-pr`: stream your current branch's open PR, CI checks, comments, and diffs (0 AI calls)
+- `/cx-narrate`: export the live canvas as a single offline HTML file with neural voiceover
 
 <details>
 <summary>Install via Copilot CLI instead</summary>
@@ -48,7 +42,7 @@ copilot plugin install contextarium@contextarium
 
 ## See it in action
 
-Contextarium runs side by side with your chat inside the GitHub Copilot app. The screenshots below show Contextarium's own self-explainer workspace — interactive HTML, SVG, and JavaScript panels you can click, zoom into, or play through stop-by-stop — and you can explore this exact canvas live in your browser with the [narrated explainer](https://ericslandry.github.io/contextarium/docs/explainer.html).
+Contextarium runs side by side with your chat inside the GitHub Copilot app. The screenshots below show Contextarium's own self-explainer workspace (interactive HTML, SVG, and JavaScript panels you can click, zoom into, or play through stop-by-stop), and you can explore this exact canvas live in your browser with the [narrated explainer](https://ericslandry.github.io/contextarium/docs/explainer.html).
 
 ![Contextarium running live inside the GitHub Copilot app with /cx* skills and its self-explainer workspace](docs/preview-copilot.jpg)
 
@@ -79,19 +73,15 @@ The canvas starts empty with automatic composition paused. Drive it naturally in
 
 | Command | Cost | What it does |
 | :--- | :--- | :--- |
-| **`/cx`** `<request>` | Auto | Plain-English catch-all — visualize, tidy, clear, steer the camera, or toggle auto mode (`smart` / `always` / `off`). |
+| **`/cx`** `<request>` | Auto | Plain-English catch-all: visualize, tidy, clear, steer the camera, or toggle auto mode (`smart` / `always` / `off`). |
 | **`/cx-brief`** `<topic>` | Fast AI | Build a 4–5 stop guided Story Beat tour ready for `▶ Play`. |
 | **`/cx-lab`** `<question>` | Fast AI | Build an interactive simulation with live sliders, controls, and readouts. |
 | **`/cx-compare`** `<A> vs <B>` | Fast AI | Build a side-by-side spatial contrast with clickable boundary links. |
-| **`/cx-pr`** `[number\|url]` | **0 AI** | Watch a PR live — commits, failures-first CI checks, inline comments, and expandable diffs. |
+| **`/cx-pr`** `[number\|url]` | **0 AI** | Watch a PR live: commits, failures-first CI checks, inline comments, and expandable diffs. |
 | **`/cx-bridge`** `[on\|off \| list \| run <name> \| <cli> <goal>]` | **0 AI** | Save/run persistent `.bridge.json` CLI watchers with auto-reconnect and built-in `graph`, `table`, or `timeline` + ontology renderers. |
 | **`/cx-narrate`** `[file.html]` | **0 AI** | Auto-export the live canvas (or take an HTML file) and embed synced neural MP3 voice narration. |
 | **`/contextarium:feedback`** `[file] <details>` | Chat | Draft or file a bug report or feature request. |
 
 ---
 
-<div align="center">
-
 [Plugin Guide](docs/COPILOT-PLUGIN.md) · [Architecture](docs/ARCHITECTURE.md) · [Security](SECURITY.md) · [Roadmap](docs/ROADMAP.md) · [MIT License](LICENSE)
-
-</div>

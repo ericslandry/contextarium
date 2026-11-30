@@ -1,6 +1,6 @@
 # Contextarium architecture
 
-Contextarium is a native **GitHub Copilot Canvas** plugin that pairs a chat session with an infinite, zoomable HTML/CSS/SVG/JS workspace. The conversation drives understanding; the canvas holds durable spatial artifacts — architecture maps, guided walkthroughs, interactive labs, comparisons, and live external feeds — while the human keeps full control of the camera.
+Contextarium is a native **GitHub Copilot Canvas** plugin that pairs a chat session with an infinite, zoomable HTML/CSS/SVG/JS workspace. The conversation drives understanding; the canvas holds durable spatial artifacts (architecture maps, guided walkthroughs, interactive labs, comparisons, and live external feeds) while the human keeps full control of the camera.
 
 ## System overview
 
@@ -40,7 +40,7 @@ flowchart TB
 ## Core design invariants
 
 1. **Separate workspace authority and browser presentation state:** The session-owned `Workspace` holds the canonical document (`compositions`, `beats`, `links`). The browser alone owns camera position, zoom, selection, auto-focus (`follow`), story playback, and navigation history.
-2. **Three-part freshness fencing:** Every commit checks `(generation, revision, freshness)` — `generation` advances on import/reset, `revision` advances on each commit, and `freshness` advances on new conversation context. Stale or superseded background work is rejected cleanly rather than overwriting newer state.
+2. **Three-part freshness fencing:** Every commit checks `(generation, revision, freshness)`: `generation` advances on import/reset, `revision` advances on each commit, and `freshness` advances on new conversation context. Stale or superseded background work is rejected cleanly rather than overwriting newer state.
 3. **Human camera precedence:** Any manual pan, zoom, focus, or story interaction immediately takes camera control and turns `follow` off. Background updates still commit cleanly, but instead of stealing the camera they surface a clickable update invitation and a directional off-screen compass beacon.
 4. **Stable composition IDs:** Updates modify existing panels in place by ID so geometry transitions smoothly and user orientation is preserved across turns.
 
