@@ -1,8 +1,10 @@
 <div align="center">
 
+<img src="docs/logo.svg" alt="Contextarium logo" width="84" height="84" />
+
 # Contextarium
 
-**A living spatial canvas plugin for GitHub Copilot Desktop.**<br>
+**A living planetarium for your Copilot sessions.**<br>
 Chat scrolls away; Contextarium holds your evolving maps, interactive labs, live PR dashboards, and guided explainers — while *you* hold the camera.
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
