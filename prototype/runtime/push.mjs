@@ -2,6 +2,8 @@ import { execFileSync } from 'node:child_process';
 import { readFile, writeFile } from 'node:fs/promises';
 import { setTimeout as delay } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
+import { listBridgeManifests, readActiveBridge, runBridge, saveBridgeManifest } from './bridges.mjs';
+import { buildGraphCandidate } from './graph-renderer.mjs';
 
 const escapeHtml = text => String(text).replace(/[&<>"']/g, ch => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
@@ -626,11 +628,51 @@ async function readStdin() {
 async function main() {
   const [command, ...rawArgs] = process.argv.slice(2);
   const { flags, rest } = parseFlags(rawArgs);
-  const baseUrl = flags.url ?? process.env.CONTEXTARIUM_URL;
-  const token = flags.token ?? process.env.CONTEXTARIUM_TOKEN;
+  const cwd = flags.cwd ?? process.cwd();
+  if (command === 'bridge') {
+    const [sub, target] = rest;
+    if (sub === 'list') {
+      console.log(JSON.stringify(listBridgeManifests({ cwd }), null, 2));
+      return;
+    }
+    if (sub === 'save') {
+      const source = target === '-' || !target ? await readStdin() : await readFile(target, 'utf8');
+      const saved = saveBridgeManifest(JSON.parse(source), { scope: flags.scope ?? 'user', cwd });
+      console.log(JSON.stringify({ saved: saved.path, scope: saved.scope, name: saved.manifest.name }));
+      return;
+    }
+    if (sub === 'run') {
+      const explicitUrl = flags.url ?? process.env.CONTEXTARIUM_URL ?? null;
+      const explicitToken = flags.token ?? process.env.CONTEXTARIUM_TOKEN ?? null;
+      await runBridge({
+        nameOrPath: target,
+        cwd,
+        baseUrl: explicitUrl,
+        token: explicitToken,
+        once: Boolean(flags.once),
+        intervalSec: flags.interval ? Number(flags.interval) : null,
+        api: apiRequest,
+      });
+      return;
+    }
+    throw new Error('Usage: node prototype/runtime/push.mjs bridge <list|save|run> [...]');
+  }
+  const discovered = (!flags.url && !process.env.CONTEXTARIUM_URL) ? readActiveBridge() : null;
+  const baseUrl = flags.url ?? process.env.CONTEXTARIUM_URL ?? discovered?.url;
+  const token = flags.token ?? process.env.CONTEXTARIUM_TOKEN ?? discovered?.token;
   if (!command || !baseUrl || !token) {
-    console.error('Usage: CONTEXTARIUM_URL=... CONTEXTARIUM_TOKEN=... node prototype/runtime/push.mjs <inspect|commit|card|control|status|diff|pr|export-html> [...]');
+    console.error('Usage: [CONTEXTARIUM_URL=... CONTEXTARIUM_TOKEN=...] node prototype/runtime/push.mjs <inspect|commit|card|control|status|diff|pr|graph|bridge|export-html> [...]');
     process.exit(1);
+  }
+  if (command === 'graph') {
+    const source = rest[0] === '-' || !rest[0] ? await readStdin() : await readFile(rest[0], 'utf8');
+    const data = JSON.parse(source);
+    const { candidate } = buildGraphCandidate(data, {
+      title: flags.title ?? data?.title,
+      namespace: flags.namespace ?? 'graph',
+    });
+    console.log(JSON.stringify(await apiRequest(baseUrl, token, 'commit', { ...candidate, ignoreMissingRemovals: true })));
+    return;
   }
   if (command === 'inspect') {
     console.log(JSON.stringify(await apiRequest(baseUrl, token, 'workspace'), null, 2));

@@ -1,11 +1,18 @@
 
 import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
+import { mkdtemp, rm } from 'node:fs/promises';
 import { registerHooks } from 'node:module';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { event, fixture } from './fixtures/copilot-sdk.mjs';
 
 test('native adapter publishes workflow results, reports failures, and recovers without retrying', async () => {
+  const regDir = await mkdtemp(join(tmpdir(), 'contextarium-native-reg-'));
+  const regFile = join(regDir, 'active-bridge.json');
+  process.env.CONTEXTARIUM_BRIDGE_REGISTRY = regFile;
   const hooks = registerHooks({
     resolve(specifier, context, next) {
       if (specifier === '@github/copilot-sdk/extension') {
@@ -56,6 +63,7 @@ test('native adapter publishes workflow results, reports failures, and recovers 
     const initial = await invoke('inspect_workspace', {});
     assert.equal(initial.workspace.revision, 0);
     assert.deepEqual(initial.workspace.compositions, []);
+    assert.deepEqual(initial.diagnostics, []);
     assert.equal(initial.status, 'Automatic composition paused');
     assert.deepEqual(initial.backgroundAgent, { mode: 'fast' });
     const snapshot = await eventually(() => events.find(message => message.type === 'snapshot'));
@@ -272,6 +280,7 @@ test('native adapter publishes workflow results, reports failures, and recovers 
     assert.deepEqual(await invoke('configure_external_bridge', {}), { enabled: false, url: null });
     const bridge = await invoke('configure_external_bridge', { enabled: true });
     assert.equal(bridge.enabled, true);
+    assert.equal(existsSync(regFile), true);
     assert.ok(bridge.url.endsWith('/api') && bridge.token.length >= 64);
     assert.ok(bridge.pushScript.endsWith('push.mjs') && bridge.nodeExecutable.length > 0);
     assert.equal((await inspect()).externalBridge.enabled, true);
@@ -286,6 +295,7 @@ test('native adapter publishes workflow results, reports failures, and recovers 
     assert.equal(pushed.status, 200);
     assert.equal((await inspect()).workspace.compositions[0].id, 'ext-card');
     assert.deepEqual(await invoke('configure_external_bridge', { enabled: false }), { enabled: false, url: null, token: null });
+    assert.equal(existsSync(regFile), false);
     assert.equal((await fetch(bridge.url + '/workspace', { headers: { Authorization: 'Bearer ' + bridge.token } })).status, 404);
 
     // Closing the canvas view rejects non-clear control_canvas commands.
@@ -324,5 +334,7 @@ test('native adapter publishes workflow results, reports failures, and recovers 
     event('session.shutdown');
     await reader.cancel().catch(() => {});
     await readEvents.catch(() => {});
+    delete process.env.CONTEXTARIUM_BRIDGE_REGISTRY;
+    await rm(regDir, { recursive: true, force: true }).catch(() => {});
   }
 });

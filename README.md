@@ -1,24 +1,25 @@
 <div align="center">
 
-![Contextarium — A living planetarium for your Copilot sessions.](docs/social-preview.jpg)
+<img src="docs/logo.svg" alt="Contextarium logo" width="84" height="84" />
 
-<br>
+# Contextarium
 
-**Chat scrolls away; Contextarium holds your evolving maps, interactive labs, live PR dashboards, and guided explainers — while *you* hold the camera.**
+**A living planetarium for your Copilot sessions.**<br>
+Chat scrolls away; Contextarium holds your evolving maps, interactive labs, live PR dashboards, and guided explainers — while *you* hold the camera.
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Node 24+](https://img.shields.io/badge/node-24%2B-3c873a.svg)](prototype/README.md)
 [![Copilot Canvas Plugin](https://img.shields.io/badge/GitHub%20Copilot-Canvas%20Plugin-f0b44c.svg)](docs/COPILOT-PLUGIN.md)
 
-</div>
-
----
-
-## Live in GitHub Copilot Desktop
+<br>
 
 ![Contextarium running live inside GitHub Copilot Desktop with /cx* skills and its self-explainer workspace](docs/preview-copilot.jpg)
 
 <sub><em>Contextarium inside GitHub Copilot Desktop — showing the <code>/cx*</code> slash skills alongside Contextarium's own interactive workspace (<a href="prototype/examples/about-contextarium.json"><code>about-contextarium.json</code></a>, exported to <a href="docs/explainer.html"><code>docs/explainer.html</code></a>).</em></sub>
+
+</div>
+
+---
 
 ## See it up close
 

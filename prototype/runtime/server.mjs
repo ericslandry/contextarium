@@ -1,7 +1,9 @@
 
 import { createServer } from 'node:http';
 import { randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
+import { mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
+import { dirname } from 'node:path';
 import { exportStandaloneHtml } from './export-html.mjs';
 
 const files = {
@@ -51,13 +53,56 @@ function isPresentation(value) {
     value.zoom > 0 && (value.selection == null || typeof value.selection === 'string');
 }
 
+function sanitizeDiagnostics(value) {
+  if (!Array.isArray(value)) return [];
+  const validKinds = new Set(['script-error', 'missing-focus-target', 'overflow']);
+  const result = [];
+  for (const entry of value) {
+    if (!entry || typeof entry !== 'object' || typeof entry.id !== 'string' || !validKinds.has(entry.kind)) continue;
+    const item = {
+      id: entry.id.slice(0, 80),
+      kind: entry.kind,
+      message: typeof entry.message === 'string' ? entry.message.slice(0, 240) : entry.kind,
+    };
+    if (typeof entry.target === 'string') item.target = entry.target.slice(0, 80);
+    result.push(item);
+    if (result.length >= 40) break;
+  }
+  return result;
+}
+
 // The renderer protocol only accepts workspace documents and presentation metadata.
 // External loopback push APIs under /api/* are disabled unless explicitly enabled with a bearer token.
-export async function startWorkspaceServer({ workspace, activity, onImport, onPresentation, onExternalCommit, onExternalStatus, onExternalControl, demo }) {
+export async function startWorkspaceServer({ workspace, activity, onImport, onPresentation, onExternalCommit, onExternalStatus, onExternalControl, bridgeRegistryPath = null, demo }) {
   const views = new Map();
   let origin;
   let bridgeToken = null;
   let latestPresentation = null;
+  let latestDiagnostics = [];
+  const syncRegistry = enabled => {
+    if (!bridgeRegistryPath) return;
+    try {
+      if (enabled && bridgeToken && origin) {
+        mkdirSync(dirname(bridgeRegistryPath), { recursive: true, mode: 0o700 });
+        writeFileSync(bridgeRegistryPath, JSON.stringify({
+          format: 'contextarium-active-bridge',
+          version: 1,
+          url: origin + '/api',
+          token: bridgeToken,
+          sessionId: workspace.sessionId,
+          pid: process.pid,
+          updatedAt: new Date().toISOString(),
+        }, null, 2) + '\n', { encoding: 'utf8', mode: 0o600 });
+      } else {
+        let owns = true;
+        try {
+          const existing = JSON.parse(readFileSync(bridgeRegistryPath, 'utf8'));
+          if (existing?.url && origin && existing.url !== origin + '/api') owns = false;
+        } catch {}
+        if (owns) unlinkSync(bridgeRegistryPath);
+      }
+    } catch {}
+  };
   const emit = (response, event) => {
     if (!response.destroyed && !response.writableEnded) response.write('data: ' + JSON.stringify(event) + '\n\n');
   };
@@ -95,7 +140,7 @@ export async function startWorkspaceServer({ workspace, activity, onImport, onPr
         if (!authorizedBridge(request)) return json(response, 401, { error: 'Unauthorized external bridge token' });
         const apiRoute = url.pathname.slice(5);
         if (request.method === 'GET' && apiRoute === 'workspace') {
-          return json(response, 200, { workspace: workspace.snapshot(), presentation: latestPresentation });
+          return json(response, 200, { workspace: workspace.snapshot(), presentation: latestPresentation, diagnostics: latestDiagnostics });
         }
         if (request.method === 'GET' && apiRoute === 'export.html') {
           const narration = url.searchParams.get('narration') === 'speech' ? { mode: 'speech' } : null;
@@ -118,11 +163,14 @@ export async function startWorkspaceServer({ workspace, activity, onImport, onPr
           const candidate = {
             upsert: body.upsert ?? [],
             remove: body.remove ?? [],
+            ...(body.removeIfPresent !== undefined ? { removeIfPresent: body.removeIfPresent } : {}),
             focusId: body.focusId ?? null,
             ...(body.beats !== undefined ? { beats: body.beats } : {}),
             ...(body.links !== undefined ? { links: body.links } : {}),
           };
-          const result = workspace.commit(ticket, candidate, latestPresentation);
+          const result = workspace.commit(ticket, candidate, latestPresentation, {
+            ignoreMissingRemovals: Boolean(body.ignoreMissingRemovals),
+          });
           if (result.status === 'committed') {
             onExternalCommit?.(result);
             broadcastStatus({ text: 'Workspace updated', kind: 'notice' });
@@ -264,6 +312,7 @@ export async function startWorkspaceServer({ workspace, activity, onImport, onPr
           const { x, y, zoom, width, height, selection, epoch, follow } = value;
           view.presentation = { x, y, zoom, width, height, selection: selection?.slice(0, 80) ?? null, epoch, follow, rendererId };
           latestPresentation = view.presentation;
+          if (value.diagnostics !== undefined) latestDiagnostics = sanitizeDiagnostics(value.diagnostics);
           onPresentation(view.presentation);
         }
         return json(response, 200, { ok: true });
@@ -271,7 +320,10 @@ export async function startWorkspaceServer({ workspace, activity, onImport, onPr
       if (route === 'import') {
         const body = await requestJson(request);
         const result = workspace.import(body.document, body.base);
-        if (result.status === 'committed') onImport();
+        if (result.status === 'committed') {
+          latestDiagnostics = [];
+          onImport();
+        }
         return json(response, result.status === 'stale' ? 409 : 200, result);
       }
       if (route === 'demo' && demo) {
@@ -311,12 +363,17 @@ export async function startWorkspaceServer({ workspace, activity, onImport, onPr
     },
     broadcastStatus,
     broadcastControl,
+    diagnostics() {
+      return structuredClone(latestDiagnostics);
+    },
     configureBridge(enabled) {
       if (enabled) {
         bridgeToken ??= randomBytes(32).toString('hex');
+        syncRegistry(true);
         return { enabled: true, url: origin + '/api', token: bridgeToken };
       }
       bridgeToken = null;
+      syncRegistry(false);
       return { enabled: false, url: null, token: null };
     },
     bridgeStatus() {
@@ -324,6 +381,7 @@ export async function startWorkspaceServer({ workspace, activity, onImport, onPr
     },
     close() {
       bridgeToken = null;
+      syncRegistry(false);
       unsubscribe();
       for (const view of views.values()) for (const response of view.streams) response.end();
       views.clear();

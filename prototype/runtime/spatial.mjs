@@ -28,6 +28,8 @@ const motion = matchMedia('(prefers-reduced-motion: reduce)');
 const drawBackdrop = createBackdrop(byId('backdrop'));
 const items = new Map();
 const mounted = new Map();
+const bus = new Map();
+const scriptErrors = new Map();
 const minZoom = 0.002;
 const maxZoom = 64;
 const clamp = (value, low, high) => Math.min(high, Math.max(low, value));
@@ -39,6 +41,8 @@ let rendererId;
 let generation = -1;
 let revision = -1;
 let selected = null;
+let activeSelection = null;
+let lastReportedDiagCount = 0;
 let follow = true;
 let epoch = 0;
 let overviewMode = true;
@@ -279,12 +283,75 @@ async function post(name, body) {
   return result;
 }
 
+function emitBus(eventName, payload, sourceId = null) {
+  if (typeof eventName !== 'string' || !eventName) return;
+  if (eventName === 'select') {
+    activeSelection = payload?.key == null ? null : { ...payload, sourceId: payload.sourceId ?? sourceId };
+  }
+  const listeners = bus.get(eventName);
+  if (!listeners?.size) return;
+  for (const listener of [...listeners]) {
+    try { listener(payload, { event: eventName, sourceId }); }
+    catch (error) { console.warn('Composition event handler failed', error); }
+  }
+}
+
+function onBus(eventName, handler, signal) {
+  if (typeof eventName !== 'string' || !eventName || typeof handler !== 'function') return () => {};
+  let listeners = bus.get(eventName);
+  if (!listeners) {
+    listeners = new Set();
+    bus.set(eventName, listeners);
+  }
+  listeners.add(handler);
+  const unsubscribe = () => {
+    listeners.delete(handler);
+    if (!listeners.size) bus.delete(eventName);
+  };
+  signal?.addEventListener('abort', unsubscribe, { once: true });
+  return unsubscribe;
+}
+
+function collectDiagnostics() {
+  const list = [];
+  for (const [id, message] of scriptErrors) {
+    if (items.has(id)) list.push({ id, kind: 'script-error', message });
+  }
+  for (const [id, entry] of mounted) {
+    const item = items.get(id);
+    if (!item || item.opacity === 0) continue;
+    for (const el of entry.root.querySelectorAll('[data-focus]')) {
+      const target = el.getAttribute('data-focus');
+      if (target && !items.has(target)) {
+        list.push({ id, kind: 'missing-focus-target', target, message: 'Missing data-focus target: ' + target });
+      }
+      if (list.length >= 40) break;
+    }
+    if (list.length < 40 && entry.root.clientWidth > 0 && entry.root.clientHeight > 0 && !entry.root.querySelector('[data-native-scroll]')) {
+      const style = getComputedStyle(entry.root);
+      const overflowX = entry.root.scrollWidth - entry.root.clientWidth;
+      const overflowY = entry.root.scrollHeight - entry.root.clientHeight;
+      if ((overflowX > 24 && style.overflowX !== 'auto' && style.overflowX !== 'scroll') ||
+          (overflowY > 24 && style.overflowY !== 'auto' && style.overflowY !== 'scroll')) {
+        list.push({
+          id, kind: 'overflow',
+          message: `Content overflows box (${entry.root.scrollWidth}x${entry.root.scrollHeight} > ${entry.root.clientWidth}x${entry.root.clientHeight})`,
+        });
+      }
+    }
+    if (list.length >= 40) break;
+  }
+  return list.slice(0, 40);
+}
+
 function report() {
   if (standaloneDoc || !rendererId || pendingReport) return;
   pendingReport = setTimeout(() => {
     pendingReport = 0;
     const { width, height } = viewport.getBoundingClientRect();
-    post('presentation', { ...camera, width, height, selection: selected, epoch, follow }).catch(() => {});
+    const diagnostics = collectDiagnostics();
+    lastReportedDiagCount = diagnostics.length;
+    post('presentation', { ...camera, width, height, selection: selected, epoch, follow, diagnostics }).catch(() => {});
   }, 70);
 }
 
@@ -805,27 +872,41 @@ function applyMount(item, { animate = false } = {}) {
       try { callback(); } catch (error) { console.warn('Composition cleanup failed', error); }
     }
   };
+  scriptErrors.delete(item.id);
   if (item.js) {
     try {
       const unmount = new Function('root', 'lifecycle', '"use strict";\n' + item.js)(root, {
         signal: controller.signal,
         onCleanup: callback => { if (typeof callback === 'function') cleanup.push(callback); },
-        focus: id => (id ? focus(id, true) : overview(true, true)),
+        focus: (id, options) => {
+          if (id) focus(id, true);
+          else overview(true, true);
+          if (options && options.select !== undefined) {
+            emitBus('select', { key: options.select, targetId: id || null, sourceId: item.id, detail: options.detail ?? null }, item.id);
+          }
+        },
+        emit: (eventName, payload) => emitBus(eventName, payload, item.id),
+        on: (eventName, handler) => onBus(eventName, handler, controller.signal),
+        select: (key, detail = null) => emitBus('select', { key, targetId: null, sourceId: item.id, detail }, item.id),
+        get selection() { return activeSelection; },
       });
       if (typeof unmount === 'function') cleanup.push(unmount);
     } catch (error) {
       entry.dispose();
       entry.dispose = () => {};
+      scriptErrors.set(item.id, String(error?.message ?? error).slice(0, 200));
       const notice = document.createElement('span');
       notice.className = 'composition-error';
       notice.textContent = 'Composition script stopped';
       node.append(notice);
       console.warn('Composition script stopped', error);
+      report();
     }
   }
 }
 
 function remove(id, { animate = false } = {}) {
+  scriptErrors.delete(id);
   const entry = mounted.get(id);
   if (entry) {
     entry.dispose();
@@ -855,6 +936,9 @@ function reconcile(snapshot) {
   if (changedGeneration) {
     stopAnimation();
     for (const id of [...items.keys()]) remove(id);
+    activeSelection = null;
+    bus.clear();
+    scriptErrors.clear();
     history = [];
     historyIndex = -1;
     pendingInvitation = null;
@@ -945,6 +1029,9 @@ function connect() {
         if (activity.dataset.kind === 'busy') pendingInvitation = suggestedId;
         else showActivity('Workspace updated', 'notice', suggestedId);
       }
+      requestAnimationFrame(() => {
+        if (collectDiagnostics().length > 0 || lastReportedDiagCount > 0) report();
+      });
     }
   };
   stream.onerror = () => showActivity('Reconnecting', 'busy');
@@ -988,7 +1075,7 @@ function travelHistory(step) {
 }
 
 const interactive = 'button,input,select,textarea,label,a[href],summary,[contenteditable]:not([contenteditable="false"]),' +
-  '[role="button"],[role="link"],[tabindex],[data-focus],.world-link-dot,.world-link-hit,.world-link-label,[data-native-scroll],[data-no-pan]';
+  '[role="button"],[role="link"],[tabindex],[data-focus],[data-select],.world-link-dot,.world-link-hit,.world-link-label,[data-native-scroll],[data-no-pan]';
 const isInteractive = target => {
   const element = target instanceof Element ? target.closest(interactive) : null;
   return element && element !== viewport;
@@ -1094,6 +1181,20 @@ viewport.addEventListener('click', event => {
     const targetId = focusTrigger.getAttribute('data-focus');
     if (targetId) focus(targetId, true);
     else overview(true, true);
+    const selectKey = focusTrigger.getAttribute('data-select');
+    if (selectKey !== null) {
+      const sourceNode = focusTrigger.closest('.composition');
+      const sourceId = sourceNode ? sourceNode.id.slice(8) : null;
+      emitBus('select', { key: selectKey || null, targetId: targetId || null, sourceId }, sourceId);
+    }
+    return;
+  }
+  const selectTrigger = event.target instanceof Element ? event.target.closest('[data-select]') : null;
+  if (selectTrigger && viewport.contains(selectTrigger)) {
+    const selectKey = selectTrigger.getAttribute('data-select');
+    const sourceNode = selectTrigger.closest('.composition');
+    const sourceId = sourceNode ? sourceNode.id.slice(8) : null;
+    emitBus('select', { key: selectKey || null, targetId: null, sourceId }, sourceId);
     return;
   }
   if (isInteractive(event.target)) return;
@@ -1124,6 +1225,20 @@ window.addEventListener('keydown', event => {
       const targetId = event.target.getAttribute('data-focus');
       if (targetId) focus(targetId, true);
       else overview(true, true);
+      const selectKey = event.target.getAttribute('data-select');
+      if (selectKey !== null) {
+        const sourceNode = event.target.closest('.composition');
+        const sourceId = sourceNode ? sourceNode.id.slice(8) : null;
+        emitBus('select', { key: selectKey || null, targetId: targetId || null, sourceId }, sourceId);
+      }
+      return;
+    }
+    if (event.target.hasAttribute('data-select') && event.target.tagName !== 'BUTTON' && event.target.tagName !== 'A') {
+      event.preventDefault();
+      const selectKey = event.target.getAttribute('data-select');
+      const sourceNode = event.target.closest('.composition');
+      const sourceId = sourceNode ? sourceNode.id.slice(8) : null;
+      emitBus('select', { key: selectKey || null, targetId: null, sourceId }, sourceId);
       return;
     }
   }

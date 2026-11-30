@@ -71,9 +71,9 @@ export async function openBenchmarkBrowser(browserPath) {
     return {
       errors, close, evaluate,
       resize: (width, height) => rpc('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false }),
-      async navigate(url) {
+      async navigate(url, { blockPresentation = true } = {}) {
         // Keep the workspace/authoring input identical across otherwise isolated renderer instances.
-        await rpc('Network.setBlockedURLs', { urls: [new URL('presentation', url).href] });
+        if (blockPresentation) await rpc('Network.setBlockedURLs', { urls: [new URL('presentation', url).href] });
         await rpc('Page.navigate', { url });
         await poll(() => evaluate("Boolean(document.querySelector('#empty:not([hidden])'))"), 'empty Contextarium canvas');
         await evaluate(`{

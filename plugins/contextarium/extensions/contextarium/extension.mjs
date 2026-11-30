@@ -1,5 +1,7 @@
 
 import { readFile } from 'node:fs/promises';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createCanvas, defineWorkflow, joinSession } from '@github/copilot-sdk/extension';
 import { matchingFastModels } from '../../../../prototype/runtime/background-model.mjs';
@@ -323,7 +325,9 @@ const canvas = createCanvas({
       description: 'Read the current workspace, authoring guidance, presentation context and recent workflow diagnostics.',
       inputSchema: emptyInput,
       handler: async () => ({
-        workspace: workspace?.snapshot() ?? null, presentation: presentation ?? null, guide, status: activity.text,
+        workspace: workspace?.snapshot() ?? null, presentation: presentation ?? null,
+        diagnostics: server?.diagnostics() ?? [],
+        guide, status: activity.text,
         automaticMode: coordinator?.mode ?? 'off', externalBridge: server?.bridgeStatus() ?? { enabled: false, url: null },
         backgroundAgent: backgroundAgent ?? fastDefault,
         lastUsage: lastWorkflow?.agents ?? null, lastWorkflow, lastWorkflowFailure,
@@ -477,6 +481,7 @@ const canvas = createCanvas({
     const openEpoch = sessionEpoch;
     startingServer ??= startWorkspaceServer({
       workspace, activity: () => activity,
+      bridgeRegistryPath: process.env.CONTEXTARIUM_BRIDGE_REGISTRY || join(process.env.CONTEXTARIUM_HOME || join(homedir(), '.contextarium'), 'active-bridge.json'),
       onImport: () => { coordinator.reset(); setStatus('Workspace imported'); },
       onPresentation: value => { presentation = value; },
       onExternalCommit: () => { activity = { text: 'Workspace updated', kind: 'notice' }; },

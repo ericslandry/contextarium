@@ -1,6 +1,6 @@
 # Contextarium for GitHub Copilot Canvas
 
-Contextarium (`contextarium@contextarium`, currently `0.5.22`) bundles the spatial canvas runtime and `/cx*` skills directly in the plugin package — Copilot Desktop loads everything with no separate checkout or build.
+Contextarium (`contextarium@contextarium`, currently `0.5.23`) bundles the spatial canvas runtime and `/cx*` skills directly in the plugin package — Copilot Desktop loads everything with no separate checkout or build.
 
 ## Install or update in Copilot Desktop
 
@@ -22,7 +22,7 @@ Contextarium bundles focused slash skills under `contextarium` (fuzzy-matched in
 - **`/cx-lab <question>`**: Build an interactive simulation panel with sliders, controls, and live readouts.
 - **`/cx-compare <A> vs <B>`**: Build a side-by-side spatial contrast with clickable links highlighting tensions and trade-offs.
 - **`/cx-pr [number|url] [--once|--interval <s>]`**: Auto-detects the current branch's PR when omitted (or targets a specific PR), enables the bridge, runs an immediate `--once` sync via `gh`, and starts a live background watcher (commits, failures-first CI checks, changed file areas with expandable diff previews, inline & general review comments, and clickable GitHub links) with zero LLM calls and ETag (`304`) caching.
-- **`/cx-bridge [on|off | <cli> <what to track>]`**: Check or toggle the opt-in token-authenticated `127.0.0.1` `/api/*` bridge (rejecting browser `Origin` headers), or wire up a deterministic local watcher script for any CLI or system of record (for example, `/cx-bridge neo4jctl track edge changes to nodeid 1234`) with zero LLM calls at runtime.
+- **`/cx-bridge [on|off | list | run <name> | <cli> <what to track>]`**: Check or toggle the opt-in token-authenticated `127.0.0.1` `/api/*` bridge, save/run persistent `.bridge.json` manifests with auto-reconnection across canvas restarts, or stream any CLI/graph/table/timeline tool straight into Contextarium's built-in renderers with zero LLM calls at runtime.
 - **`/cx-narrate [html-file]`**: Exports the live canvas directly (or takes an existing exported HTML file) and embeds OS-agnostic neural MP3 voice narration (`prototype/runtime/narrate.py` + `edge-tts`; works on Windows, macOS, and Linux with no `ffmpeg`) synced to Story Beats.
 
 ## Share feedback

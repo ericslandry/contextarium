@@ -58,9 +58,9 @@ function validateBeats(beats, compositions) {
   if (!Array.isArray(beats) || beats.length > maxBeats) throw new Error('Expected bounded beats array');
   return beats.map(entry => {
     if (!entry || typeof entry !== 'object') throw new Error('Invalid beat');
-    const id = entry.id ?? null;
+    const id = entry.id !== undefined ? entry.id : (entry.targetId ?? null);
     if (id !== null && (typeof id !== 'string' || !idPattern.test(id) || !compositions.has(id))) {
-      throw new Error('Unknown beat target: ' + id);
+      throw new Error(`Unknown beat target "${id}": beat.id must match an existing or upserted composition ID (or null for overview)`);
     }
     const caption = text(entry.caption, 'beat caption', 220).trim();
     if (!caption) throw new Error('Beat caption cannot be empty');
@@ -166,23 +166,45 @@ export class Workspace {
     return { status: 'committed', revision: this.#revision };
   }
 
-  commit(ticket, candidate, presentation) {
+  commit(ticket, candidate, presentation, options = {}) {
     const current = this.ticket();
     if (this.#closed || Object.keys(current).some(key => current[key] !== ticket?.[key])) return { status: 'stale' };
     if (!Array.isArray(candidate?.upsert) || !Array.isArray(candidate.remove) ||
         candidate.upsert.length > maxCompositions || candidate.remove.length > maxCompositions) {
       throw new Error('Expected bounded upsert and remove arrays');
     }
+    const removeIfPresent = candidate.removeIfPresent ?? [];
+    if (!Array.isArray(removeIfPresent) || removeIfPresent.length > maxCompositions) {
+      throw new Error('Expected bounded removeIfPresent array');
+    }
+    const ignoreMissing = Boolean(options?.ignoreMissingRemovals);
     const next = new Map(this.#items);
     const removals = new Set();
+    const requestedRemovals = new Set();
+    const skippedRemovals = [];
     for (const id of candidate.remove) {
-      if (!next.delete(id)) throw new Error('Unknown or duplicate removal: ' + id);
+      requestedRemovals.add(id);
+      if (!next.delete(id)) {
+        if (ignoreMissing) {
+          if (!removals.has(id) && !skippedRemovals.includes(id)) skippedRemovals.push(id);
+          continue;
+        }
+        throw new Error('Unknown or duplicate removal: ' + id);
+      }
       removals.add(id);
+    }
+    for (const id of removeIfPresent) {
+      if (typeof id !== 'string') throw new Error('Invalid removal ID');
+      requestedRemovals.add(id);
+      if (next.delete(id)) removals.add(id);
+      else if (!removals.has(id) && !skippedRemovals.includes(id)) skippedRemovals.push(id);
     }
     const updates = new Map();
     for (const value of candidate.upsert) {
       const item = composition(value);
-      if (updates.has(item.id) || removals.has(item.id)) throw new Error('Ambiguous update: ' + item.id);
+      if (updates.has(item.id) || removals.has(item.id) || requestedRemovals.has(item.id)) {
+        throw new Error('Ambiguous update: ' + item.id);
+      }
       updates.set(item.id, item);
       next.set(item.id, item);
     }
@@ -200,7 +222,10 @@ export class Workspace {
     const guidance = target && presentation?.follow ? {
       id: target, rendererId: presentation.rendererId, epoch: presentation.epoch,
     } : null;
-    if (!updates.size && !removals.size && !guidance && !beatsChanged && !linksChanged) return { status: 'unchanged' };
+    const skippedMeta = skippedRemovals.length ? { skippedRemovals } : {};
+    if (!updates.size && !removals.size && !guidance && !beatsChanged && !linksChanged) {
+      return { status: 'unchanged', ...skippedMeta };
+    }
 
     const baseRevision = this.#revision;
     this.#items = next;
@@ -213,7 +238,7 @@ export class Workspace {
       ...(beatsChanged ? { beats: structuredClone(this.#beats) } : {}),
       ...(linksChanged ? { links: structuredClone(this.#links) } : {}),
     });
-    return { status: 'committed', revision: this.#revision };
+    return { status: 'committed', revision: this.#revision, ...skippedMeta };
   }
 
   close() {
