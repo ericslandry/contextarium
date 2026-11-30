@@ -98,7 +98,8 @@ export async function startWorkspaceServer({ workspace, activity, onImport, onPr
           return json(response, 200, { workspace: workspace.snapshot(), presentation: latestPresentation });
         }
         if (request.method === 'GET' && apiRoute === 'export.html') {
-          const html = await exportStandaloneHtml(workspace.export());
+          const narration = url.searchParams.get('narration') === 'speech' ? { mode: 'speech' } : null;
+          const html = await exportStandaloneHtml(workspace.export(), narration);
           response.writeHead(200, {
             'Content-Type': 'text/html; charset=utf-8',
             'Cache-Control': 'no-store',
@@ -243,7 +244,8 @@ export async function startWorkspaceServer({ workspace, activity, onImport, onPr
         return response.end(JSON.stringify(workspace.export(), null, 2));
       }
       if (request.method === 'GET' && route === 'export.html') {
-        const html = await exportStandaloneHtml(workspace.export());
+        const narration = url.searchParams.get('narration') === 'speech' ? { mode: 'speech' } : null;
+        const html = await exportStandaloneHtml(workspace.export(), narration);
         response.writeHead(200, {
           'Content-Type': 'text/html; charset=utf-8',
           'Cache-Control': 'no-store',

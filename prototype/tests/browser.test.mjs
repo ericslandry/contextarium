@@ -105,7 +105,7 @@ test('browser renders both scenes, publishes without stealing the camera, and cl
       assert.equal(await present('[aria-label="Zoom in"], [aria-label="Zoom out"], #breadcrumbs, .brand'), false);
       assert.equal(await evaluate("Math.abs(document.querySelector('#overview').getBoundingClientRect().top - document.querySelector('#menu summary').getBoundingClientRect().top) < 2"), true);
       assert.equal(await evaluate("document.querySelector('#story').hidden"), false);
-      assert.equal(await evaluate("document.querySelector('#beat-index').textContent"), '1 / 4');
+      assert.equal(await evaluate("document.querySelector('#beat-index').textContent"), '1 / 5');
       assert.equal(await evaluate("document.querySelector('#beat-prev').disabled"), true);
       await eventually(() => evaluate("document.querySelector('#surface-sensor-detail').dataset.lod === 'far'"), 'sensor detail settles at far LOD');
       await eventually(() => evaluate("getComputedStyle(document.querySelector('#surface-sensor-detail .ct-lod-detail')).opacity === '0'"), 'built-in ct-lod-detail hides at far');
@@ -115,21 +115,65 @@ test('browser renders both scenes, publishes without stealing the camera, and cl
       const standaloneHtml = await (await fetch(demo.url + 'export.html')).text();
       const standalonePath = join(dir, 'explainer.html');
       await writeFile(standalonePath, standaloneHtml, 'utf8');
-      // Verify both export menu buttons: fallback download toast (embedded iframe) and showSaveFilePicker + cancel.
+      const speechHtml = await (await fetch(demo.url + 'export.html?narration=speech')).text();
+      const speechPath = join(dir, 'explainer-speech.html');
+      await writeFile(speechPath, speechHtml, 'utf8');
+      // Verify export dialog (silent, browser voice, neural MP3 with token confirmation) + JSON export + Save picker.
       await evaluate(`(() => {
         window.exportLog = [];
+        window.copiedText = null;
         const origClick = HTMLAnchorElement.prototype.click;
         HTMLAnchorElement.prototype.click = function () {
           if (this.download) window.exportLog.push({ kind: 'download', filename: this.download, attached: this.isConnected });
           else origClick.call(this);
         };
+        try {
+          Object.defineProperty(navigator, 'clipboard', {
+            configurable: true,
+            value: { writeText: async text => { window.copiedText = text; } },
+          });
+        } catch {}
         window.showSaveFilePicker = async () => { throw new DOMException('Blocked in subframe', 'SecurityError'); };
         document.querySelector('#export-html').click();
       })()`);
-      await eventually(() => evaluate("document.querySelector('#status').textContent === 'Downloaded contextarium-explainer.html'"), 'HTML export feedback');
+      assert.equal(await evaluate("document.querySelector('#export-dialog').open"), true);
+      assert.equal(await evaluate("document.querySelector('#export-token-confirm').hidden"), true);
+      assert.equal(await evaluate("document.querySelector('#export-submit').disabled"), false);
+      // Silent export submits directly.
+      await evaluate("document.querySelector('#export-submit').click()");
+      await eventually(() => evaluate("document.querySelector('#status').textContent === 'Downloaded contextarium-explainer.html'"), 'silent HTML export feedback');
+      // Neural MP3 option requires explicit token confirmation before Export unlocks.
+      await evaluate(`(() => {
+        document.querySelector('#export-html').click();
+        const neural = document.querySelector('#export-mode-neural');
+        neural.checked = true;
+        neural.dispatchEvent(new Event('change'));
+      })()`);
+      assert.equal(await evaluate("document.querySelector('#export-token-confirm').hidden"), false);
+      assert.equal(await evaluate("document.querySelector('#export-submit').disabled"), true);
+      await evaluate(`(() => {
+        const box = document.querySelector('#export-token-checkbox');
+        box.checked = true;
+        box.dispatchEvent(new Event('change'));
+      })()`);
+      assert.equal(await evaluate("document.querySelector('#export-submit').disabled"), false);
+      await evaluate("document.querySelector('#export-submit').click()");
+      await eventually(() => evaluate("document.querySelector('#status').textContent.includes('/cx-narrate contextarium-explainer.html')"), 'neural export handoff feedback');
+      assert.equal(await evaluate('window.copiedText'), '/cx-narrate contextarium-explainer.html');
+      // Browser voice export requests export.html?narration=speech.
+      await evaluate(`(() => {
+        document.querySelector('#export-html').click();
+        const speech = document.querySelector('#export-mode-speech');
+        speech.checked = true;
+        speech.dispatchEvent(new Event('change'));
+        document.querySelector('#export-submit').click();
+      })()`);
+      await eventually(() => evaluate("document.querySelector('#status').textContent === 'Downloaded contextarium-explainer.html'"), 'speech HTML export feedback');
       await evaluate("document.querySelector('#export').click()");
       await eventually(() => evaluate("document.querySelector('#status').textContent === 'Downloaded contextarium-workspace.json'"), 'JSON export feedback');
       assert.deepEqual(await evaluate('window.exportLog'), [
+        { kind: 'download', filename: 'contextarium-explainer.html', attached: true },
+        { kind: 'download', filename: 'contextarium-explainer.html', attached: true },
         { kind: 'download', filename: 'contextarium-explainer.html', attached: true },
         { kind: 'download', filename: 'contextarium-workspace.json', attached: true },
       ]);
@@ -200,7 +244,7 @@ test('browser renders both scenes, publishes without stealing the camera, and cl
       assert.equal(await evaluate("document.querySelector('#jump').value"), 'demo-update');
       assert.equal(await evaluate("document.querySelector('#follow').getAttribute('aria-pressed')"), 'false');
       await evaluate("document.querySelector('#beat-next').click()");
-      assert.equal(await evaluate("document.querySelector('#beat-index').textContent"), '2 / 4');
+      assert.equal(await evaluate("document.querySelector('#beat-index').textContent"), '2 / 5');
       assert.equal(await evaluate("document.querySelector('#jump').value"), 'sensor-detail');
       await eventually(() => evaluate("document.querySelector('#surface-sensor-detail').dataset.lod === 'near'"), 'semantic zoom reveals nested detail');
       await evaluate("document.querySelector('#demo-update').click()");
@@ -329,20 +373,20 @@ test('browser renders both scenes, publishes without stealing the camera, and cl
       assert.equal(await evaluate("document.querySelector('#import').hidden"), true);
       assert.equal(await evaluate("document.querySelector('#beat-mute').hidden"), true);
       assert.equal(await evaluate("document.querySelector('#story').hidden"), false);
-      assert.equal(await evaluate("document.querySelector('#beat-index').textContent"), '1 / 4');
+      assert.equal(await evaluate("document.querySelector('#beat-index').textContent"), '1 / 5');
       assert.equal(await evaluate("document.querySelectorAll('#world-links .world-link').length"), 3);
       await evaluate("document.querySelector('[data-step]').click()");
       assert.equal(await evaluate("document.querySelector('[data-queue]').value"), '1');
       await evaluate("document.querySelector('#beat-next').click()");
-      assert.equal(await evaluate("document.querySelector('#beat-index').textContent"), '2 / 4');
+      assert.equal(await evaluate("document.querySelector('#beat-index').textContent"), '2 / 5');
       await eventually(() => evaluate("document.querySelector('#surface-sensor-detail').dataset.lod === 'near'"), 'standalone semantic zoom works offline');
 
       // Inject a synthetic silent MP3 narration payload and confirm the mute toggle and audio clock controls wire cleanly.
       const silentMp3Frame = Buffer.concat([Buffer.from([0xff, 0xf3, 0x40, 0xc4]), Buffer.alloc(140)]);
       const narrationScript = '<script id="contextarium-narration">window.__CONTEXTARIUM_NARRATION__ = ' + JSON.stringify({
         src: 'data:audio/mpeg;base64,' + Buffer.concat([silentMp3Frame, silentMp3Frame]).toString('base64'),
-        total: 4.0,
-        beats: [{ start: 0, end: 1.0 }, { start: 1.0, end: 2.0 }, { start: 2.0, end: 3.0 }, { start: 3.0, end: 4.0 }],
+        total: 5.0,
+        beats: [{ start: 0, end: 1.0 }, { start: 1.0, end: 2.0 }, { start: 2.0, end: 3.0 }, { start: 3.0, end: 4.0 }, { start: 4.0, end: 5.0 }],
       }) + ';</script>';
       const narratedPath = join(dir, 'explainer-narrated.html');
       await writeFile(narratedPath, standaloneHtml.replace('<!-- CONTEXTARIUM_NARRATION_SLOT -->', narrationScript), 'utf8');
@@ -357,6 +401,26 @@ test('browser renders both scenes, publishes without stealing the camera, and cl
       assert.equal(await evaluate("document.querySelector('#beat-play').getAttribute('aria-pressed')"), 'true');
       await evaluate("document.querySelector('#beat-play').click()");
       assert.equal(await evaluate("document.querySelector('#beat-play').getAttribute('aria-pressed')"), 'false');
+
+      // Open the browser-speech standalone HTML offline and verify mute toggle + speechSynthesis playback.
+      await rpc('Page.navigate', { url: pathToFileURL(speechPath).href });
+      await eventually(() => present('#surface-relay'), 'browser-speech standalone HTML renders offline');
+      assert.equal(await evaluate("document.querySelector('#beat-mute').hidden"), false);
+      await evaluate(`(() => {
+        window.spoken = [];
+        window.cancelled = 0;
+        const origSpeak = window.speechSynthesis.speak.bind(window.speechSynthesis);
+        window.speechSynthesis.speak = utt => { window.spoken.push(utt.text); };
+        window.speechSynthesis.cancel = () => { window.cancelled++; };
+        void origSpeak;
+        document.querySelector('#beat-play').click();
+      })()`);
+      assert.equal(await evaluate('window.spoken.length'), 1);
+      assert.match(await evaluate('window.spoken[0]'), /ordinary chat/i);
+      await evaluate("document.querySelector('#beat-mute').click()");
+      assert.equal(await evaluate("document.querySelector('#beat-mute').getAttribute('aria-pressed')"), 'true');
+      assert.ok((await evaluate('window.cancelled')) >= 1);
+      await evaluate("document.querySelector('#beat-play').click()");
       assert.deepEqual(errors, []);
     } finally {
       socket?.close();

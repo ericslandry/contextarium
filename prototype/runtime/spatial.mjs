@@ -53,12 +53,17 @@ let playing = false;
 let playTimer = 0;
 let audioSyncFrame = 0;
 let narrationMuted = false;
+let speechToken = 0;
 const narrationAudio = narrationConfig?.src && Array.isArray(narrationConfig.beats) && narrationConfig.beats.length
   ? Object.assign(new Audio(narrationConfig.src), { preload: 'auto' })
   : null;
+const speechNarration = !narrationAudio && narrationConfig?.mode === 'speech' &&
+  typeof window.speechSynthesis === 'object' && typeof window.SpeechSynthesisUtterance === 'function';
 if (narrationAudio) {
   beatMute.hidden = false;
   narrationAudio.addEventListener('ended', () => { if (playing) stopPlayback(); });
+} else if (speechNarration) {
+  beatMute.hidden = false;
 }
 let history = [];
 let historyIndex = -1;
@@ -188,7 +193,7 @@ function showActivity(text, kind = 'notice', targetId = null, detail = null) {
     activityAction.textContent = '';
   }
   if (kind === 'notice' || kind === 'error') {
-    scheduleActivityHide(kind === 'error' ? 7500 : activityTarget ? 6000 : 3000);
+    scheduleActivityHide(kind === 'error' ? 7500 : activityTarget || message.length > 36 ? 6000 : 3000);
   }
 }
 
@@ -288,11 +293,17 @@ function syncFollowButton() {
   if (state) state.textContent = follow ? 'On' : 'Off';
 }
 
+function stopSpeech() {
+  speechToken++;
+  if (speechNarration) window.speechSynthesis.cancel();
+}
+
 function stopPlayback() {
   clearTimeout(playTimer);
   playTimer = 0;
   cancelAnimationFrame(audioSyncFrame);
   audioSyncFrame = 0;
+  stopSpeech();
   if (narrationAudio && !narrationAudio.paused) narrationAudio.pause();
   playing = false;
   story.classList.remove('playing', 'audio-clock');
@@ -432,11 +443,56 @@ function setBeats(nextBeats, reset = false) {
   updateStory();
 }
 
+function startSpeechBeat(index) {
+  if (!speechNarration || narrationMuted) return false;
+  const beat = beats[index];
+  const spoken = (beat?.narration || beat?.caption || '').trim();
+  if (!beat || !spoken) return false;
+  clearTimeout(playTimer);
+  playTimer = 0;
+  stopSpeech();
+  const token = speechToken;
+  beatIndex = index;
+  if (beat.id === null) overview(true, true);
+  else focus(beat.id, true);
+  beatDetached = false;
+  playing = true;
+  beatPlay.setAttribute('aria-pressed', 'true');
+  beatPlay.setAttribute('aria-label', 'Pause walkthrough');
+  beatPlay.textContent = '❚❚';
+  const estMs = Math.max(2500, Math.round(spoken.length * 65));
+  story.classList.remove('audio-clock', 'playing');
+  story.style.setProperty('--beat-dwell', estMs + 'ms');
+  void story.offsetWidth;
+  story.classList.add('playing');
+  updateStory();
+  const utterance = new SpeechSynthesisUtterance(spoken);
+  const finish = () => {
+    if (token !== speechToken || !playing) return;
+    if (beatIndex < beats.length - 1) {
+      playTimer = setTimeout(() => {
+        playTimer = 0;
+        if (token === speechToken && playing) goToBeat(beatIndex + 1, { keepPlaying: true });
+      }, 550);
+    } else {
+      stopPlayback();
+    }
+  };
+  utterance.onend = finish;
+  utterance.onerror = finish;
+  window.speechSynthesis.speak(utterance);
+  return true;
+}
+
 function goToBeat(index, { keepPlaying = false } = {}) {
   if (index < 0 || index >= beats.length) return;
   if (keepPlaying && narrationAudio && !narrationMuted) {
     if (startNarratedPlayback(index)) return;
   }
+  if (keepPlaying && speechNarration && !narrationMuted) {
+    if (startSpeechBeat(index)) return;
+  }
+  stopSpeech();
   const beat = beats[index];
   beatIndex = index;
   if (narrationAudio && narrationConfig?.beats?.[index]) {
@@ -1068,6 +1124,7 @@ resize.observe(story);
 motion.addEventListener('change', redraw);
 window.addEventListener('pagehide', () => {
   stopBusyAnimation();
+  stopSpeech();
   stream?.close();
   for (const entry of mounted.values()) entry.dispose();
 });
@@ -1123,7 +1180,7 @@ function downloadBlob(blob, filename) {
   download.remove();
   setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
-async function saveExport({ filename, description, mimeType, extension, loadBlob }) {
+async function saveExport({ filename, description, mimeType, extension, loadBlob, notify = true }) {
   let handle = null;
   if (typeof window.showSaveFilePicker === 'function') {
     try {
@@ -1132,7 +1189,7 @@ async function saveExport({ filename, description, mimeType, extension, loadBlob
         types: [{ description, accept: { [mimeType]: [extension] } }],
       });
     } catch (error) {
-      if (error?.name === 'AbortError') return;
+      if (error?.name === 'AbortError') return { saved: false };
     }
   }
   if (handle) {
@@ -1142,8 +1199,9 @@ async function saveExport({ filename, description, mimeType, extension, loadBlob
       writable = await handle.createWritable();
       await writable.write(blob);
       await writable.close();
-      showActivity('Saved ' + (handle.name || filename), 'notice');
-      return;
+      const savedName = handle.name || filename;
+      if (notify) showActivity('Saved ' + savedName, 'notice');
+      return { saved: true, method: 'picker', filename: savedName };
     } catch (error) {
       await writable?.abort?.().catch(() => {});
       throw error;
@@ -1151,22 +1209,72 @@ async function saveExport({ filename, description, mimeType, extension, loadBlob
   }
   const blob = await loadBlob();
   downloadBlob(blob, filename);
-  showActivity('Downloaded ' + filename, 'notice');
+  if (notify) showActivity('Downloaded ' + filename, 'notice');
+  return { saved: true, method: 'download', filename };
 }
-byId('export-html').onclick = async () => {
+const exportDialog = byId('export-dialog');
+const exportModeSpeech = byId('export-mode-speech');
+const exportSpeechHint = byId('export-speech-hint');
+const exportTokenConfirm = byId('export-token-confirm');
+const exportTokenCheckbox = byId('export-token-checkbox');
+const exportCancel = byId('export-cancel');
+const exportSubmit = byId('export-submit');
+
+function syncExportDialog() {
+  const mode = exportDialog.querySelector('input[name="narration-mode"]:checked')?.value ?? 'silent';
+  const isNeural = mode === 'neural';
+  exportTokenConfirm.hidden = !isNeural;
+  exportSubmit.disabled = isNeural && !exportTokenCheckbox.checked;
+}
+for (const radio of exportDialog.querySelectorAll('input[name="narration-mode"]')) {
+  radio.addEventListener('change', syncExportDialog);
+}
+exportTokenCheckbox.addEventListener('change', syncExportDialog);
+exportCancel.onclick = () => exportDialog.close('cancel');
+
+byId('export-html').onclick = () => {
   closeMenu();
+  const hasBeats = beats.length > 0;
+  exportModeSpeech.disabled = !hasBeats;
+  exportSpeechHint.textContent = hasBeats
+    ? 'Instant, 0 tokens. Speaks Story Beats using the viewer\'s built-in browser voice.'
+    : 'Add Story Beats first (e.g. /cx-brief) to enable browser voice narration.';
+  exportDialog.querySelector('input[name="narration-mode"][value="silent"]').checked = true;
+  exportTokenCheckbox.checked = false;
+  syncExportDialog();
+  exportDialog.showModal();
+};
+
+exportSubmit.onclick = async event => {
+  event.preventDefault();
+  const mode = exportDialog.querySelector('input[name="narration-mode"]:checked')?.value ?? 'silent';
+  if (mode === 'neural' && !exportTokenCheckbox.checked) return;
+  exportDialog.close('export');
   try {
-    await saveExport({
+    const route = mode === 'speech' ? 'export.html?narration=speech' : 'export.html';
+    const result = await saveExport({
       filename: 'contextarium-explainer.html',
       description: 'Contextarium playable HTML',
       mimeType: 'text/html',
       extension: '.html',
+      notify: mode !== 'neural',
       loadBlob: async () => {
-        const response = await fetch(endpoint('export.html'));
+        const response = await fetch(endpoint(route));
         if (!response.ok) throw new Error('HTML export unavailable');
         return response.blob();
       },
     });
+    if (!result?.saved || mode !== 'neural') return;
+    const command = '/cx-narrate ' + result.filename;
+    let copied = false;
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(command);
+        copied = true;
+      }
+    } catch {}
+    const verb = result.method === 'picker' ? 'Saved ' : 'Downloaded ';
+    showActivity(verb + result.filename + (copied ? ' · Copied ' + command : ' · Run ' + command + ' in chat'), 'notice');
   } catch (error) { showActivity(error.message, 'error'); }
 };
 byId('export').onclick = async () => {
@@ -1234,26 +1342,38 @@ activity.addEventListener('focusout', unpinActivity);
 beatPlay.onclick = () => {
   if (playing) return stopPlayback();
   if (!beats.length) return;
-  const next = beatIndex < 0 || beatIndex >= beats.length - 1 ? 0 : beatDetached ? beatIndex : (narrationAudio && !narrationMuted && beatIndex === 0 ? 0 : beatIndex + 1);
+  const voiced = Boolean((narrationAudio || speechNarration) && !narrationMuted);
+  const next = beatIndex < 0 || beatIndex >= beats.length - 1 ? 0 : beatDetached ? beatIndex : (voiced && beatIndex === 0 ? 0 : beatIndex + 1);
   goToBeat(next, { keepPlaying: true });
 };
 beatMute.onclick = () => {
-  if (!narrationAudio) return;
+  if (!narrationAudio && !speechNarration) return;
   narrationMuted = !narrationMuted;
-  narrationAudio.muted = narrationMuted;
+  if (narrationAudio) narrationAudio.muted = narrationMuted;
   beatMute.setAttribute('aria-pressed', String(narrationMuted));
   beatMute.setAttribute('aria-label', narrationMuted ? 'Unmute narration' : 'Mute narration');
   beatMute.textContent = narrationMuted ? '🔇' : '🔊';
-  if (playing && narrationMuted && !narrationAudio.paused) {
-    narrationAudio.pause();
-    cancelAnimationFrame(audioSyncFrame);
-    audioSyncFrame = 0;
-    story.classList.remove('audio-clock');
-    if (beats[beatIndex]) scheduleBeatAdvance(beats[beatIndex]);
-  } else if (playing && !narrationMuted && narrationAudio.paused) {
-    clearTimeout(playTimer);
-    playTimer = 0;
-    startNarratedPlayback(Math.max(0, beatIndex));
+  if (narrationAudio) {
+    if (playing && narrationMuted && !narrationAudio.paused) {
+      narrationAudio.pause();
+      cancelAnimationFrame(audioSyncFrame);
+      audioSyncFrame = 0;
+      story.classList.remove('audio-clock');
+      if (beats[beatIndex]) scheduleBeatAdvance(beats[beatIndex]);
+    } else if (playing && !narrationMuted && narrationAudio.paused) {
+      clearTimeout(playTimer);
+      playTimer = 0;
+      startNarratedPlayback(Math.max(0, beatIndex));
+    }
+  } else if (speechNarration) {
+    if (playing && narrationMuted) {
+      stopSpeech();
+      if (beats[beatIndex]) scheduleBeatAdvance(beats[beatIndex]);
+    } else if (playing && !narrationMuted) {
+      clearTimeout(playTimer);
+      playTimer = 0;
+      startSpeechBeat(Math.max(0, beatIndex));
+    }
   }
 };
 beatPrev.onclick = () => goToBeat(beatIndex - 1);

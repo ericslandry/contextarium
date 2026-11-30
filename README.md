@@ -11,9 +11,9 @@ Chat scrolls away; Contextarium holds your evolving maps, interactive labs, live
 
 <br>
 
-![Contextarium explaining itself on its own spatial canvas](docs/preview.png)
+![Contextarium running live inside GitHub Copilot Desktop with /cx* skills and its self-explainer workspace](docs/preview-copilot.jpg)
 
-<sub><em>Contextarium explaining Contextarium — authored as a real workspace (<a href="prototype/examples/about-contextarium.json"><code>about-contextarium.json</code></a>) and exported to <a href="docs/explainer.html"><code>docs/explainer.html</code></a>.</em></sub>
+<sub><em>Contextarium inside GitHub Copilot Desktop — showing the <code>/cx*</code> slash skills alongside Contextarium's own interactive workspace (<a href="prototype/examples/about-contextarium.json"><code>about-contextarium.json</code></a>, exported to <a href="docs/explainer.html"><code>docs/explainer.html</code></a>).</em></sub>
 
 </div>
 
@@ -39,7 +39,7 @@ Chat scrolls away; Contextarium holds your evolving maps, interactive labs, live
 </table>
 
 > **Explore this exact canvas yourself:**
-> - **In Contextarium (Copilot Desktop):** Open **`⋯ → Import JSON`** and select [`prototype/examples/about-contextarium.json`](prototype/examples/about-contextarium.json) — click the `/cx*` tabs, hit **Simulate live update**, zoom into **04 · ENGINE**, or press **`▶`** to play all 5 Story Beats.
+> - **In Contextarium (Copilot Desktop):** Open **`⋯ → Import workspace…`** and select [`prototype/examples/about-contextarium.json`](prototype/examples/about-contextarium.json) — click the `/cx*` tabs, hit **Simulate live update**, zoom into **04 · ENGINE**, or press **`▶`** to play all 6 Story Beats.
 > - **Offline in any browser:** Download and open [`docs/explainer.html`](docs/explainer.html) directly via `file://` — zero server required.
 
 ---

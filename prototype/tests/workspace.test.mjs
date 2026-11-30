@@ -292,6 +292,10 @@ test('transport serves revisioned snapshots and exposes only renderer operations
     assert.match(htmlBody, /window\.__CONTEXTARIUM_STANDALONE__/);
     assert.match(htmlBody, /data:font\/woff2;base64,/);
     assert.doesNotMatch(htmlBody, /href="spatial\.css"|src="spatial\.mjs"/);
+    assert.doesNotMatch(htmlBody, /id="contextarium-narration"/);
+    const speechHtmlExport = await fetch(address + 'export.html?narration=speech');
+    assert.equal(speechHtmlExport.status, 200);
+    assert.match(await speechHtmlExport.text(), /window\.__CONTEXTARIUM_NARRATION__\s*=\s*\{"mode":"speech"\}/);
     server.closeView('view');
     assert.equal((await fetch(address)).status, 404);
     const reopened = server.open('second');

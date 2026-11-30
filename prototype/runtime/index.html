@@ -29,7 +29,7 @@
           <button id="follow" class="menu-toggle" type="button" aria-pressed="true" title="Automatically fly to Copilot updates"><span>Auto-focus updates</span><span class="toggle-state" aria-hidden="true">On</span></button>
           <hr id="menu-follow-sep">
           <button id="import" type="button" title="Open a trusted executable workspace">Import workspace…</button>
-          <button id="export-html" type="button" title="Download a self-contained offline playable HTML file">Export playable HTML</button>
+          <button id="export-html" type="button" title="Export a self-contained offline playable HTML file">Export playable HTML…</button>
           <button id="export" type="button">Export JSON</button>
           <input id="file" type="file" accept=".json,application/json" hidden>
           <div id="demo" class="menu-demo" hidden>
@@ -73,6 +73,35 @@
       <h2>Open executable workspace?</h2>
       <p>Workspace files can run JavaScript here. Open a file only when you trust its author and contents.</p>
       <div class="dialog-actions"><button value="cancel">Cancel</button><button value="open">Open workspace</button></div>
+    </form>
+  </dialog>
+  <dialog id="export-dialog">
+    <form method="dialog">
+      <h2>Export playable HTML</h2>
+      <p class="dialog-sub">Pack this workspace into one offline HTML file with bundled fonts and Story Play mode.</p>
+      <fieldset class="export-modes">
+        <legend>Audio narration</legend>
+        <label class="export-option">
+          <input type="radio" name="narration-mode" value="silent" checked>
+          <span><strong>Silent</strong><small>Instant, 0 tokens. Plays Story Beats visually without voice.</small></span>
+        </label>
+        <label class="export-option" id="export-speech-option">
+          <input type="radio" name="narration-mode" value="speech" id="export-mode-speech">
+          <span><strong>Browser voice</strong><small id="export-speech-hint">Instant, 0 tokens. Speaks Story Beats using the viewer's built-in browser voice.</small></span>
+        </label>
+        <label class="export-option">
+          <input type="radio" name="narration-mode" value="neural" id="export-mode-neural">
+          <span><strong>Neural MP3 via Copilot (<code>/cx-narrate</code>)</strong><small>Exports HTML now and copies a <code>/cx-narrate</code> prompt for Copilot to write/enrich spoken narration and bake in neural MP3 audio.</small></span>
+        </label>
+      </fieldset>
+      <label class="token-confirm" id="export-token-confirm" hidden>
+        <input type="checkbox" id="export-token-checkbox">
+        <span>I understand that generating or enriching narration scripts in Copilot will use tokens.</span>
+      </label>
+      <div class="dialog-actions">
+        <button type="button" id="export-cancel">Cancel</button>
+        <button type="submit" id="export-submit" value="export">Export HTML</button>
+      </div>
     </form>
   </dialog>
   <script type="module" src="spatial.mjs"></script>

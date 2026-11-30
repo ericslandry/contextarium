@@ -109,6 +109,11 @@
       "id": "architecture",
       "caption": "Semantic zoom reveals the engine: freshness fencing, loopback-only security, and human camera precedence.",
       "narration": "Zooming into nested panels crossfades automatically from clean silhouettes to deep detail. Under the hood, Contextarium keeps workspace authority separate from your camera, binds strictly to loopback, and never exposes Copilot credentials to the browser."
+    },
+    {
+      "id": null,
+      "caption": "Explore freely — pan, zoom, click any panel or link, or press Home for overview.",
+      "narration": "That is the full map. Pan, zoom, click any panel or link to explore on your own, or press Home anytime to return to the overview."
     }
   ]
 }
