@@ -1,6 +1,6 @@
 # Contextarium roadmap
 
-## Current baseline (0.5.16)
+## Current baseline (0.5.17)
 
 - Native GitHub Copilot Canvas plugin (`contextarium@contextarium`, Canvas ID `contextarium-experiment`) with standalone browser demo, single-file **Export playable HTML** (self-contained offline spatial explainer with embedded fonts, Story Play mode, semantic zoom, links, and interactive JS), and optional OS-agnostic neural MP3 narration (`prototype/runtime/narrate.py` via `edge-tts`) synced to Story Beats via HTML5 `<audio>`.
 - Session-owned authoritative workspace (`prototype/runtime/workspace.mjs`) with generation/revision/freshness fencing, manual import/export, and separate browser-owned presentation state.

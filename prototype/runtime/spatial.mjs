@@ -1117,32 +1117,81 @@ function downloadBlob(blob, filename) {
   const download = document.createElement('a');
   download.href = url;
   download.download = filename;
+  download.style.display = 'none';
+  document.body.append(download);
   download.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  download.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}
+async function saveExport({ filename, description, mimeType, extension, loadBlob }) {
+  let handle = null;
+  if (typeof window.showSaveFilePicker === 'function') {
+    try {
+      handle = await window.showSaveFilePicker({
+        suggestedName: filename,
+        types: [{ description, accept: { [mimeType]: [extension] } }],
+      });
+    } catch (error) {
+      if (error?.name === 'AbortError') return;
+    }
+  }
+  if (handle) {
+    let writable;
+    try {
+      const blob = await loadBlob();
+      writable = await handle.createWritable();
+      await writable.write(blob);
+      await writable.close();
+      showActivity('Saved ' + (handle.name || filename), 'notice');
+      return;
+    } catch (error) {
+      await writable?.abort?.().catch(() => {});
+      throw error;
+    }
+  }
+  const blob = await loadBlob();
+  downloadBlob(blob, filename);
+  showActivity('Downloaded ' + filename, 'notice');
 }
 byId('export-html').onclick = async () => {
   closeMenu();
   try {
-    const response = await fetch(endpoint('export.html'));
-    if (!response.ok) throw new Error('HTML export unavailable');
-    downloadBlob(await response.blob(), 'contextarium-explainer.html');
+    await saveExport({
+      filename: 'contextarium-explainer.html',
+      description: 'Contextarium playable HTML',
+      mimeType: 'text/html',
+      extension: '.html',
+      loadBlob: async () => {
+        const response = await fetch(endpoint('export.html'));
+        if (!response.ok) throw new Error('HTML export unavailable');
+        return response.blob();
+      },
+    });
   } catch (error) { showActivity(error.message, 'error'); }
 };
 byId('export').onclick = async () => {
   closeMenu();
   try {
-    if (standaloneDoc) {
-      const payload = {
-        format: 'contextarium-workspace', version: 1,
-        compositions: [...items.values()],
-        ...(beats.length ? { beats } : {}),
-        ...(links.length ? { links } : {}),
-      };
-      return downloadBlob(new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' }), 'contextarium-workspace.json');
-    }
-    const response = await fetch(endpoint('export'));
-    if (!response.ok) throw new Error('Export unavailable');
-    downloadBlob(await response.blob(), 'contextarium-workspace.json');
+    await saveExport({
+      filename: 'contextarium-workspace.json',
+      description: 'Contextarium workspace JSON',
+      mimeType: 'application/json',
+      extension: '.json',
+      loadBlob: async () => {
+        if (standaloneDoc) {
+          const payload = {
+            format: 'contextarium-workspace', version: 1,
+            compositions: [...items.values()],
+            ...(beats.length ? { beats } : {}),
+            ...(links.length ? { links } : {}),
+          };
+          return new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+        }
+        const response = await fetch(endpoint('export'));
+        if (!response.ok) throw new Error('Export unavailable');
+        return response.blob();
+      },
+    });
   } catch (error) { showActivity(error.message, 'error'); }
 };
 byId('import').onclick = () => { closeMenu(); byId('file').click(); };

@@ -115,6 +115,46 @@ test('browser renders both scenes, publishes without stealing the camera, and cl
       const standaloneHtml = await (await fetch(demo.url + 'export.html')).text();
       const standalonePath = join(dir, 'explainer.html');
       await writeFile(standalonePath, standaloneHtml, 'utf8');
+      // Verify both export menu buttons: fallback download toast (embedded iframe) and showSaveFilePicker + cancel.
+      await evaluate(`(() => {
+        window.exportLog = [];
+        const origClick = HTMLAnchorElement.prototype.click;
+        HTMLAnchorElement.prototype.click = function () {
+          if (this.download) window.exportLog.push({ kind: 'download', filename: this.download, attached: this.isConnected });
+          else origClick.call(this);
+        };
+        window.showSaveFilePicker = async () => { throw new DOMException('Blocked in subframe', 'SecurityError'); };
+        document.querySelector('#export-html').click();
+      })()`);
+      await eventually(() => evaluate("document.querySelector('#status').textContent === 'Downloaded contextarium-explainer.html'"), 'HTML export feedback');
+      await evaluate("document.querySelector('#export').click()");
+      await eventually(() => evaluate("document.querySelector('#status').textContent === 'Downloaded contextarium-workspace.json'"), 'JSON export feedback');
+      assert.deepEqual(await evaluate('window.exportLog'), [
+        { kind: 'download', filename: 'contextarium-explainer.html', attached: true },
+        { kind: 'download', filename: 'contextarium-workspace.json', attached: true },
+      ]);
+      await evaluate(`(() => {
+        window.savedBytes = null;
+        window.showSaveFilePicker = async () => ({
+          name: 'picked-workspace.json',
+          async createWritable() {
+            return {
+              async write(blob) { window.savedBytes = await blob.text(); },
+              async close() {},
+              async abort() {},
+            };
+          },
+        });
+        document.querySelector('#export').click();
+      })()`);
+      await eventually(() => evaluate("document.querySelector('#status').textContent === 'Saved picked-workspace.json'"), 'Save picker feedback');
+      assert.equal(JSON.parse(await evaluate('window.savedBytes')).format, 'contextarium-workspace');
+      await evaluate(`(() => {
+        window.showSaveFilePicker = async () => { throw new DOMException('Cancelled', 'AbortError'); };
+        document.querySelector('#export').click();
+      })()`);
+      await wait(60);
+      assert.equal(await evaluate("document.querySelector('#status').textContent"), 'Saved picked-workspace.json');
       await eventually(() => present('#activity[data-kind="idle"]'), 'quiet canvas while idle');
       await screenshot('relay-overview');
       const step = await evaluate(`(() => {

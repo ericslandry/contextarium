@@ -232,7 +232,16 @@ export async function startWorkspaceServer({ workspace, activity, onImport, onPr
         emit(response, { type: 'status', ...currentActivity, kind: currentActivity.kind === 'busy' ? 'busy' : 'idle' });
         return;
       }
-      if (request.method === 'GET' && route === 'export') return json(response, 200, workspace.export());
+      if (request.method === 'GET' && route === 'export') {
+        response.writeHead(200, {
+          'Content-Type': 'application/json; charset=utf-8',
+          'Cache-Control': 'no-store',
+          'Content-Disposition': 'attachment; filename="contextarium-workspace.json"',
+          'X-Content-Type-Options': 'nosniff',
+          'Referrer-Policy': 'no-referrer',
+        });
+        return response.end(JSON.stringify(workspace.export(), null, 2));
+      }
       if (request.method === 'GET' && route === 'export.html') {
         const html = await exportStandaloneHtml(workspace.export());
         response.writeHead(200, {
