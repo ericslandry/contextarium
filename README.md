@@ -14,9 +14,12 @@
 
 **In GitHub Copilot Desktop** (each shortcut uses GitHub's official `github.com/copilot/app/launch` link and only pre-fills the form or draft — nothing installs or runs until you confirm):
 
-1. **Add the marketplace** `ericslandry/contextarium` under **Customize → Add → Manage marketplaces** — or [pre-fill it in Copilot Desktop ↗](https://github.com/copilot/app/launch?open=ghapp%3A%2F%2Fplugins%2Fmarketplace%2Fadd%3Fsource%3Dericslandry%252Fcontextarium).
-2. **Install `contextarium`** from the marketplace (or click **Refresh catalog → Update** if already installed) — or [open the install prompt ↗](https://github.com/copilot/app/launch?open=ghapp%3A%2F%2Fplugins%2Finstall%3Fsource%3Dcontextarium%2540contextarium).
-3. **Run your first prompt** in a fresh session — or [open a draft chat ↗](https://github.com/copilot/app/launch?open=ghapp%3A%2F%2Fsession%2Fnew%3Fprompt%3D%252Fcx-brief%2520how%2520OAuth%2520PKCE%2520works) and press **Enter**:
+1. **Add the marketplace** `ericslandry/contextarium` under **Customize → Add → Manage marketplaces**.
+   - Or [pre-fill it in Copilot Desktop ↗](https://github.com/copilot/app/launch?open=ghapp%3A%2F%2Fplugins%2Fmarketplace%2Fadd%3Fsource%3Dericslandry%252Fcontextarium)
+2. **Install `contextarium`** from the marketplace (or click **Refresh catalog → Update** if already installed).
+   - Or [open the install prompt ↗](https://github.com/copilot/app/launch?open=ghapp%3A%2F%2Fplugins%2Finstall%3Fsource%3Dcontextarium%2540contextarium)
+3. **Run your first prompt** in a fresh session:
+   - Or [open a draft chat ↗](https://github.com/copilot/app/launch?open=ghapp%3A%2F%2Fsession%2Fnew%3Fprompt%3D%252Fcx-brief%2520how%2520OAuth%2520PKCE%2520works) and press **Enter**
 
 ```text
 /cx-brief how OAuth PKCE works
