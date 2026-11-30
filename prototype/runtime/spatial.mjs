@@ -54,6 +54,8 @@ let playTimer = 0;
 let audioSyncFrame = 0;
 let narrationMuted = false;
 let speechToken = 0;
+let activeUtterance = null;
+let speechKeepAlive = 0;
 const narrationAudio = narrationConfig?.src && Array.isArray(narrationConfig.beats) && narrationConfig.beats.length
   ? Object.assign(new Audio(narrationConfig.src), { preload: 'auto' })
   : null;
@@ -295,6 +297,9 @@ function syncFollowButton() {
 
 function stopSpeech() {
   speechToken++;
+  clearInterval(speechKeepAlive);
+  speechKeepAlive = 0;
+  activeUtterance = null;
   if (speechNarration) window.speechSynthesis.cancel();
 }
 
@@ -448,13 +453,13 @@ function startSpeechBeat(index) {
   const beat = beats[index];
   const spoken = (beat?.narration || beat?.caption || '').trim();
   if (!beat || !spoken) return false;
+  beatIndex = index;
+  if (beat.id === null) overview(true, true);
+  else focus(beat.id, true);
   clearTimeout(playTimer);
   playTimer = 0;
   stopSpeech();
   const token = speechToken;
-  beatIndex = index;
-  if (beat.id === null) overview(true, true);
-  else focus(beat.id, true);
   beatDetached = false;
   playing = true;
   beatPlay.setAttribute('aria-pressed', 'true');
@@ -467,8 +472,17 @@ function startSpeechBeat(index) {
   story.classList.add('playing');
   updateStory();
   const utterance = new SpeechSynthesisUtterance(spoken);
+  activeUtterance = utterance;
+  let started = false;
+  let finished = false;
   const finish = () => {
-    if (token !== speechToken || !playing) return;
+    if (finished || token !== speechToken || !playing) return;
+    finished = true;
+    clearTimeout(playTimer);
+    playTimer = 0;
+    clearInterval(speechKeepAlive);
+    speechKeepAlive = 0;
+    if (activeUtterance === utterance) activeUtterance = null;
     if (beatIndex < beats.length - 1) {
       playTimer = setTimeout(() => {
         playTimer = 0;
@@ -478,9 +492,31 @@ function startSpeechBeat(index) {
       stopPlayback();
     }
   };
+  utterance.onstart = () => {
+    if (token !== speechToken || !playing) return;
+    started = true;
+    clearTimeout(playTimer);
+    playTimer = 0;
+    clearInterval(speechKeepAlive);
+    speechKeepAlive = setInterval(() => {
+      if (token !== speechToken || !playing) {
+        clearInterval(speechKeepAlive);
+        speechKeepAlive = 0;
+        return;
+      }
+      if (window.speechSynthesis.paused) window.speechSynthesis.resume();
+    }, 5000);
+  };
   utterance.onend = finish;
   utterance.onerror = finish;
   window.speechSynthesis.speak(utterance);
+  // If browser speech never starts (e.g. no voices or blocked), fall back to timed advance.
+  playTimer = setTimeout(() => {
+    playTimer = 0;
+    if (!started && !finished && token === speechToken && playing && !window.speechSynthesis.speaking) {
+      finish();
+    }
+  }, Math.max(3000, estMs));
   return true;
 }
 

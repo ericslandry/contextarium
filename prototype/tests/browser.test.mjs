@@ -402,21 +402,28 @@ test('browser renders both scenes, publishes without stealing the camera, and cl
       await evaluate("document.querySelector('#beat-play').click()");
       assert.equal(await evaluate("document.querySelector('#beat-play').getAttribute('aria-pressed')"), 'false');
 
-      // Open the browser-speech standalone HTML offline and verify mute toggle + speechSynthesis playback.
+      // Open the browser-speech standalone HTML offline and verify mute toggle + speechSynthesis auto-advance.
       await rpc('Page.navigate', { url: pathToFileURL(speechPath).href });
       await eventually(() => present('#surface-relay'), 'browser-speech standalone HTML renders offline');
       assert.equal(await evaluate("document.querySelector('#beat-mute').hidden"), false);
       await evaluate(`(() => {
         window.spoken = [];
+        window.utterances = [];
         window.cancelled = 0;
-        const origSpeak = window.speechSynthesis.speak.bind(window.speechSynthesis);
-        window.speechSynthesis.speak = utt => { window.spoken.push(utt.text); };
+        window.speechSynthesis.speak = utt => {
+          window.spoken.push(utt.text);
+          window.utterances.push(utt);
+        };
         window.speechSynthesis.cancel = () => { window.cancelled++; };
-        void origSpeak;
         document.querySelector('#beat-play').click();
       })()`);
       assert.equal(await evaluate('window.spoken.length'), 1);
       assert.match(await evaluate('window.spoken[0]'), /ordinary chat/i);
+      // Completing utterance 1 must automatically advance Play to beat 2 and speak beat 2.
+      await evaluate('window.utterances[0].onstart?.(); window.utterances[0].onend?.();');
+      await eventually(() => evaluate("document.querySelector('#beat-index').textContent === '2 / 5'"), 'speech playback advances to beat 2');
+      await eventually(() => evaluate('window.spoken.length === 2'), 'speech playback speaks beat 2');
+      assert.match(await evaluate('window.spoken[1]'), /Zooming inside one turn/i);
       await evaluate("document.querySelector('#beat-mute').click()");
       assert.equal(await evaluate("document.querySelector('#beat-mute').getAttribute('aria-pressed')"), 'true');
       assert.ok((await evaluate('window.cancelled')) >= 1);
