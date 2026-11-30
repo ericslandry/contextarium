@@ -453,6 +453,7 @@ function startSpeechBeat(index) {
   const beat = beats[index];
   const spoken = (beat?.narration || beat?.caption || '').trim();
   if (!beat || !spoken) return false;
+  const wasSpeaking = Boolean(activeUtterance || window.speechSynthesis.speaking || window.speechSynthesis.pending);
   beatIndex = index;
   if (beat.id === null) overview(true, true);
   else focus(beat.id, true);
@@ -509,7 +510,11 @@ function startSpeechBeat(index) {
   };
   utterance.onend = finish;
   utterance.onerror = finish;
-  window.speechSynthesis.speak(utterance);
+  const speakNow = () => {
+    if (token === speechToken && playing) window.speechSynthesis.speak(utterance);
+  };
+  if (wasSpeaking) setTimeout(speakNow, 40);
+  else speakNow();
   // If browser speech never starts (e.g. no voices or blocked), fall back to timed advance.
   playTimer = setTimeout(() => {
     playTimer = 0;
@@ -1137,8 +1142,8 @@ window.addEventListener('keydown', event => {
   if (event.key === '+' || event.key === '=') zoomBy(1.3);
   if (event.key === '-') zoomBy(1 / 1.3);
   if (event.key === 'Home') overview();
-  if (event.key === '[' && beats.length && beatIndex > 0) { goToBeat(beatIndex - 1); event.preventDefault(); }
-  if (event.key === ']' && beats.length && beatIndex < beats.length - 1) { goToBeat(beatIndex < 0 ? 0 : beatIndex + 1); event.preventDefault(); }
+  if (event.key === '[' && beats.length && beatIndex > 0) { goToBeat(beatIndex - 1, { keepPlaying: playing }); event.preventDefault(); }
+  if (event.key === ']' && beats.length && beatIndex < beats.length - 1) { goToBeat(beatIndex < 0 ? 0 : beatIndex + 1, { keepPlaying: playing }); event.preventDefault(); }
 });
 window.addEventListener('keyup', event => { if (event.code === 'Space') space = false; });
 window.addEventListener('blur', () => { space = false; pendingDrag = undefined; });
@@ -1385,9 +1390,9 @@ beatMute.onclick = () => {
     }
   }
 };
-beatPrev.onclick = () => goToBeat(beatIndex - 1);
-beatNext.onclick = () => goToBeat(beatIndex < 0 ? 0 : beatIndex + 1);
-beatCurrent.onclick = () => goToBeat(beatIndex >= 0 ? beatIndex : 0);
+beatPrev.onclick = () => goToBeat(beatIndex - 1, { keepPlaying: playing });
+beatNext.onclick = () => goToBeat(beatIndex < 0 ? 0 : beatIndex + 1, { keepPlaying: playing });
+beatCurrent.onclick = () => goToBeat(beatIndex >= 0 ? beatIndex : 0, { keepPlaying: playing });
 byId('scene').onchange = () => { closeMenu(); post('demo', { action: byId('scene').value }).catch(error => showActivity(error.message, 'error')); };
 byId('demo-update').onclick = () => { closeMenu(); post('demo', { action: 'update' }).catch(error => showActivity(error.message, 'error')); };
 updateHistory();

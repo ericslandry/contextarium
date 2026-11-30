@@ -399,6 +399,12 @@ test('browser renders both scenes, publishes without stealing the camera, and cl
       await eventually(() => evaluate("document.querySelector('#beat-index').textContent === '2 / 5'"), 'speech playback advances to beat 2');
       await eventually(() => evaluate('window.spoken.length === 2'), 'speech playback speaks beat 2');
       assert.match(await evaluate('window.spoken[1]'), /Zooming inside one turn/i);
+      // Clicking Next mid-speech must keep playing and immediately start speaking beat 3.
+      await evaluate("document.querySelector('#beat-next').click()");
+      assert.equal(await evaluate("document.querySelector('#beat-index').textContent"), '3 / 5');
+      assert.equal(await evaluate("document.querySelector('#beat-play').getAttribute('aria-pressed')"), 'true');
+      await eventually(() => evaluate('window.spoken.length === 3'), 'clicking Next mid-speech speaks beat 3');
+      assert.match(await evaluate('window.spoken[2]'), /backlog/i);
       await evaluate("document.querySelector('#beat-mute').click()");
       assert.equal(await evaluate("document.querySelector('#beat-mute').getAttribute('aria-pressed')"), 'true');
       assert.ok((await evaluate('window.cancelled')) >= 1);
