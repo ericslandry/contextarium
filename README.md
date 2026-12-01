@@ -80,7 +80,7 @@ The canvas starts empty with automatic composition paused. Drive it naturally in
 | **`/cx-pr`** `[number\|url]` | **0 AI** | Watch a PR live: commits, failures-first CI checks, inline comments, and expandable diffs. |
 | **`/cx-bridge`** `[on\|off \| list \| run <name> \| <cli> <goal>]` | **0 AI** | Save/run persistent `.bridge.json` CLI watchers with auto-reconnect and built-in `graph`, `table`, or `timeline` + ontology renderers. |
 | **`/cx-narrate`** `[file.html]` | **0 AI** | Auto-export the live canvas (or take an HTML file) and embed synced neural MP3 voice narration. |
-| **`/contextarium:feedback`** `[file] <details>` | Chat | Draft or file a bug report or feature request. |
+| **`/cx-feedback`** `[file] <details>` | Chat | Draft or file a bug report or feature request. |
 
 ---
 

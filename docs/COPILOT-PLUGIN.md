@@ -1,6 +1,6 @@
 # Contextarium for GitHub Copilot Canvas
 
-Contextarium (`contextarium@contextarium`, currently `0.5.27`) bundles the spatial canvas runtime and `/cx*` skills directly in the plugin package, so the [GitHub Copilot app](https://github.com/github/app) ([docs](https://docs.github.com/en/copilot/how-tos/github-copilot-app)) loads everything with no separate checkout or build.
+Contextarium (`contextarium@contextarium`, currently `0.5.28`) bundles the spatial canvas runtime and `/cx*` skills directly in the plugin package, so the [GitHub Copilot app](https://github.com/github/app) ([docs](https://docs.github.com/en/copilot/how-tos/github-copilot-app)) loads everything with no separate checkout or build.
 
 ## Install or update in the GitHub Copilot app
 
@@ -31,7 +31,7 @@ Contextarium bundles focused slash skills under `contextarium` (fuzzy-matched in
 
 ## Share feedback
 
-Use `/contextarium:feedback <details>` in the Copilot app to draft a bug report or improvement in chat. Use `/contextarium:feedback file <details>` when you want Copilot to file the issue in the Contextarium repository.
+Use `/cx-feedback <details>` in the GitHub Copilot app to draft a bug report or improvement in chat. Use `/cx-feedback file <details>` when you want Copilot to file the issue in the Contextarium repository.
 
 ## Composition failures & diagnostics
 

@@ -1,5 +1,5 @@
 
-const ignoredCommands = /^\/(?:contextarium[:/])?(?:feedback|cx(?:-(?:brief|lab|compare|pr|bridge|narrate))?)(?:\s|$)/i;
+const ignoredCommands = /^\/(?:contextarium[:/])?(?:feedback|cx(?:-(?:brief|lab|compare|pr|bridge|narrate|feedback))?)(?:\s|$)/i;
 const visualRequestCue = /\b(visuali[sz]e|diagram|map out|walk me through|flowchart|architecture|compare|comparison|trade-?offs?|contrast|simulate|model|graph|chart|timeline|breakdown|illustrate)\b/i;
 const tablePattern = /^\s*\|.+\|\s*\r?\n\s*\|[\s:-]+\|/m;
 const diagramPattern = /```mermaid\b|[─│┌┐└┘├┤┬┴┼→←↔⇒⇐]{3,}/;

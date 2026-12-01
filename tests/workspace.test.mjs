@@ -134,8 +134,9 @@ test('coalescing publishes the current intent while foreground remains responsiv
     throw new Error('Timed out');
   };
   coordinator.configure(true);
-  coordinator.observe({ user: '/contextarium:feedback file The canvas loses focus' });
-  coordinator.observe({ user: '/contextarium/feedback The canvas is difficult to navigate' });
+  coordinator.observe({ user: '/cx-feedback file The canvas loses focus' });
+  coordinator.observe({ user: '/contextarium:cx-feedback The canvas is difficult to navigate' });
+  coordinator.observe({ user: '/contextarium/feedback Legacy feedback command' });
   coordinator.observe({ user: 'first' });
   coordinator.observe({ user: 'second' });
   await until(() => jobs.length === 1);
