@@ -84,4 +84,6 @@ The canvas starts empty with automatic composition paused. Drive it naturally in
 
 ---
 
+Spatial UX inspired by Intuition Machine's [Who Holds the Loop](https://intuitionmachine.com/explainers/Who%20Holds%20the%20Loop/index.html).
+
 [Plugin Guide](docs/COPILOT-PLUGIN.md) · [Architecture](docs/ARCHITECTURE.md) · [Security](SECURITY.md) · [Roadmap](docs/ROADMAP.md) · [MIT License](LICENSE)
