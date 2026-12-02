@@ -306,6 +306,18 @@ test('browser supports lifecycle linked-brushing bus, semantic CSS tokens, and p
       await browser.evaluate("document.querySelector('#jump-sel').click()");
       assert.equal(await browser.evaluate("document.querySelector('#rx').textContent"), 'item-99');
 
+      // Human curation controls report pinnedIds and dismissedIds passively over /presentation.
+      await browser.evaluate("document.querySelector('#surface-sender .curation-pin').click()");
+      await browser.evaluate("document.querySelector('#surface-boxed-below .curation-dismiss').click()");
+      assert.equal(await browser.evaluate("document.querySelector('#surface-sender').dataset.pinned"), 'true');
+      assert.equal(await browser.evaluate("document.querySelector('#surface-boxed-below').dataset.dismissed"), 'true');
+      const curationState = await poll(async () => {
+        const res = await apiRequest(bridge.url, bridge.token, 'workspace');
+        return res.presentation?.pinnedIds?.includes('sender') && res.presentation?.dismissedIds?.includes('boxed-below') ? res.presentation : null;
+      }, 'pinnedIds and dismissedIds reported passively over presentation');
+      assert.deepEqual(curationState.pinnedIds, ['sender']);
+      assert.deepEqual(curationState.dismissedIds, ['boxed-below']);
+
       // Passive render diagnostics report script-error, css-error, overflow, and missing-focus-target back to GET /api/workspace.
       const diagResponse = await poll(async () => {
         const snap = await apiRequest(bridge.url, bridge.token, 'workspace');

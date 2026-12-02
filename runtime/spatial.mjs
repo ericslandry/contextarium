@@ -28,6 +28,8 @@ const motion = matchMedia('(prefers-reduced-motion: reduce)');
 const drawBackdrop = createBackdrop(byId('backdrop'));
 const items = new Map();
 const mounted = new Map();
+const pinnedIds = new Set();
+const dismissedIds = new Set();
 const bus = new Map();
 const scriptErrors = new Map();
 const cssErrors = new Map();
@@ -370,7 +372,17 @@ function report() {
     const { width, height } = viewport.getBoundingClientRect();
     const diagnostics = collectDiagnostics();
     lastReportedDiagCount = diagnostics.length;
-    post('presentation', { ...camera, width, height, selection: selected, epoch, follow, diagnostics }).catch(() => {});
+    post('presentation', {
+      ...camera,
+      width,
+      height,
+      selection: selected,
+      epoch,
+      follow,
+      diagnostics,
+      pinnedIds: [...pinnedIds],
+      dismissedIds: [...dismissedIds],
+    }).catch(() => {});
   }, 70);
 }
 
@@ -985,6 +997,65 @@ function fitOverflowHeights() {
   return changed;
 }
 
+function syncCurationState(id, entry) {
+  if (!entry) return;
+  const pinned = pinnedIds.has(id);
+  const dismissed = dismissedIds.has(id);
+  if (pinned) entry.node.dataset.pinned = 'true';
+  else delete entry.node.dataset.pinned;
+  if (dismissed) entry.node.dataset.dismissed = 'true';
+  else delete entry.node.dataset.dismissed;
+  if (entry.pinBtn) {
+    entry.pinBtn.setAttribute('aria-pressed', String(pinned));
+    entry.pinBtn.title = pinned ? 'Unpin panel' : 'Pin panel (keep during updates)';
+  }
+  if (entry.dismissBtn) {
+    entry.dismissBtn.setAttribute('aria-pressed', String(dismissed));
+    entry.dismissBtn.title = dismissed ? 'Restore dismissed panel' : 'Dismiss panel (flag for removal on next update)';
+  }
+}
+
+function buildCurationBar(id) {
+  if (standaloneDoc) return null;
+  const bar = document.createElement('div');
+  bar.className = 'composition-curation';
+  bar.setAttribute('data-no-pan', '');
+  const pinBtn = document.createElement('button');
+  pinBtn.type = 'button';
+  pinBtn.className = 'curation-pin';
+  pinBtn.textContent = 'Pin';
+  pinBtn.setAttribute('aria-label', 'Pin panel');
+  pinBtn.setAttribute('aria-pressed', 'false');
+  pinBtn.addEventListener('click', event => {
+    event.stopPropagation();
+    if (pinnedIds.has(id)) pinnedIds.delete(id);
+    else {
+      pinnedIds.add(id);
+      dismissedIds.delete(id);
+    }
+    syncCurationState(id, mounted.get(id));
+    report();
+  });
+  const dismissBtn = document.createElement('button');
+  dismissBtn.type = 'button';
+  dismissBtn.className = 'curation-dismiss';
+  dismissBtn.textContent = '×';
+  dismissBtn.setAttribute('aria-label', 'Dismiss panel');
+  dismissBtn.setAttribute('aria-pressed', 'false');
+  dismissBtn.addEventListener('click', event => {
+    event.stopPropagation();
+    if (dismissedIds.has(id)) dismissedIds.delete(id);
+    else {
+      dismissedIds.add(id);
+      pinnedIds.delete(id);
+    }
+    syncCurationState(id, mounted.get(id));
+    report();
+  });
+  bar.append(pinBtn, dismissBtn);
+  return { bar, pinBtn, dismissBtn };
+}
+
 function applyMount(item, { animate = false } = {}) {
   let entry = mounted.get(item.id);
   const created = !entry;
@@ -994,12 +1065,26 @@ function applyMount(item, { animate = false } = {}) {
     node.className = 'composition';
     node.id = 'surface-' + item.id;
     root.className = 'composition-surface';
+    const curation = buildCurationBar(item.id);
     node.append(root);
+    if (curation) node.append(curation.bar);
     world.append(node);
-    entry = { node, root, source: null, lod: null, fittedHeight: item.height, justCreated: true, dispose: () => {} };
+    entry = {
+      node,
+      root,
+      curationBar: curation?.bar ?? null,
+      pinBtn: curation?.pinBtn ?? null,
+      dismissBtn: curation?.dismissBtn ?? null,
+      source: null,
+      lod: null,
+      fittedHeight: item.height,
+      justCreated: true,
+      dispose: () => {},
+    };
     mounted.set(item.id, entry);
   }
   const { node, root } = entry;
+  syncCurationState(item.id, entry);
   const sourceChanged = !(entry.source?.html === item.html && entry.source.css === item.css && entry.source.js === item.js);
   const heightChanged = entry.source?.height !== item.height || entry.source?.width !== item.width;
   if (created || sourceChanged || heightChanged) entry.fittedHeight = item.height;
@@ -1027,7 +1112,8 @@ function applyMount(item, { animate = false } = {}) {
 
   entry.dispose();
   entry.source = item;
-  node.replaceChildren(root);
+  if (entry.curationBar) node.replaceChildren(root, entry.curationBar);
+  else node.replaceChildren(root);
   root.innerHTML = item.html;
   const controller = new AbortController();
   const cleanup = [];
@@ -1088,6 +1174,8 @@ function applyMount(item, { animate = false } = {}) {
 function remove(id, { animate = false } = {}) {
   scriptErrors.delete(id);
   cssErrors.delete(id);
+  pinnedIds.delete(id);
+  dismissedIds.delete(id);
   const entry = mounted.get(id);
   if (entry) {
     entry.dispose();
@@ -1108,6 +1196,10 @@ function remove(id, { animate = false } = {}) {
 
 function reconcile(snapshot) {
   const changedGeneration = generation !== snapshot.generation;
+  if (changedGeneration) {
+    pinnedIds.clear();
+    dismissedIds.clear();
+  }
   generation = snapshot.generation;
   revision = snapshot.revision;
   world.classList.remove('animated');

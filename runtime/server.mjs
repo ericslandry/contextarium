@@ -53,6 +53,21 @@ function isPresentation(value) {
     value.zoom > 0 && (value.selection == null || typeof value.selection === 'string');
 }
 
+function sanitizeIdList(value) {
+  if (!Array.isArray(value)) return [];
+  const seen = new Set();
+  const result = [];
+  for (const entry of value) {
+    if (typeof entry !== 'string') continue;
+    const clean = entry.trim().slice(0, 80);
+    if (!clean || seen.has(clean)) continue;
+    seen.add(clean);
+    result.push(clean);
+    if (result.length >= 80) break;
+  }
+  return result;
+}
+
 function sanitizeDiagnostics(value) {
   if (!Array.isArray(value)) return [];
   const validKinds = new Set(['script-error', 'css-error', 'missing-focus-target', 'overflow']);
@@ -319,7 +334,15 @@ export async function startWorkspaceServer({ workspace, activity, onImport, onPr
         if (!isPresentation(value)) return json(response, 400, { error: 'Invalid presentation state' });
         if (!view.presentation || value.epoch >= view.presentation.epoch) {
           const { x, y, zoom, width, height, selection, epoch, follow } = value;
-          view.presentation = { x, y, zoom, width, height, selection: selection?.slice(0, 80) ?? null, epoch, follow, rendererId };
+          const pinnedIds = sanitizeIdList(value.pinnedIds);
+          const dismissedIds = sanitizeIdList(value.dismissedIds);
+          view.presentation = {
+            x, y, zoom, width, height,
+            selection: selection?.slice(0, 80) ?? null,
+            epoch, follow, rendererId,
+            ...(pinnedIds.length ? { pinnedIds } : {}),
+            ...(dismissedIds.length ? { dismissedIds } : {}),
+          };
           latestPresentation = view.presentation;
           if (value.diagnostics !== undefined) latestDiagnostics = sanitizeDiagnostics(value.diagnostics);
           onPresentation(view.presentation);

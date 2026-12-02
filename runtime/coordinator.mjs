@@ -5,17 +5,26 @@ const tablePattern = /^\s*\|.+\|\s*\r?\n\s*\|[\s:-]+\|/m;
 const diagramPattern = /```mermaid\b|[─│┌┐└┘├┤┬┴┼→←↔⇒⇐]{3,}/;
 const structuredCue = /\b(pros?\b[\s\S]*\bcons?\b|trade-?offs?|versus|\bvs\.?\b|step\s+\d|tick\s+\d|stage\s+\d|phase\s+\d|latency|throughput|bottleneck|backlog)\b/i;
 
-export function sanitizeCandidate(candidate, snapshot) {
+export function sanitizeCandidate(candidate, snapshot, { pinnedIds = null } = {}) {
   if (!candidate || typeof candidate !== 'object' || !Array.isArray(candidate.upsert) || !Array.isArray(candidate.remove)) {
     return { candidate, sanitized: null };
   }
+  const pinnedSet = Array.isArray(pinnedIds) && pinnedIds.length ? new Set(pinnedIds) : null;
+  const dropped = {};
+  let filteredRemove = candidate.remove;
+  if (pinnedSet) {
+    const blocked = candidate.remove.filter(id => pinnedSet.has(id));
+    if (blocked.length) {
+      filteredRemove = candidate.remove.filter(id => !pinnedSet.has(id));
+      dropped.pinnedRemoved = blocked;
+    }
+  }
   const nextIds = new Set((snapshot?.compositions ?? []).map(item => item.id));
-  for (const id of candidate.remove) nextIds.delete(id);
+  for (const id of filteredRemove) nextIds.delete(id);
   for (const item of candidate.upsert) {
     if (typeof item?.id === 'string' && item.id) nextIds.add(item.id);
   }
-  const next = { ...candidate };
-  const dropped = {};
+  const next = { ...candidate, remove: filteredRemove };
   if (next.focusId && !nextIds.has(next.focusId)) {
     next.focusId = null;
     dropped.focusId = candidate.focusId;
@@ -154,7 +163,9 @@ export class Coordinator {
       }, controller.signal, timing);
       composed = true;
       if (controller.signal.aborted) return;
-      const { candidate, sanitized } = sanitizeCandidate(rawCandidate, snapshot);
+      const { candidate, sanitized } = sanitizeCandidate(rawCandidate, snapshot, {
+        pinnedIds: activeRequest.kind === 'conversation' ? presentation?.pinnedIds : null,
+      });
       if (sanitized) timing.sanitized = sanitized;
       const result = this.workspace.commit(ticket, candidate, presentation);
       timing.publicationStatus = result.status;

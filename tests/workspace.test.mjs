@@ -882,3 +882,13 @@ test('named board store saves, lists, loads, deletes safely and rejects path tra
     await rm(dir, { recursive: true, force: true }).catch(() => {});
   }
 });
+
+test('sanitizeCandidate protects pinned panels from automatic removal', () => {
+  const { candidate: sanitizedWithPins, sanitized: pinMeta } = sanitizeCandidate(
+    { upsert: [], remove: ['pinned-a', 'normal-b'], focusId: null },
+    { compositions: [card('pinned-a'), card('normal-b')] },
+    { pinnedIds: ['pinned-a'] },
+  );
+  assert.deepEqual(sanitizedWithPins.remove, ['normal-b']);
+  assert.deepEqual(pinMeta.pinnedRemoved, ['pinned-a']);
+});

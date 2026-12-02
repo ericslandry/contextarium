@@ -384,6 +384,37 @@ dialog button { padding: 7px 12px; border: 1px solid var(--ct-line); background:
 dialog button:disabled { opacity: .45; cursor: default; }
 #export-submit:not(:disabled) { border-color: #f0b44c88; color: var(--ct-signal); }
 
+.composition[data-pinned="true"] {
+  outline: 1px solid color-mix(in srgb, var(--ct-accent) 55%, transparent);
+  outline-offset: 4px;
+  border-radius: 16px;
+}
+.composition[data-dismissed="true"] > .composition-surface {
+  opacity: 0.28;
+  filter: grayscale(0.6);
+  transition: opacity 180ms ease;
+}
+.composition-curation {
+  position: absolute; top: 8px; right: 8px; z-index: 6; display: flex; gap: 4px;
+  opacity: 0; pointer-events: none; transition: opacity 140ms ease;
+}
+.composition:hover > .composition-curation,
+.composition:focus-within > .composition-curation,
+.composition[data-pinned="true"] > .composition-curation,
+.composition[data-dismissed="true"] > .composition-curation {
+  opacity: 1; pointer-events: auto;
+}
+.composition-curation button {
+  min-width: 26px; height: 26px; padding: 0 7px; border-radius: 999px;
+  border: 1px solid var(--ct-border); background: color-mix(in srgb, var(--ct-surface) 92%, transparent);
+  color: var(--ct-fg-muted); font: 600 12px/1 var(--ct-mono); cursor: pointer;
+}
+.composition-curation button:hover { color: var(--ct-fg); border-color: var(--ct-accent); }
+.composition-curation button[aria-pressed="true"] {
+  color: var(--ct-accent); border-color: var(--ct-accent);
+  background: color-mix(in srgb, var(--ct-accent) 18%, var(--ct-surface));
+}
+
 #quick-jump {
   position: fixed; inset: 0; z-index: 40; display: flex; align-items: flex-start; justify-content: center;
   padding: min(14vh, 88px) 16px 16px; background: color-mix(in srgb, var(--ct-bg) 58%, transparent);

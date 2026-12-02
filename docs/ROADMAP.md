@@ -42,7 +42,7 @@ Follow this loop whenever running `/goal` against Track A:
 
 - [x] **A6. Spatial quick jump (`/` or `Ctrl+K`):** Add a lightweight, accessible keyboard-filterable quick-jump overlay in `runtime/spatial.mjs` and `runtime/environment.mjs` (triggered by `/` or `Ctrl+K`/`Cmd+K` outside text inputs, `Esc` to dismiss, arrows + `Enter` to focus any panel or Story Beat while preserving human camera precedence), with headless browser tests in `tests/stress-a11y.test.mjs`. *(Confirm later: shortcut feel and overlay styling.)*
 - [x] **A7. Better persistence & multi-board named snapshots:** Add a local host-side named board store (`runtime/boards.mjs`, stored under `~/.contextarium/boards/` with safe filenames and `0600` permissions, keeping workspace authority separate from browser presentation state) with save/switch/delete support in both VS Code (`contextarium.saveBoard`, `contextarium.switchBoard`, `@contextarium /boards`) and the Copilot app extension/loopback server, with full unit and integration tests. *(Confirm later: storage location `~/.contextarium/boards/`, naming UX, and retention defaults.)*
-- [ ] **A8. Human curation affordances (panel pin/dismiss signals):** Add subtle hover/focus pin and dismiss affordances on panels in `runtime/spatial.mjs` reported passively over `/presentation` (no browser-dispatched native operations), teaching the composer in `runtime/coordinator.mjs` and the authoring guide to respect pinned panels and handle dismissed items safely, with headless browser tests. *(Confirm later: confirm whether dismiss removes a panel immediately via host confirmation or flags it for the next composition.)*
+- [x] **A8. Human curation affordances (panel pin/dismiss signals):** Add subtle hover/focus pin and dismiss affordances on panels in `runtime/spatial.mjs` reported passively over `/presentation` (no browser-dispatched native operations), teaching the composer in `runtime/coordinator.mjs` and the authoring guide to respect pinned panels and handle dismissed items safely, with headless browser tests. *(Confirm later: confirm whether dismiss removes a panel immediately via host confirmation or flags it for the next composition.)*
 
 ### Wave 4: Drafts & boundary documentation (reversible)
 
@@ -73,15 +73,16 @@ Do **not** execute these during autonomous `/goal` runs:
 - **A5 (VS Code theme sync & walkthrough):** Added live SSE + `?theme=` support for `dark`, `light`, `high-contrast`, and `high-contrast-light` across `runtime/spatial.css`, `runtime/environment.mjs`, `runtime/spatial.mjs`, `vscode/controller.mjs`, and `vscode/extension.cjs`, plus a 3-step `contextarium.gettingStarted` walkthrough in `vscode/package.json`. Confirm Light/HC legibility and walkthrough wording in live VS Code.
 - **A6 (Spatial quick jump `/` & `Ctrl+K`):** Added an accessible keyboard-filterable `#quick-jump` palette in `runtime/index.html`, `runtime/spatial.css`, and `runtime/spatial.mjs` (filters Overview, visible panels, and Story Beats; arrows + Enter fly with human camera precedence; works in live sessions and exported offline HTML). Confirm shortcut feel and overlay styling.
 - **A7 (Multi-board named snapshots):** Added `runtime/boards.mjs` (`~/.contextarium/boards/<slug>.board.json`, `0600` permissions, traversal-safe slugs) wired into VS Code (`contextarium.saveBoard`, `contextarium.switchBoard`, `contextarium.deleteBoard`, `@contextarium /boards`) and the Copilot app extension (`manage_boards` action + `inspect_workspace.savedBoards`). Confirm `~/.contextarium/boards/` path and board naming UX.
+- **A8 (Human curation pin/dismiss signals):** Added subtle hover/focus `Pin` and `×` buttons on each live panel reported passively via `presentation.pinnedIds` and `presentation.dismissedIds` (no browser-initiated workspace mutations; dismissed panels dim cleanly and are undoable; automatic background curation protects pinned panels in `runtime/coordinator.mjs`, and `runtime/AUTHORING.md` instructs composers to preserve pinned panels and prune dismissed ones). Confirm whether passive dismiss dimming + composer pruning is the behavior you prefer over immediate removal.
 
 ---
 
 ## Autonomous checkpoint status
 
-- **State:** Running Track A (Wave 3)
-- **Last completed task:** `A7`
-- **Next task:** `A8`
-- **Last verified commit:** `747e18f` (A6)
+- **State:** Running Track A (Wave 3 complete, starting Wave 4)
+- **Last completed task:** `A8`
+- **Next task:** `A9`
+- **Last verified commit:** `eed1666` (A7)
 - **Active 5h recovery timer:** `c9d44261-1c76-4e2a-af12-b0dd0f11d009/task-1753` (5h one-shot)
 
 ---
