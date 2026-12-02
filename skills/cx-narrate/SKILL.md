@@ -18,4 +18,4 @@ Produce a self-contained playable HTML explainer with synced neural MP3 voice na
    - If the external bridge was previously disabled, call `configure_external_bridge({ enabled: false })` right after the export completes.
 3. **Synthesize and embed the neural MP3 narration:**
    - Locate `runtime/narrate.py` (sibling to `push.mjs` in the plugin package) and run `python "<narrateScript>" "<explainer.html>"` (or `--out "<target.html>"` when replacing/naming the output) under normal Copilot permissions.
-4. Report the final narrated HTML file path and narration duration concisely.
+4. Always include the **full absolute path** to the generated narrated HTML file in your reply (not just a relative filename) along with the narration duration.

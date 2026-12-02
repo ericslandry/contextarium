@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { readFile, writeFile } from 'node:fs/promises';
+import { resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
 import { listBridgeManifests, readActiveBridge, runBridge, saveBridgeManifest } from './bridges.mjs';
@@ -749,15 +750,15 @@ async function main() {
     return;
   }
   if (command === 'export-html') {
-    const out = rest[0] ?? 'contextarium-explainer.html';
+    const outPath = resolve(rest[0] ?? 'contextarium-explainer.html');
     const safeBase = assertLoopbackUrl(baseUrl);
     const response = await fetch(safeBase + '/export.html', {
       headers: { Authorization: 'Bearer ' + token },
     });
     if (!response.ok) throw new Error('HTML export failed (' + response.status + ')');
     const html = await response.text();
-    await writeFile(out, html, 'utf8');
-    console.log(JSON.stringify({ exported: out, bytes: Buffer.byteLength(html) }));
+    await writeFile(outPath, html, 'utf8');
+    console.log(JSON.stringify({ exported: outPath, bytes: Buffer.byteLength(html) }));
     return;
   }
   throw new Error('Unknown command: ' + command);

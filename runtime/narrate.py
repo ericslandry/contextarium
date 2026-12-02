@@ -211,7 +211,7 @@ def main(argv: list[str] | None = None) -> int:
     mp3_bytes, timeline = asyncio.run(stitch_beats(beats, args.voice, args.rate, args.gap))
 
     if html is not None:
-        out_html = args.out or args.input.with_name(args.input.stem + "-narrated.html")
+        out_html = (args.out or args.input.with_name(args.input.stem + "-narrated.html")).resolve()
         out_html.parent.mkdir(parents=True, exist_ok=True)
         if args.external_audio:
             mp3_path = out_html.with_name("narration.mp3")
@@ -223,7 +223,7 @@ def main(argv: list[str] | None = None) -> int:
         out_html.write_text(narrated_html, encoding="utf-8")
         print(f"Wrote {out_html} ({timeline['total']}s narration)", file=sys.stderr)
     else:
-        out_dir = args.out_dir or args.input.parent
+        out_dir = (args.out_dir or args.input.parent).resolve()
         out_dir.mkdir(parents=True, exist_ok=True)
         (out_dir / "narration.mp3").write_bytes(mp3_bytes)
         (out_dir / "timeline.json").write_text(json.dumps(timeline, indent=2), encoding="utf-8")
