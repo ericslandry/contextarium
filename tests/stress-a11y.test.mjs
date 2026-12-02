@@ -127,8 +127,11 @@ test('stress & a11y: 30-panel workspace performs cleanly in narrow 360px sidebar
     });
     const url = server.open('view');
     const dir = await mkdtemp(join(tmpdir(), 'contextarium-stress-'));
+    const ciLinuxFlags = process.platform === 'linux' && process.env.CI === 'true'
+      ? ['--no-sandbox', '--disable-dev-shm-usage']
+      : [];
     const browser = spawn(browserPath, ['--headless=new', '--disable-background-networking', '--no-first-run',
-      '--no-proxy-server', '--remote-debugging-port=0', '--user-data-dir=' + dir, 'about:blank'], { windowsHide: true, stdio: 'ignore' });
+      '--no-proxy-server', ...ciLinuxFlags, '--remote-debugging-port=0', '--user-data-dir=' + dir, 'about:blank'], { windowsHide: true, stdio: 'ignore' });
     const errors = [];
     browser.on('error', error => errors.push(error));
     let socket;
@@ -207,6 +210,20 @@ test('stress & a11y: 30-panel workspace performs cleanly in narrow 360px sidebar
 
       await evaluate("document.querySelector('#viewport').focus(); document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))");
       assert.equal(await evaluate("document.querySelector('#jump').value"), '');
+
+      // Spatial quick jump via '/' filters panels, focuses selection on Enter, and Ctrl+K / Escape dismisses cleanly.
+      await evaluate("document.querySelector('#viewport').focus(); window.dispatchEvent(new KeyboardEvent('keydown', { key: '/', bubbles: true }))");
+      assert.equal(await evaluate("document.querySelector('#quick-jump').hidden"), false);
+      await evaluate("const inp = document.querySelector('#quick-jump-input'); inp.value = 'node-14'; inp.dispatchEvent(new Event('input', { bubbles: true }));");
+      assert.equal(await evaluate("document.querySelectorAll('#quick-jump-list .qj-item').length"), 1);
+      await evaluate("document.querySelector('#quick-jump-input').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))");
+      assert.equal(await evaluate("document.querySelector('#quick-jump').hidden"), true);
+      assert.equal(await evaluate("document.querySelector('#jump').value"), 'node-14');
+      assert.equal(await evaluate("document.querySelector('#follow').getAttribute('aria-pressed')"), 'false');
+      await evaluate("window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true }))");
+      assert.equal(await evaluate("document.querySelector('#quick-jump').hidden"), false);
+      await evaluate("document.querySelector('#quick-jump-input').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))");
+      assert.equal(await evaluate("document.querySelector('#quick-jump').hidden"), true);
 
       // Live mutation churn on 30-panel scene: remove 5, add 5, verify exact cleanup count and link pruning.
       const removeIds = ['node-25', 'node-26', 'node-27', 'node-28', 'node-29'];

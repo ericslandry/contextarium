@@ -384,6 +384,47 @@ dialog button { padding: 7px 12px; border: 1px solid var(--ct-line); background:
 dialog button:disabled { opacity: .45; cursor: default; }
 #export-submit:not(:disabled) { border-color: #f0b44c88; color: var(--ct-signal); }
 
+#quick-jump {
+  position: fixed; inset: 0; z-index: 40; display: flex; align-items: flex-start; justify-content: center;
+  padding: min(14vh, 88px) 16px 16px; background: color-mix(in srgb, var(--ct-bg) 58%, transparent);
+  backdrop-filter: blur(6px);
+}
+.qj-box {
+  width: min(480px, 100%); max-height: min(68vh, 440px); display: flex; flex-direction: column;
+  background: var(--ct-surface); color: var(--ct-fg); border: 1px solid var(--ct-border);
+  border-radius: 12px; box-shadow: 0 24px 64px #0008; overflow: hidden;
+}
+.qj-head {
+  display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--ct-border);
+}
+#quick-jump-input {
+  flex: 1 1 auto; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--ct-fg);
+  font: 400 14px/1.4 var(--ct-body);
+}
+#quick-jump-input::placeholder { color: var(--ct-fg-muted); }
+.qj-hint {
+  font: 500 11px/1 var(--ct-mono); padding: 4px 6px; border-radius: 5px;
+  border: 1px solid var(--ct-border); color: var(--ct-fg-muted);
+}
+#quick-jump-list {
+  list-style: none; margin: 0; padding: 6px; overflow-y: auto; display: grid; gap: 2px;
+}
+.qj-item {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 8px 10px; border-radius: 8px; cursor: pointer; font-size: 13.5px; color: var(--ct-fg);
+}
+.qj-item:hover,
+.qj-item[aria-selected="true"] {
+  background: color-mix(in srgb, var(--ct-accent) 18%, transparent);
+}
+.qj-item[aria-selected="true"] { outline: 1px solid color-mix(in srgb, var(--ct-accent) 60%, transparent); }
+.qj-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.qj-kind {
+  flex: 0 0 auto; font: 500 10.5px/1 var(--ct-mono); letter-spacing: .08em; text-transform: uppercase;
+  padding: 3px 7px; border-radius: 999px; border: 1px solid var(--ct-border); color: var(--ct-fg-muted);
+}
+.qj-empty { padding: 14px 10px; text-align: center; color: var(--ct-fg-muted); font-size: 13px; }
+
 @media (max-width: 560px) {
   #canvas-controls { inset: 8px 8px auto; gap: 5px; font-size: 11px; }
   #canvas-controls :is(button, select) { padding-inline: 7px; }

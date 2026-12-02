@@ -68,7 +68,16 @@
     </nav>
     <div id="activity" data-kind="busy"><span class="activity-dot" aria-hidden="true"></span><span id="status" role="status">Connecting</span><span id="status-detail" hidden></span><span id="status-elapsed" hidden></span><button id="activity-action" type="button" hidden></button></div>
   </main>
-  <p id="navigation-hint" hidden>Drag or use the arrow keys to pan. Use the wheel or plus and minus keys to zoom. Turn on Select text to highlight text.</p>
+  <p id="navigation-hint" hidden>Drag or use the arrow keys to pan. Use the wheel or plus and minus keys to zoom. Press slash or Ctrl+K to quick-jump to any panel or Story Beat. Turn on Select text to highlight text.</p>
+  <div id="quick-jump" role="dialog" aria-modal="true" aria-label="Quick jump to panel or Story Beat" hidden>
+    <div class="qj-box">
+      <div class="qj-head">
+        <input id="quick-jump-input" type="search" autocomplete="off" spellcheck="false" placeholder="Jump to panel or Story Beat…" aria-label="Filter panels and Story Beats" aria-controls="quick-jump-list">
+        <kbd class="qj-hint" aria-hidden="true">Esc</kbd>
+      </div>
+      <ul id="quick-jump-list" role="listbox" aria-label="Matching destinations"></ul>
+    </div>
+  </div>
   <dialog id="trust">
     <form method="dialog">
       <h2>Open executable workspace?</h2>

@@ -1498,9 +1498,177 @@ byId('follow').onclick = () => {
 };
 const menu = byId('menu');
 const closeMenu = () => { menu.open = false; };
+const quickJump = byId('quick-jump');
+const quickJumpInput = byId('quick-jump-input');
+const quickJumpList = byId('quick-jump-list');
+let quickJumpEntries = [];
+let quickJumpActive = 0;
+
+function isEditableTarget(target) {
+  if (!(target instanceof Element)) return false;
+  if (target.closest('input, textarea, select, [contenteditable="true"], [contenteditable=""]')) return true;
+  return Boolean(target.isContentEditable);
+}
+
+function buildQuickJumpEntries(query) {
+  const q = String(query ?? '').trim().toLowerCase();
+  const entries = [];
+  if (!q || 'overview'.includes(q) || 'all panels'.includes(q)) {
+    entries.push({ kind: 'Overview', label: 'Overview (fit all panels)', search: 'overview all panels', run: () => overview() });
+  }
+  for (const item of items.values()) {
+    if (item.opacity <= 0) continue;
+    const hay = `${item.title} ${item.id}`.toLowerCase();
+    if (q && !hay.includes(q)) continue;
+    entries.push({
+      kind: 'Panel',
+      label: item.title || item.id,
+      id: item.id,
+      run: () => focus(item.id, true),
+    });
+  }
+  beats.forEach((beat, idx) => {
+    const targetTitle = beat.id ? (items.get(beat.id)?.title ?? beat.id) : 'Overview';
+    const label = `Beat ${idx + 1}: ${beat.caption || targetTitle}`;
+    const hay = `${label} ${targetTitle} ${beat.id ?? ''}`.toLowerCase();
+    if (q && !hay.includes(q)) return;
+    entries.push({
+      kind: 'Beat',
+      label,
+      beatIndex: idx,
+      run: () => goToBeat(idx),
+    });
+  });
+  return entries;
+}
+
+function renderQuickJump() {
+  if (!quickJumpList || !quickJumpInput) return;
+  quickJumpEntries = buildQuickJumpEntries(quickJumpInput.value);
+  quickJumpActive = Math.min(quickJumpActive, Math.max(0, quickJumpEntries.length - 1));
+  quickJumpList.replaceChildren();
+  if (!quickJumpEntries.length) {
+    const emptyRow = document.createElement('li');
+    emptyRow.className = 'qj-empty';
+    emptyRow.textContent = 'No matching panels or Story Beats.';
+    quickJumpList.append(emptyRow);
+    return;
+  }
+  quickJumpEntries.forEach((entry, idx) => {
+    const li = document.createElement('li');
+    li.className = 'qj-item';
+    li.role = 'option';
+    li.id = `qj-opt-${idx}`;
+    li.setAttribute('aria-selected', String(idx === quickJumpActive));
+    const titleSpan = document.createElement('span');
+    titleSpan.className = 'qj-title';
+    titleSpan.textContent = entry.label;
+    const kindSpan = document.createElement('span');
+    kindSpan.className = 'qj-kind';
+    kindSpan.textContent = entry.kind;
+    li.append(titleSpan, kindSpan);
+    li.addEventListener('pointerenter', () => {
+      if (quickJumpActive === idx) return;
+      quickJumpActive = idx;
+      syncQuickJumpSelection();
+    });
+    li.addEventListener('click', () => {
+      closeQuickJump({ restoreFocus: false });
+      entry.run();
+    });
+    quickJumpList.append(li);
+  });
+  syncQuickJumpSelection();
+}
+
+function syncQuickJumpSelection() {
+  if (!quickJumpList || !quickJumpInput) return;
+  const rows = quickJumpList.querySelectorAll('.qj-item');
+  rows.forEach((row, idx) => {
+    const active = idx === quickJumpActive;
+    row.setAttribute('aria-selected', String(active));
+    if (active) {
+      quickJumpInput.setAttribute('aria-activedescendant', row.id);
+      row.scrollIntoView({ block: 'nearest' });
+    }
+  });
+}
+
+function openQuickJump() {
+  if (!quickJump || !quickJumpInput) return;
+  closeMenu();
+  quickJump.hidden = false;
+  quickJumpInput.value = '';
+  quickJumpActive = 0;
+  renderQuickJump();
+  quickJumpInput.focus();
+}
+
+function closeQuickJump({ restoreFocus = true } = {}) {
+  if (!quickJump || quickJump.hidden) return;
+  quickJump.hidden = true;
+  if (restoreFocus) viewport.focus({ preventScroll: true });
+}
+
+if (quickJump && quickJumpInput) {
+  quickJump.addEventListener('pointerdown', event => {
+    if (event.target === quickJump) closeQuickJump();
+  });
+  quickJumpInput.addEventListener('input', () => {
+    quickJumpActive = 0;
+    renderQuickJump();
+  });
+  quickJumpInput.addEventListener('keydown', event => {
+    if (event.key === 'ArrowDown') {
+      event.preventDefault();
+      if (quickJumpEntries.length) {
+        quickJumpActive = (quickJumpActive + 1) % quickJumpEntries.length;
+        syncQuickJumpSelection();
+      }
+      return;
+    }
+    if (event.key === 'ArrowUp') {
+      event.preventDefault();
+      if (quickJumpEntries.length) {
+        quickJumpActive = (quickJumpActive - 1 + quickJumpEntries.length) % quickJumpEntries.length;
+        syncQuickJumpSelection();
+      }
+      return;
+    }
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      const targetEntry = quickJumpEntries[quickJumpActive];
+      if (targetEntry) {
+        closeQuickJump({ restoreFocus: false });
+        targetEntry.run();
+      }
+      return;
+    }
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      closeQuickJump();
+    }
+  });
+}
+
 window.addEventListener('pointerdown', event => { if (menu.open && !menu.contains(event.target)) closeMenu(); });
 window.addEventListener('keydown', event => {
+  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+    event.preventDefault();
+    if (quickJump && !quickJump.hidden) closeQuickJump();
+    else openQuickJump();
+    return;
+  }
+  if (event.key === '/' && !event.ctrlKey && !event.metaKey && !event.altKey && !isEditableTarget(event.target)) {
+    event.preventDefault();
+    openQuickJump();
+    return;
+  }
   if (event.key !== 'Escape') return;
+  if (quickJump && !quickJump.hidden) {
+    closeQuickJump();
+    return;
+  }
   if (menu.open) {
     closeMenu();
     menu.querySelector('summary')?.focus();
