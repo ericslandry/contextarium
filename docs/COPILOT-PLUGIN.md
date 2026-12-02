@@ -1,6 +1,6 @@
 # Contextarium for GitHub Copilot Canvas
 
-Contextarium (`contextarium@contextarium`, currently `0.5.32`) bundles the spatial canvas runtime and `/cx*` skills directly in the plugin package, so the [GitHub Copilot app](https://github.com/github/app) ([docs](https://docs.github.com/en/copilot/how-tos/github-copilot-app)) loads everything with no separate checkout or build.
+Contextarium (`contextarium@contextarium`, currently `0.5.33`) bundles the spatial canvas runtime and `/cx*` skills directly in the plugin package, so the [GitHub Copilot app](https://github.com/github/app) ([docs](https://docs.github.com/en/copilot/how-tos/github-copilot-app)) loads everything with no separate checkout or build.
 
 ## Install or update in the GitHub Copilot app
 

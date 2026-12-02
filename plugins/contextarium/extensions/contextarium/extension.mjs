@@ -531,42 +531,52 @@ const canvas = createCanvas({
     const canRotate = shutDown || awaitingClearReopen || activated ||
       (session.sessionId && sessionId === session.sessionId && sessionId !== activeSessionId);
     recordLifecycle('open', { sameSession: sessionId === activeSessionId, canRotate });
-    if (typeof sessionId !== 'string' || !sessionId || closedSessionIds.has(sessionId) ||
-        (sessionId !== activeSessionId && !canRotate)) {
-      throw new Error('Canvas session is inactive');
+    try {
+      if (typeof sessionId !== 'string' || !sessionId || closedSessionIds.has(sessionId) ||
+          (sessionId !== activeSessionId && !canRotate)) {
+        throw new Error('Canvas session is inactive');
+      }
+      if (shutDown || sessionId !== activeSessionId) {
+        const previousSessionId = activeSessionId;
+        if (!shutDown) closeSession();
+        if (previousSessionId && previousSessionId !== sessionId) closedSessionIds.add(previousSessionId);
+        startSession(sessionId);
+      }
+      awaitingClearReopen = false;
+      const openEpoch = sessionEpoch;
+      startingServer ??= startWorkspaceServer({
+        workspace, activity: () => activity,
+        bridgeRegistryPath: process.env.CONTEXTARIUM_BRIDGE_REGISTRY || join(process.env.CONTEXTARIUM_HOME || join(homedir(), '.contextarium'), 'active-bridge.json'),
+        onImport: () => { coordinator.reset(); setStatus('Workspace imported'); },
+        onPresentation: value => { presentation = value; },
+        onExternalCommit: () => { activity = { text: 'Workspace updated', kind: 'notice' }; },
+        onExternalStatus: value => { activity = value; },
+        onExternalControl: ({ action }) => { if (action === 'clear') coordinator.reset('Workspace cleared'); },
+        onViewConnect: connectedInstanceId => {
+          unclosedBeforeReset.delete(connectedInstanceId);
+          recordLifecycle('sse-connect');
+        },
+        onHttpRequest: info => {
+          if (info.status >= 400 || info.route === '/' || info.route === 'events') recordLifecycle('http', info);
+        },
+      }).catch(error => { startingServer = undefined; throw error; });
+      const started = await startingServer;
+      if (shutDown || openEpoch !== sessionEpoch) {
+        started.close();
+        if (startingServer) startingServer = undefined;
+        throw new Error('Canvas session closed');
+      }
+      server = started;
+      activated = true;
+      warmFastModel();
+      openCounts.set(instanceId, (openCounts.get(instanceId) ?? 0) + 1);
+      const url = server.open(instanceId);
+      recordLifecycle('open-ok', { port: Number(new URL(url).port) });
+      return { url, title: displayName };
+    } catch (error) {
+      recordLifecycle('open-error', { message: errorMessage(error) });
+      throw error;
     }
-    if (shutDown || sessionId !== activeSessionId) {
-      const previousSessionId = activeSessionId;
-      if (!shutDown) closeSession();
-      if (previousSessionId && previousSessionId !== sessionId) closedSessionIds.add(previousSessionId);
-      startSession(sessionId);
-    }
-    awaitingClearReopen = false;
-    const openEpoch = sessionEpoch;
-    startingServer ??= startWorkspaceServer({
-      workspace, activity: () => activity,
-      bridgeRegistryPath: process.env.CONTEXTARIUM_BRIDGE_REGISTRY || join(process.env.CONTEXTARIUM_HOME || join(homedir(), '.contextarium'), 'active-bridge.json'),
-      onImport: () => { coordinator.reset(); setStatus('Workspace imported'); },
-      onPresentation: value => { presentation = value; },
-      onExternalCommit: () => { activity = { text: 'Workspace updated', kind: 'notice' }; },
-      onExternalStatus: value => { activity = value; },
-      onExternalControl: ({ action }) => { if (action === 'clear') coordinator.reset('Workspace cleared'); },
-      onViewConnect: connectedInstanceId => {
-        unclosedBeforeReset.delete(connectedInstanceId);
-        recordLifecycle('sse-connect');
-      },
-    }).catch(error => { startingServer = undefined; throw error; });
-    const started = await startingServer;
-    if (shutDown || openEpoch !== sessionEpoch) {
-      started.close();
-      if (startingServer) startingServer = undefined;
-      throw new Error('Canvas session closed');
-    }
-    server = started;
-    activated = true;
-    warmFastModel();
-    openCounts.set(instanceId, (openCounts.get(instanceId) ?? 0) + 1);
-    return { url: server.open(instanceId), title: displayName };
   },
   onClose: async ({ sessionId, instanceId } = {}) => {
     recordLifecycle('onClose', { sameSession: !sessionId || sessionId === activeSessionId });

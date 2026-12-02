@@ -73,7 +73,7 @@ function sanitizeDiagnostics(value) {
 
 // The renderer protocol only accepts workspace documents and presentation metadata.
 // External loopback push APIs under /api/* are disabled unless explicitly enabled with a bearer token.
-export async function startWorkspaceServer({ workspace, activity, onImport, onPresentation, onExternalCommit, onExternalStatus, onExternalControl, onViewConnect, bridgeRegistryPath = null, demo }) {
+export async function startWorkspaceServer({ workspace, activity, onImport, onPresentation, onExternalCommit, onExternalStatus, onExternalControl, onViewConnect, onHttpRequest, bridgeRegistryPath = null, demo }) {
   const views = new Map();
   let origin;
   let bridgeToken = null;
@@ -129,8 +129,16 @@ export async function startWorkspaceServer({ workspace, activity, onImport, onPr
   });
 
   const server = createServer(async (request, response) => {
+    const hostOk = request.headers.host === new URL(origin).host;
+    let logged = false;
+    const logReq = (status, routeHint) => {
+      if (logged || !onHttpRequest) return;
+      logged = true;
+      onHttpRequest({ method: request.method, status, route: routeHint, hostOk });
+    };
+    response.once('finish', () => logReq(response.statusCode, (request.url ?? '').split('?')[0].split('/').slice(-1)[0] || '/'));
     try {
-      if (request.headers.host !== new URL(origin).host) return json(response, 421, { error: 'Unknown host' });
+      if (!hostOk) return json(response, 421, { error: 'Unknown host' });
       const url = new URL(request.url, origin);
       if (url.origin !== origin) return json(response, 421, { error: 'Unknown host' });
 
