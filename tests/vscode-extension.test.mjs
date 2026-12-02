@@ -86,6 +86,14 @@ test('VS Code controller updates panels live over SSE without stealing manual ca
     assert.equal(afterState.worldTransform, beforeTransform, 'manual camera transform was not stolen');
     assert.equal(afterState.bridgeSelected, true, 'interactive panel tabs and linked brushing still work after update');
     assert.ok(afterState.beatCaption.length > 0, 'Story Beat stepping still works after update');
+
+    // Live VS Code theme sync updates documentElement.dataset.theme over SSE without stealing camera.
+    controller.setTheme('light');
+    await poll(() => browser.evaluate('document.documentElement.dataset.theme === "light"'), 'live light theme applied over SSE');
+    const lightBg = await browser.evaluate('getComputedStyle(document.documentElement).getPropertyValue("--ct-bg").trim()');
+    assert.equal(lightBg, '#f5f2eb');
+    controller.setTheme('dark');
+    await poll(() => browser.evaluate('!document.documentElement.dataset.theme'), 'live dark theme restored over SSE');
   } finally {
     await browser.close();
     controller.dispose();
@@ -121,6 +129,14 @@ test('VS Code extension.cjs exposes Marketplace metadata, 4 Language Model Tools
     'bridge',
     'clear',
   ]);
+  assert.equal(manifest.contributes.walkthroughs.length, 1);
+  assert.equal(manifest.contributes.walkthroughs[0].id, 'contextarium.gettingStarted');
+  assert.equal(manifest.contributes.walkthroughs[0].steps.length, 3);
+  assert.equal(vscodeExt.mapColorThemeKind(1), 'light');
+  assert.equal(vscodeExt.mapColorThemeKind(2), 'dark');
+  assert.equal(vscodeExt.mapColorThemeKind(3), 'high-contrast');
+  assert.equal(vscodeExt.mapColorThemeKind(4), 'high-contrast-light');
+  assert.match(vscodeExt.buildWebviewHtml({ url: 'http://127.0.0.1:4321/abc/', origin: 'http://127.0.0.1:4321', theme: 'light' }), /\?theme=light/);
 
   const commands = new Map();
   const tools = new Map();

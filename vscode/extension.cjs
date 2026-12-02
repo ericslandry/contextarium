@@ -77,9 +77,22 @@ function collectActiveEditorContext(vscode, { maxLines = 160, maxChars = 8000, m
   };
 }
 
-function buildWebviewHtml({ url, origin }) {
-  const safeUrl = String(url).replaceAll('"', '&quot;');
+function mapColorThemeKind(kind) {
+  if (kind === 1) return 'light';
+  if (kind === 3) return 'high-contrast';
+  if (kind === 4) return 'high-contrast-light';
+  return 'dark';
+}
+
+function buildWebviewHtml({ url, origin, theme = 'dark' }) {
+  const parsed = new URL(String(url));
+  if (theme && theme !== 'dark') parsed.searchParams.set('theme', theme);
+  const safeUrl = parsed.href.replaceAll('"', '&quot;');
   const safeOrigin = String(origin).replaceAll('"', '');
+  const bg = theme === 'light' ? '#f5f2eb'
+    : theme === 'high-contrast-light' ? '#ffffff'
+      : theme === 'high-contrast' ? '#000000'
+        : '#0b0f16';
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -95,7 +108,7 @@ function buildWebviewHtml({ url, origin }) {
       padding: 0;
       border: 0;
       overflow: hidden;
-      background: #0b0f16;
+      background: ${bg};
       display: block;
     }
   </style>
@@ -131,11 +144,13 @@ async function activate(context, vscodeOverride, controllerOptions = {}) {
 
   controller = createVscodeController({ storage, ...controllerOptions });
 
+  const currentTheme = () => mapColorThemeKind(vscode.window?.activeColorTheme?.kind);
+
   async function ensurePanel(loadExample = false) {
     if (panel) {
       if (loadExample) {
         const opened = await controller.openExample('vscode-main');
-        panel.webview.html = buildWebviewHtml(opened);
+        panel.webview.html = buildWebviewHtml({ ...opened, theme: currentTheme() });
       }
       panel.reveal(vscode.ViewColumn.Beside, true);
       return;
@@ -153,7 +168,7 @@ async function activate(context, vscodeOverride, controllerOptions = {}) {
         portMapping: [{ webviewPort: opened.port, extensionHostPort: opened.port }],
       },
     );
-    panel.webview.html = buildWebviewHtml(opened);
+    panel.webview.html = buildWebviewHtml({ ...opened, theme: currentTheme() });
     panel.onDidDispose(() => {
       panel = null;
       controller?.closeView('vscode-main');
@@ -195,6 +210,11 @@ async function activate(context, vscodeOverride, controllerOptions = {}) {
     }),
   ];
   if (prStatusItem) disposables.push(prStatusItem);
+  if (typeof vscode.window?.onDidChangeActiveColorTheme === 'function') {
+    disposables.push(vscode.window.onDidChangeActiveColorTheme(colorTheme => {
+      controller?.setTheme(mapColorThemeKind(colorTheme?.kind));
+    }));
+  }
 
   const jsonResult = value => new vscode.LanguageModelToolResult([
     new vscode.LanguageModelTextPart(JSON.stringify(value)),
@@ -390,4 +410,4 @@ function deactivate() {
   controller = null;
 }
 
-module.exports = { activate, deactivate, buildWebviewHtml, collectActiveEditorContext, STORAGE_KEY };
+module.exports = { activate, deactivate, buildWebviewHtml, collectActiveEditorContext, mapColorThemeKind, STORAGE_KEY };

@@ -256,6 +256,12 @@ export function createVscodeController({
       server?.broadcastStatus(activity);
     },
 
+    setTheme(theme) {
+      const normalized = ['dark', 'light', 'high-contrast', 'high-contrast-light'].includes(theme) ? theme : 'dark';
+      server?.broadcastControl({ action: 'theme', theme: normalized });
+      return normalized;
+    },
+
     async commitWorkspace(input = {}) {
       await ensureStarted();
       const snap = workspace.snapshot();

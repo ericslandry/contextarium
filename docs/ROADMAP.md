@@ -36,7 +36,7 @@ Follow this loop whenever running `/goal` against Track A:
 
 - [x] **A3. VS Code active-editor context for `@contextarium`:** Automatically pass the active editor path, language ID, current selection (or capped file excerpt), and active file diagnostics into `@contextarium` prompts (`/brief`, `/lab`, `/compare`, and plain-English requests) in `vscode/extension.cjs` and `vscode/controller.mjs`, with deterministic unit tests in `tests/vscode-extension.test.mjs`. *(Confirm later: default excerpt line/byte cap and automatic diagnostics inclusion.)*
 - [x] **A4. VS Code live-polling `@contextarium /pr` watch mode:** Upgrade `@contextarium /pr` in `vscode/controller.mjs` and `vscode/extension.cjs` to support live background polling alongside `--once`, add `@contextarium /pr stop`, and show a VS Code status-bar indicator that clicks to stop/inspect (stopping cleanly on `/clear` and dispose), with mocked tests in `tests/vscode-extension.test.mjs`. *(Confirm later: default 15s poll interval and status-bar wording.)*
-- [ ] **A5. VS Code theme sync & Getting Started Walkthrough:** Sync `vscode.window.activeColorTheme` (Light, Dark, High Contrast) with the canvas renderer theme tokens in `vscode/extension.cjs` and `runtime/environment.mjs`, and add a 3-step `contributes.walkthroughs` onboarding flow in `vscode/package.json`. *(Confirm later: check Light and High Contrast legibility and walkthrough copy in live VS Code.)*
+- [x] **A5. VS Code theme sync & Getting Started Walkthrough:** Sync `vscode.window.activeColorTheme` (Light, Dark, High Contrast) with the canvas renderer theme tokens in `vscode/extension.cjs` and `runtime/environment.mjs`, and add a 3-step `contributes.walkthroughs` onboarding flow in `vscode/package.json`. *(Confirm later: check Light and High Contrast legibility and walkthrough copy in live VS Code.)*
 
 ### Wave 3: Core spatial canvas & persistence (shared across Copilot app & VS Code)
 
@@ -66,19 +66,20 @@ Do **not** execute these during autonomous `/goal` runs:
 
 ## Ready for your review
 
-- **A1 (CI & Actions v7):** Added `.github/workflows/ci.yml` (Node 24 + Python 3.12 on `ubuntu-latest` with `--test-concurrency=2`) and upgraded `publish-vscode.yml` to `checkout@v7`, `setup-node@v7`, and `upload-artifact@v7`. Confirm the live GitHub Actions `CI` workflow run is green after push.
+- **A1 (CI & Actions v7):** Added `.github/workflows/ci.yml` (Node 24 + Python 3.12 on `ubuntu-latest` with `--test-concurrency=2` and Linux CI Chrome flags) and upgraded `publish-vscode.yml` to `checkout@v7`, `setup-node@v7`, and `upload-artifact@v7`. Verified green on `ubuntu-latest` (`run 46946217763`).
 - **A2 (Remove `skills/contextarium`):** Relocated the canonical authoring guide from `skills/contextarium/SKILL.md` to `runtime/AUTHORING.md`, deleted `skills/contextarium/`, and updated loaders (`extension.mjs`, `vscode/controller.mjs`, `vscode/scripts/stage.mjs`), docs, and tests. Confirm `runtime/AUTHORING.md` is your preferred path.
 - **A3 (VS Code active-editor context):** Added `collectActiveEditorContext` in `vscode/extension.cjs` and wired it into `buildChatCompositionPrompt` in `vscode/controller.mjs` (relative file path, language ID, active selection or 160-line/8 KB cursor-centered excerpt, and up to 12 error/warning diagnostics). Confirm excerpt caps and diagnostics inclusion.
 - **A4 (VS Code live `/pr` watch):** Upgraded `@contextarium /pr` to default to live 15s background polling (`startPrWatch` / `stopPrWatch` / `prWatchStatus` in `vscode/controller.mjs`), added `@contextarium /pr status`, `@contextarium /pr stop`, `--once`, and a clickable VS Code status bar item (`contextarium.stopPrWatch`) that stops cleanly on `/clear` and dispose. Confirm 15s interval and status-bar text.
+- **A5 (VS Code theme sync & walkthrough):** Added live SSE + `?theme=` support for `dark`, `light`, `high-contrast`, and `high-contrast-light` across `runtime/spatial.css`, `runtime/environment.mjs`, `runtime/spatial.mjs`, `vscode/controller.mjs`, and `vscode/extension.cjs`, plus a 3-step `contextarium.gettingStarted` walkthrough in `vscode/package.json`. Confirm Light/HC legibility and walkthrough wording in live VS Code.
 
 ---
 
 ## Autonomous checkpoint status
 
-- **State:** Running Track A (Wave 2)
-- **Last completed task:** `A4`
-- **Next task:** `A5`
-- **Last verified commit:** `5a9c9ac` (A3)
+- **State:** Running Track A (Wave 2 complete, starting Wave 3)
+- **Last completed task:** `A5`
+- **Next task:** `A6`
+- **Last verified commit:** `5475329` (A4)
 - **Active 5h recovery timer:** `c9d44261-1c76-4e2a-af12-b0dd0f11d009/task-1753` (5h one-shot)
 
 ---

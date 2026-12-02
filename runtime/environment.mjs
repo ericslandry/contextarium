@@ -35,10 +35,17 @@ export function createBackdrop(canvas) {
   }));
   let previous;
 
+  function isLightTheme() {
+    const theme = document.documentElement?.dataset?.theme || '';
+    return theme === 'light' || theme === 'high-contrast-light';
+  }
+
   function grid(width, height, originX, originY, spacing, opacity, ratio) {
     if (opacity <= 0) return;
     const align = coordinate => (Math.floor(coordinate * ratio) + 0.5) / ratio;
-    context.strokeStyle = `rgba(40, 51, 70, ${opacity})`;
+    context.strokeStyle = isLightTheme()
+      ? `rgba(110, 102, 86, ${opacity * 0.42})`
+      : `rgba(40, 51, 70, ${opacity})`;
     context.lineWidth = 1 / ratio;
     context.beginPath();
     for (let x = wrap(originX, spacing); x < width; x += spacing) {
@@ -94,9 +101,10 @@ export function createBackdrop(canvas) {
         context.stroke();
       } else {
         const pulse = drifting ? 0.8 + 0.35 * Math.sin(ambient * 3.2 + i) : 1;
+        const light = isLightTheme();
         context.fillStyle = drifting && i % 3 === 0
-          ? `rgba(240, 180, 76, ${Math.min(0.75, opacity * 1.45 * pulse)})`
-          : `rgba(236, 229, 214, ${opacity * pulse})`;
+          ? (light ? `rgba(184, 111, 18, ${Math.min(0.65, opacity * 1.2 * pulse)})` : `rgba(240, 180, 76, ${Math.min(0.75, opacity * 1.45 * pulse)})`)
+          : (light ? `rgba(82, 94, 112, ${opacity * 0.48 * pulse})` : `rgba(236, 229, 214, ${opacity * pulse})`);
         context.arc(px, py, radius, 0, Math.PI * 2);
         context.fill();
       }

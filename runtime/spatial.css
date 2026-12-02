@@ -41,6 +41,48 @@
   font: 400 14px/1.4 var(--ct-body);
 }
 
+:root[data-theme="light"] {
+  color-scheme: light;
+  --ct-bg: #f5f2eb;
+  --ct-surface: #ffffff;
+  --ct-border: #cfc6b4;
+  --ct-fg: #18202c;
+  --ct-fg-muted: #515e70;
+  --ct-accent: #b86f12;
+  --ct-info: #1b5e99;
+  --ct-warn: #b3541e;
+  --ct-haze: #6d3fb8;
+  --ct-success: #1b7344;
+}
+
+:root[data-theme="high-contrast"] {
+  color-scheme: dark;
+  --ct-bg: #000000;
+  --ct-surface: #0a0a0a;
+  --ct-border: #6fc3df;
+  --ct-fg: #ffffff;
+  --ct-fg-muted: #d6dde8;
+  --ct-accent: #ffd24c;
+  --ct-info: #7fd4ff;
+  --ct-warn: #ff9c59;
+  --ct-haze: #d7a8ff;
+  --ct-success: #6ef0a4;
+}
+
+:root[data-theme="high-contrast-light"] {
+  color-scheme: light;
+  --ct-bg: #ffffff;
+  --ct-surface: #ffffff;
+  --ct-border: #0f4a85;
+  --ct-fg: #000000;
+  --ct-fg-muted: #222222;
+  --ct-accent: #7a4100;
+  --ct-info: #0f4a85;
+  --ct-warn: #8a2b00;
+  --ct-haze: #4b1d8c;
+  --ct-success: #0b5d2e;
+}
+
 /* Authored CSS and inline styles take precedence over these semantic defaults. */
 @layer contextarium-defaults {
   :where(.composition-surface) { color: var(--ct-fg); font: 400 16px/1.45 var(--ct-body); }
@@ -67,7 +109,7 @@
   }
   :where(.composition-surface .ct-callout) { position: relative; width: 100%; height: 100%; padding: 20px 26px; border-left: 3px solid var(--ct-sense); }
   :where(.composition-surface .ct-eyebrow) { display: block; font: 500 12px/1 var(--ct-mono); letter-spacing: .18em; text-transform: uppercase; color: var(--ct-signal); }
-  :where(.composition-surface .ct-lead) { font-size: 20px; line-height: 1.42; color: #b7c2d1; max-width: 56ch; margin: 0; }
+  :where(.composition-surface .ct-lead) { font-size: 20px; line-height: 1.42; color: var(--ct-fg-muted); max-width: 56ch; margin: 0; }
   :where(.composition-surface .ct-grid) { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 14px; }
   :where(.composition-surface .ct-pill) {
     min-height: auto; padding: 4px 11px; border-radius: 999px; border: 1px solid #f0b44c55;
@@ -100,6 +142,13 @@ html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; }
 #viewport {
   position: absolute; inset: 0; overflow: hidden; isolation: isolate; touch-action: none; cursor: grab;
   background: radial-gradient(ellipse at 48% 39%, #152031 0%, #101722 42%, var(--ct-bg) 81%, #080c12 100%);
+}
+:root[data-theme="light"] #viewport {
+  background: radial-gradient(ellipse at 48% 39%, #fdfbf7 0%, #f7f4ec 45%, var(--ct-bg) 85%, #eae4d6 100%);
+}
+:root[data-theme="high-contrast"] #viewport,
+:root[data-theme="high-contrast-light"] #viewport {
+  background: var(--ct-bg);
 }
 #busy-bar {
   position: absolute; z-index: 3; inset: 0 0 auto; height: 2px; pointer-events: none; overflow: hidden;

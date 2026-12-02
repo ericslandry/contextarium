@@ -233,6 +233,48 @@
           }
         }
       }
+    ],
+    "walkthroughs": [
+      {
+        "id": "contextarium.gettingStarted",
+        "title": "Get Started with Contextarium Canvas",
+        "description": "Pair GitHub Copilot Chat with an infinite, zoomable HTML/CSS/SVG/JS spatial canvas.",
+        "steps": [
+          {
+            "id": "contextarium.walkthrough.example",
+            "title": "Explore the interactive self-explainer",
+            "description": "Open the built-in Contextarium self-explainer beside your editor to try semantic zoom, linked brushing, and Story Beats.\n[Open Example Canvas](command:contextarium.openExample)",
+            "media": {
+              "image": "icon.png",
+              "altText": "Contextarium Canvas emblem"
+            },
+            "completionEvents": [
+              "onCommand:contextarium.openExample"
+            ]
+          },
+          {
+            "id": "contextarium.walkthrough.chat",
+            "title": "Compose a walkthrough with @contextarium",
+            "description": "Open Copilot Chat and type `@contextarium /brief how OAuth PKCE works` (or ask about your active file) to generate interactive panels and guided Story Beats.\n[Open Copilot Chat](command:workbench.action.chat.open)",
+            "media": {
+              "image": "icon.png",
+              "altText": "Contextarium Chat Participant"
+            }
+          },
+          {
+            "id": "contextarium.walkthrough.canvas",
+            "title": "Reopen anytime with automatic workspace persistence",
+            "description": "Your panels, links, and Story Beats save automatically per VS Code workspace. Reopen the canvas anytime without losing your map.\n[Open Canvas](command:contextarium.openCanvas)",
+            "media": {
+              "image": "icon.png",
+              "altText": "Contextarium persistent workspace"
+            },
+            "completionEvents": [
+              "onCommand:contextarium.openCanvas"
+            ]
+          }
+        ]
+      }
     ]
   }
 }

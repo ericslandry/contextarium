@@ -37,6 +37,21 @@ const clamp = (value, low, high) => Math.min(high, Math.max(low, value));
 const standaloneDoc = window.__CONTEXTARIUM_STANDALONE__ ?? null;
 const narrationConfig = window.__CONTEXTARIUM_NARRATION__ ?? null;
 const endpoint = name => new URL(name, location.href);
+const validThemes = new Set(['dark', 'light', 'high-contrast', 'high-contrast-light']);
+
+function applyTheme(theme) {
+  const next = validThemes.has(theme) ? theme : 'dark';
+  if (next === 'dark') delete document.documentElement.dataset.theme;
+  else document.documentElement.dataset.theme = next;
+  if (typeof scheduleDraw === 'function') scheduleDraw();
+}
+
+{
+  const initialTheme = new URLSearchParams(location.search).get('theme');
+  if (initialTheme && validThemes.has(initialTheme) && initialTheme !== 'dark') {
+    document.documentElement.dataset.theme = initialTheme;
+  }
+}
 
 let rendererId;
 let generation = -1;
@@ -1157,6 +1172,8 @@ function connect() {
       } else if (update.action === 'step' && Number.isInteger(update.beatIndex) &&
           update.beatIndex >= 0 && update.beatIndex < beats.length) {
         goToBeat(update.beatIndex);
+      } else if (update.action === 'theme') {
+        applyTheme(update.theme);
       }
     }
     if (update.type === 'snapshot') {
