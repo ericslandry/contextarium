@@ -46,7 +46,7 @@ Follow this loop whenever running `/goal` against Track A:
 
 ### Wave 4: Drafts & boundary documentation (reversible)
 
-- [ ] **A9. Draft `docs/INTENT.md` & expanded Quick Start docs:** Create an editable first draft of `docs/INTENT.md` capturing why Contextarium exists, the core problem it solves, and its north star (with explicit `<!-- REVIEW: ... -->` prompts for personal author voice), and expand text Quick Start / usage guides for both the GitHub Copilot app and VS Code in `README.md`, `vscode/README.md`, and `docs/COPILOT-PLUGIN.md`. *(Confirm later: add personal story to `docs/INTENT.md` and pair docs with live full-context screen recordings.)*
+- [x] **A9. Draft `docs/INTENT.md` & expanded Quick Start docs:** Create an editable first draft of `docs/INTENT.md` capturing why Contextarium exists, the core problem it solves, and its north star (with explicit `<!-- REVIEW: ... -->` prompts for personal author voice), and expand text Quick Start / usage guides for both the GitHub Copilot app and VS Code in `README.md`, `vscode/README.md`, and `docs/COPILOT-PLUGIN.md`. *(Confirm later: add personal story to `docs/INTENT.md` and pair docs with live full-context screen recordings.)*
 - [ ] **A10. Provenance & WebView host boundary docs:** Document ambient WebView host boundaries (GitHub Copilot app Canvas WebView vs. VS Code CSP-locked Webview `portMapping`) in `docs/ARCHITECTURE.md` and create `docs/PROVENANCE.md` inventorying third-party attributions and derivative inspiration (*Who Holds the Loop*, `edge-tts`, bundled assets) ahead of licensing review. *(Confirm later: final legal/licensing sign-off before wider redistribution.)*
 
 ---
@@ -74,15 +74,16 @@ Do **not** execute these during autonomous `/goal` runs:
 - **A6 (Spatial quick jump `/` & `Ctrl+K`):** Added an accessible keyboard-filterable `#quick-jump` palette in `runtime/index.html`, `runtime/spatial.css`, and `runtime/spatial.mjs` (filters Overview, visible panels, and Story Beats; arrows + Enter fly with human camera precedence; works in live sessions and exported offline HTML). Confirm shortcut feel and overlay styling.
 - **A7 (Multi-board named snapshots):** Added `runtime/boards.mjs` (`~/.contextarium/boards/<slug>.board.json`, `0600` permissions, traversal-safe slugs) wired into VS Code (`contextarium.saveBoard`, `contextarium.switchBoard`, `contextarium.deleteBoard`, `@contextarium /boards`) and the Copilot app extension (`manage_boards` action + `inspect_workspace.savedBoards`). Confirm `~/.contextarium/boards/` path and board naming UX.
 - **A8 (Human curation pin/dismiss signals):** Added subtle hover/focus `Pin` and `×` buttons on each live panel reported passively via `presentation.pinnedIds` and `presentation.dismissedIds` (no browser-initiated workspace mutations; dismissed panels dim cleanly and are undoable; automatic background curation protects pinned panels in `runtime/coordinator.mjs`, and `runtime/AUTHORING.md` instructs composers to preserve pinned panels and prune dismissed ones). Confirm whether passive dismiss dimming + composer pruning is the behavior you prefer over immediate removal.
+- **A9 (`docs/INTENT.md` draft & Quick Start docs):** Drafted `docs/INTENT.md` with `<!-- REVIEW -->` prompts for your personal origin story and non-goal sign-off, and expanded Quick Start + everyday workflow guides across `README.md`, `docs/COPILOT-PLUGIN.md`, and `vscode/README.md`. Confirm your voice in `docs/INTENT.md` and pair with full-context screen recordings later (Track B).
 
 ---
 
 ## Autonomous checkpoint status
 
-- **State:** Running Track A (Wave 3 complete, starting Wave 4)
-- **Last completed task:** `A8`
-- **Next task:** `A9`
-- **Last verified commit:** `eed1666` (A7)
+- **State:** Running Track A (Wave 4)
+- **Last completed task:** `A9`
+- **Next task:** `A10`
+- **Last verified commit:** `c689e8c` (A8)
 - **Active 5h recovery timer:** `c9d44261-1c76-4e2a-af12-b0dd0f11d009/task-1753` (5h one-shot)
 
 ---

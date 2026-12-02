@@ -16,6 +16,13 @@ Contextarium pairs **GitHub Copilot Chat** in VS Code with an infinite, zoomable
 3. Or open the Command Palette (`Ctrl+Shift+P` / `Cmd+Shift+P`) and run **`Contextarium: Open Example Canvas`** to explore the interactive self-explainer workspace.
 4. Pan and zoom freely anytime; manual navigation always wins over automatic camera focus.
 
+## Everyday Workflows
+
+- **Active-editor awareness:** `@contextarium` automatically includes your active file path, language, current selection (or cursor-centered excerpt), and active error/warning diagnostics so you can run `@contextarium /brief` on open code without copy-pasting.
+- **Live PR watching (`0 AI`):** Run `@contextarium /pr` to stream commits, failing checks, inline comments, and diffs every 15s with a clickable status-bar indicator to stop anytime (or pass `--once` for a single snapshot).
+- **Quick navigation & curation:** Press `/` or `Ctrl+K` (`Cmd+K`) to filter and fly to any panel or Story Beat. Hover any panel to **Pin** key landmarks or **Dismiss** (`×`) panels you want pruned on the next revision.
+- **Theme sync & named boards:** Contextarium adapts automatically to VS Code Light, Dark, and High Contrast themes. Your current canvas persists per workspace automatically, and you can save or switch named boards across repos with `@contextarium /boards save <name>` or the Command Palette (`Contextarium: Save Named Board` / `Switch Named Board`).
+
 ## `@contextarium` Chat Commands
 
 | Command | Cost | What it does |

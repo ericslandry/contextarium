@@ -37,9 +37,15 @@ Use `/cx-feedback <details>` in the GitHub Copilot app to draft a bug report or 
 
 The canvas activity indicator shows the error or termination reason Copilot returns. The existing workspace is preserved, and a later composition request can proceed. The native `inspect_workspace` action reports the most recent attempt, the most recent failure, and passive browser render diagnostics (script errors, broken `data-focus` targets, or severe overflow) for this session, and Copilot can run `capture_canvas` on demand for an isolated visual check. Copilot's Dynamic Workflow details also show run time and usage when available.
 
+## Everyday navigation, curation & persistence
+
+- **Quick jump (`/` or `Ctrl+K`):** Open the keyboard-filterable palette to jump smoothly to Overview, any panel, or any Story Beat.
+- **Pin & dismiss panels:** Hover or focus any panel to **Pin** it (protected during automatic curation updates) or **Dismiss** (`×`) it (dims the panel immediately and signals Copilot to prune or replace it on the next revision).
+- **Named board snapshots (`manage_boards`):** Ask Copilot in chat (or via `/cx`) to save, list, switch, or delete named boards stored locally under `~/.contextarium/boards/` with zero AI composer runs.
+
 ## Saving & exporting workspaces
 
-From the canvas **`⋯`** menu, use **Export JSON** / **Import JSON** to save and reload workspaces (imports prompt for confirmation because workspace files contain executable HTML/CSS/JS), or **Export playable HTML…** to choose **Silent** or built-in **Browser voice (robotic)** and save a single self-contained offline HTML explainer. For studio-quality neural MP3 narration, run `/cx-narrate` in chat to auto-export and narrate the live canvas.
+From the canvas **`⋯`** menu, use **Export JSON** / **Import JSON** to save and reload workspaces (imports prompt for confirmation because workspace files contain executable HTML/CSS/JS), or **Export playable HTML…** to choose **Silent** or built-in **Browser voice (robotic)** and save a single self-contained offline HTML explainer. For studio-quality neural MP3 narration, run `/cx-narrate` in chat to auto-export and narrate the live canvas. See [docs/INTENT.md](INTENT.md) for the broader product vision.
 
 ## Manage with Copilot CLI
 

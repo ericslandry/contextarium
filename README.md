@@ -3,9 +3,15 @@
 [![Copilot app plugin](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fericslandry%2Fcontextarium%2Fmain%2Fplugin.json&query=%24.version&prefix=v&label=Copilot%20app%20plugin&color=238636)](https://github.com/ericslandry/contextarium/releases)
 [![VS Code extension](https://img.shields.io/visual-studio-marketplace/v/ericslandry.contextarium?label=VS%20Code%20extension&color=007ACC)](https://marketplace.visualstudio.com/items?itemName=ericslandry.contextarium)
 
-Contextarium is a native spatial canvas for the **[GitHub Copilot app](https://github.com/github/app)** ([docs](https://docs.github.com/en/copilot/how-tos/github-copilot-app)) and **[Visual Studio Code](https://marketplace.visualstudio.com/items?itemName=ericslandry.contextarium)**. Chat scrolls away; Contextarium holds your evolving maps, interactive labs, live PR dashboards, and guided explainers while *you* hold the camera.
+Contextarium is a native spatial canvas for the **[GitHub Copilot app](https://github.com/github/app)** ([docs](https://docs.github.com/en/copilot/how-tos/github-copilot-app)) and **[Visual Studio Code](https://marketplace.visualstudio.com/items?itemName=ericslandry.contextarium)**. Chat scrolls away; Contextarium holds your evolving maps, interactive labs, live PR dashboards, and guided explainers while *you* hold the camera. Read [docs/INTENT.md](docs/INTENT.md) for the project vision and north star.
 
-**[▶ Try the live narrated explainer](https://ericslandry.github.io/contextarium/docs/explainer.html)** (no install required: pan, zoom, click any panel, or press `▶`).
+**[▶ Try the live narrated explainer](https://ericslandry.github.io/contextarium/docs/explainer.html)** (no install required: pan, zoom, click any panel, press `/` or `Ctrl+K` to quick-jump, or press `▶`).
+
+### Why use Contextarium alongside chat?
+
+- **Keep architecture and context in sight:** Diagrams, comparisons, and interactive parameter labs stay mounted beside chat as you iterate instead of disappearing into scrollback.
+- **Stay in control of the view:** Manual pan, zoom, quick-jump (`/` or `Ctrl+K`), pinning (`Pin`), and Story Beat playback (`▶`) always win over automatic camera moves.
+- **Stream live local data with 0 AI calls:** Watch pull requests (`/cx-pr`, `@contextarium /pr`), stream CLI watchers (`/cx-bridge`), save named boards across sessions (`~/.contextarium/boards/`), and export offline playable HTML explainers.
 
 ---
 
@@ -60,7 +66,7 @@ Then open **Copilot Chat** in VS Code and try:
 @contextarium /brief how OAuth PKCE works
 ```
 
-Contextarium opens beside your chat tab with interactive panels, Story Beats, per-workspace board persistence, and `@contextarium` commands (`/brief`, `/lab`, `/compare`, `/pr`, `/bridge`, `/clear`). You can also use natural language in Copilot Chat via the registered Language Model Tools, or open the interactive self-explainer with **`Contextarium: Open Self-Explainer Example`**. See [vscode/README.md](vscode/README.md) for details.
+Contextarium opens beside your chat tab with interactive panels, Story Beats, Light/Dark/High-Contrast theme sync, active-editor awareness, live-polling `/pr` monitoring, per-workspace board persistence, and named boards (`@contextarium /boards`). You can also use natural language in Copilot Chat via the registered Language Model Tools, or open the built-in self-explainer with **`Contextarium: Open Example Canvas`**. See [vscode/README.md](vscode/README.md) for details.
 
 ---
 
@@ -110,4 +116,4 @@ The canvas starts empty with automatic composition paused. Drive it naturally in
 
 Spatial UX inspired by Intuition Machine's [Who Holds the Loop](https://intuitionmachine.com/explainers/Who%20Holds%20the%20Loop/index.html).
 
-[Plugin Guide](docs/COPILOT-PLUGIN.md) · [Architecture](docs/ARCHITECTURE.md) · [Security](SECURITY.md) · [Roadmap](docs/ROADMAP.md) · [MIT License](LICENSE)
+[Intent](docs/INTENT.md) · [Plugin Guide](docs/COPILOT-PLUGIN.md) · [VS Code Guide](vscode/README.md) · [Architecture](docs/ARCHITECTURE.md) · [Security](SECURITY.md) · [Roadmap](docs/ROADMAP.md) · [MIT License](LICENSE)
