@@ -257,6 +257,18 @@ test('browser supports lifecycle linked-brushing bus, semantic CSS tokens, and p
             css: '@definitely-not-a-valid-rule;',
             js: 'throw new Error("boom in panel script");',
           },
+          {
+            id: 'tall-auto', title: 'Auto-fit panel', x: 760, y: 0, width: 320, height: 180,
+            html: '<section class="ct-panel"><div style="height:210px">Tall content</div><button type="button">Bottom CTA</button></section>',
+          },
+          {
+            id: 'boxed-top', title: 'Boxed top', x: 1140, y: 0, width: 320, height: 180,
+            html: '<section class="ct-panel"><div style="height:240px">Blocked below</div></section>',
+          },
+          {
+            id: 'boxed-below', title: 'Boxed below', x: 1140, y: 196, width: 320, height: 120,
+            html: '<section class="ct-panel"><p>Neighbor below</p></section>',
+          },
         ],
         remove: [],
       });
@@ -270,6 +282,22 @@ test('browser supports lifecycle linked-brushing bus, semantic CSS tokens, and p
       // Verify redundant author-written @scope (#surface-<id>) is unwrapped instead of dropping styles.
       assert.equal(await browser.evaluate("getComputedStyle(document.querySelector('#surface-sender .swatch')).fill"), 'rgb(240, 180, 76)');
 
+      // Verify vertical overflow auto-fits cleanly when space below is open, while respecting neighbors below.
+      const fitCheck = await browser.evaluate(`(() => {
+        const autoEl = document.querySelector('#surface-tall-auto');
+        const autoSurf = autoEl.querySelector('.composition-surface');
+        const boxedEl = document.querySelector('#surface-boxed-top');
+        return {
+          autoHeight: parseFloat(autoEl.style.height),
+          autoScroll: autoSurf.scrollHeight,
+          autoClient: autoSurf.clientHeight,
+          boxedHeight: parseFloat(boxedEl.style.height),
+        };
+      })()`);
+      assert.ok(fitCheck.autoHeight >= 250, 'open-below panel expanded to fit content + bottom padding: ' + JSON.stringify(fitCheck));
+      assert.ok(fitCheck.autoScroll <= fitCheck.autoClient + 2, 'expanded panel has no vertical spill: ' + JSON.stringify(fitCheck));
+      assert.equal(fitCheck.boxedHeight, 180, 'panel with neighbor directly below does not collide');
+
       // Declarative data-select triggers linked brushing across panels.
       await browser.evaluate("document.querySelector('#pick').click()");
       assert.equal(await browser.evaluate("document.querySelector('#rx').textContent"), 'item-42');
@@ -278,20 +306,23 @@ test('browser supports lifecycle linked-brushing bus, semantic CSS tokens, and p
       await browser.evaluate("document.querySelector('#jump-sel').click()");
       assert.equal(await browser.evaluate("document.querySelector('#rx').textContent"), 'item-99');
 
-      // Passive render diagnostics report script-error, css-error, and missing-focus-target back to GET /api/workspace.
+      // Passive render diagnostics report script-error, css-error, overflow, and missing-focus-target back to GET /api/workspace.
       const diagResponse = await poll(async () => {
         const snap = await apiRequest(bridge.url, bridge.token, 'workspace');
         return snap.diagnostics?.some(d => d.kind === 'script-error') &&
           snap.diagnostics?.some(d => d.kind === 'css-error') &&
+          snap.diagnostics?.some(d => d.kind === 'overflow') &&
           snap.diagnostics?.some(d => d.kind === 'missing-focus-target') ? snap : null;
       }, 'render diagnostics reported');
       assert.equal(diagResponse.diagnostics.find(d => d.kind === 'script-error').id, 'broken');
       assert.match(diagResponse.diagnostics.find(d => d.kind === 'script-error').message, /boom in panel script/);
       assert.equal(diagResponse.diagnostics.find(d => d.kind === 'css-error').id, 'broken');
+      assert.equal(diagResponse.diagnostics.find(d => d.kind === 'overflow').id, 'boxed-top');
+      assert.ok(!diagResponse.diagnostics.some(d => d.id === 'tall-auto'), 'auto-fitted panel should not report overflow');
       assert.equal(diagResponse.diagnostics.find(d => d.kind === 'missing-focus-target').target, 'does-not-exist');
 
-      // Removing the broken panel clears its diagnostics cleanly.
-      workspace.commit(workspace.ticket(), { upsert: [], remove: ['broken'] });
+      // Removing the broken and blocked-overflow panels clears diagnostics cleanly.
+      workspace.commit(workspace.ticket(), { upsert: [], remove: ['broken', 'boxed-top', 'boxed-below'] });
       await poll(async () => {
         const snap = await apiRequest(bridge.url, bridge.token, 'workspace');
         return snap.diagnostics?.length === 0 ? snap : null;
@@ -301,7 +332,7 @@ test('browser supports lifecycle linked-brushing bus, semantic CSS tokens, and p
       assert.ok(findBrowserExecutable());
       const capUrl = server.open('cap-test');
       try {
-        const jpegShot = await captureCanvasView({ url: capUrl, expectedCount: 2, width: 640, height: 400, format: 'jpeg' });
+        const jpegShot = await captureCanvasView({ url: capUrl, expectedCount: 3, width: 640, height: 400, format: 'jpeg' });
         assert.equal(jpegShot.mimeType, 'image/jpeg');
         assert.equal(jpegShot.width, 640);
         assert.equal(jpegShot.height, 400);

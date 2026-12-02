@@ -226,7 +226,7 @@ function updateOffscreenBeacon(width, height) {
   const left = width / 2 + (item.x - camera.x) * camera.zoom;
   const top = height / 2 + (item.y - camera.y) * camera.zoom;
   const right = left + item.width * item.scale * camera.zoom;
-  const bottom = top + item.height * item.scale * camera.zoom;
+  const bottom = top + effectiveHeight(item) * item.scale * camera.zoom;
   if (right > 24 && left < width - 24 && bottom > chromeInset + 16 && top < height - storyInset - 16) {
     return clearOffscreenBeacon();
   }
@@ -661,13 +661,17 @@ function fly(target, remember = true, onArrive = null) {
   animation = requestAnimationFrame(travel);
 }
 
+function effectiveHeight(item) {
+  return mounted.get(item.id)?.fittedHeight ?? item.height;
+}
+
 function fit(values) {
   values = values.filter(item => item.opacity > 0);
   if (!values.length) return { x: 0, y: 0, zoom: 1 };
   const left = Math.min(...values.map(item => item.x));
   const top = Math.min(...values.map(item => item.y));
   const right = Math.max(...values.map(item => item.x + item.width * item.scale));
-  const bottom = Math.max(...values.map(item => item.y + item.height * item.scale));
+  const bottom = Math.max(...values.map(item => item.y + effectiveHeight(item) * item.scale));
   const margin = Math.min(100, viewport.clientWidth * 0.12);
   const availableHeight = viewport.clientHeight - chromeInset - storyInset;
   const zoom = clamp(Math.min((viewport.clientWidth - margin) / (right - left),
@@ -692,9 +696,9 @@ function renderLinks() {
     const b = items.get(link.to);
     if (!a || !b || a.opacity === 0 || b.opacity === 0) continue;
     const aw = a.width * a.scale;
-    const ah = a.height * a.scale;
+    const ah = effectiveHeight(a) * a.scale;
     const bw = b.width * b.scale;
-    const bh = b.height * b.scale;
+    const bh = effectiveHeight(b) * b.scale;
     const acx = a.x + aw / 2;
     const acy = a.y + ah / 2;
     const bcx = b.x + bw / 2;
@@ -893,6 +897,64 @@ function unwrapRedundantScope(css, scopeId, itemId) {
   return out;
 }
 
+function fitOverflowHeights() {
+  let changed = false;
+  for (const [id, entry] of mounted) {
+    const item = items.get(id);
+    if (!item || item.opacity === 0) continue;
+    const { node, root } = entry;
+    if (root.clientHeight <= 0 || root.querySelector('[data-native-scroll]')) continue;
+    const rootStyle = getComputedStyle(root);
+    if (['hidden', 'clip', 'auto', 'scroll'].includes(rootStyle.overflowY)) continue;
+
+    let needed = root.scrollHeight;
+    const frame = root.children.length === 1 ? root.firstElementChild : null;
+    if (frame) {
+      const frameStyle = getComputedStyle(frame);
+      if (['hidden', 'clip', 'auto', 'scroll'].includes(frameStyle.overflowY)) continue;
+      if (frame.scrollHeight > frame.clientHeight + 1) {
+        const padBottom = Math.ceil(parseFloat(frameStyle.paddingBottom) || 0);
+        needed = Math.max(needed, frame.scrollHeight + padBottom);
+      }
+      const lodDetail = frame.matches('.ct-lod-stack, .ct-landmark') ? frame.querySelector(':scope > .ct-lod-detail') : null;
+      if (lodDetail) {
+        const detailStyle = getComputedStyle(lodDetail);
+        if (!['hidden', 'clip', 'auto', 'scroll'].includes(detailStyle.overflowY) && lodDetail.scrollHeight > lodDetail.clientHeight + 1) {
+          const padBottom = Math.ceil(parseFloat(detailStyle.paddingBottom) || 0);
+          needed = Math.max(needed, lodDetail.scrollHeight + padBottom);
+        }
+      }
+    }
+
+    const baseHeight = item.height;
+    let target = baseHeight;
+    if (needed > baseHeight + 2) {
+      let maxAllowed = Math.min(baseHeight * 2, baseHeight + 360);
+      const scale = item.scale || 1;
+      const left = item.x;
+      const right = item.x + item.width * scale;
+      const baseBottom = item.y + baseHeight * scale;
+      for (const other of items.values()) {
+        if (other.id === id || other.opacity === 0 || (other.z ?? 0) !== (item.z ?? 0)) continue;
+        const otherRight = other.x + other.width * (other.scale || 1);
+        if (other.x < right - 4 && otherRight > left + 4 && other.y >= baseBottom - 4) {
+          const clearanceLocal = Math.floor((other.y - 16 - item.y) / scale);
+          if (clearanceLocal >= baseHeight) maxAllowed = Math.min(maxAllowed, clearanceLocal);
+          else maxAllowed = baseHeight;
+        }
+      }
+      target = Math.min(Math.ceil(needed), Math.max(baseHeight, maxAllowed));
+    }
+
+    if (target !== entry.fittedHeight) {
+      entry.fittedHeight = target;
+      node.style.height = target + 'px';
+      changed = true;
+    }
+  }
+  return changed;
+}
+
 function applyMount(item, { animate = false } = {}) {
   let entry = mounted.get(item.id);
   const created = !entry;
@@ -904,14 +966,17 @@ function applyMount(item, { animate = false } = {}) {
     root.className = 'composition-surface';
     node.append(root);
     world.append(node);
-    entry = { node, root, source: null, lod: null, dispose: () => {} };
+    entry = { node, root, source: null, lod: null, fittedHeight: item.height, dispose: () => {} };
     mounted.set(item.id, entry);
   }
   const { node, root } = entry;
+  const sourceChanged = !(entry.source?.html === item.html && entry.source.css === item.css && entry.source.js === item.js);
+  const heightChanged = entry.source?.height !== item.height || entry.source?.width !== item.width;
+  if (created || sourceChanged || heightChanged) entry.fittedHeight = item.height;
   node.style.left = item.x + 'px';
   node.style.top = item.y + 'px';
   node.style.width = item.width + 'px';
-  node.style.height = item.height + 'px';
+  node.style.height = entry.fittedHeight + 'px';
   node.style.transform = 'scale(' + item.scale + ')';
   node.style.zIndex = String(item.z ?? 0);
   updateLod(entry, item);
@@ -1038,6 +1103,7 @@ function reconcile(snapshot) {
     items.set(item.id, item);
     applyMount(item);
   }
+  fitOverflowHeights();
   const firstContent = updateCompositionControls();
   links = Array.isArray(snapshot.links) ? snapshot.links : [];
   select(changedGeneration ? null : selected);
@@ -1046,6 +1112,9 @@ function reconcile(snapshot) {
   setBeats(snapshot.beats, changedGeneration);
   if (changedGeneration || (firstContent && follow && overviewMode)) overview(false, false);
   requestAnimationFrame(() => world.classList.add('animated'));
+  document.fonts?.ready.then(() => {
+    if (fitOverflowHeights()) renderLinks();
+  }).catch(() => {});
 }
 
 let stream;
@@ -1089,6 +1158,7 @@ function connect() {
         items.set(item.id, item);
         applyMount(item, { animate: true });
       }
+      fitOverflowHeights();
       revision = update.revision;
       const firstContent = updateCompositionControls();
       if (Array.isArray(update.links)) links = update.links;
@@ -1117,6 +1187,7 @@ function connect() {
         else showActivity('Workspace updated', 'notice', suggestedId);
       }
       requestAnimationFrame(() => {
+        if (fitOverflowHeights()) renderLinks();
         if (collectDiagnostics().length > 0 || lastReportedDiagCount > 0) report();
       });
     }
