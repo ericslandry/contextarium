@@ -4,6 +4,78 @@ const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 
 const STORAGE_KEY = 'contextarium.workspace.v1';
+const DIAGNOSTIC_SEVERITIES = ['error', 'warning', 'info', 'hint'];
+
+function collectActiveEditorContext(vscode, { maxLines = 160, maxChars = 8000, maxDiagnostics = 12 } = {}) {
+  const editor = vscode?.window?.activeTextEditor;
+  const doc = editor?.document;
+  if (!doc) return null;
+
+  const file = (typeof vscode?.workspace?.asRelativePath === 'function' && doc.uri)
+    ? vscode.workspace.asRelativePath(doc.uri, false)
+    : (doc.fileName || doc.uri?.fsPath || '');
+  if (!file) return null;
+
+  const languageId = String(doc.languageId || '');
+  const fullText = typeof doc.getText === 'function' ? String(doc.getText()) : '';
+  const allLines = fullText ? fullText.split(/\r?\n/) : [];
+  const totalLines = Number.isInteger(doc.lineCount) ? doc.lineCount : allLines.length;
+
+  let selection = null;
+  let excerpt = null;
+  let truncated = false;
+
+  const sel = editor.selection;
+  if (sel && !sel.isEmpty && typeof doc.getText === 'function') {
+    const rawSel = String(doc.getText(sel));
+    truncated = rawSel.length > maxChars;
+    selection = {
+      startLine: (sel.start?.line ?? 0) + 1,
+      endLine: (sel.end?.line ?? sel.start?.line ?? 0) + 1,
+      text: truncated ? rawSel.slice(0, maxChars) : rawSel,
+    };
+  } else if (allLines.length > 0) {
+    const cursorLine = Math.max(0, Math.min(allLines.length - 1, sel?.active?.line ?? 0));
+    const half = Math.floor(maxLines / 2);
+    const startIdx = allLines.length <= maxLines
+      ? 0
+      : Math.max(0, Math.min(allLines.length - maxLines, cursorLine - half));
+    const endIdx = Math.min(allLines.length, startIdx + maxLines);
+    const joined = allLines.slice(startIdx, endIdx).join('\n');
+    truncated = startIdx > 0 || endIdx < allLines.length || joined.length > maxChars;
+    excerpt = {
+      startLine: startIdx + 1,
+      endLine: endIdx,
+      text: joined.length > maxChars ? joined.slice(0, maxChars) : joined,
+    };
+  }
+
+  const diagnostics = [];
+  if (doc.uri && typeof vscode?.languages?.getDiagnostics === 'function') {
+    const rawDiags = vscode.languages.getDiagnostics(doc.uri) || [];
+    for (const d of rawDiags) {
+      if (diagnostics.length >= maxDiagnostics) break;
+      const sevIndex = typeof d?.severity === 'number' ? d.severity : 0;
+      if (sevIndex > 1) continue;
+      diagnostics.push({
+        severity: DIAGNOSTIC_SEVERITIES[sevIndex] || 'error',
+        line: (d?.range?.start?.line ?? 0) + 1,
+        message: String(d?.message ?? '').slice(0, 240),
+        ...(d?.source ? { source: String(d.source) } : {}),
+      });
+    }
+  }
+
+  return {
+    file,
+    languageId,
+    totalLines,
+    truncated,
+    ...(selection ? { selection } : {}),
+    ...(excerpt ? { excerpt } : {}),
+    ...(diagnostics.length ? { diagnostics } : {}),
+  };
+}
 
 function buildWebviewHtml({ url, origin }) {
   const safeUrl = String(url).replaceAll('"', '&quot;');
@@ -200,11 +272,13 @@ async function activate(context, vscodeOverride, controllerOptions = {}) {
       }
 
       const state = await controller.inspectWorkspace();
+      const editorContext = collectActiveEditorContext(vscode);
       const composedPrompt = buildChatCompositionPrompt({
         command: cmd,
         prompt: promptText,
         guide: state.guide,
         state,
+        editorContext,
       });
 
       stream.progress('Composing Contextarium workspace...');
@@ -252,4 +326,4 @@ function deactivate() {
   controller = null;
 }
 
-module.exports = { activate, deactivate, buildWebviewHtml, STORAGE_KEY };
+module.exports = { activate, deactivate, buildWebviewHtml, collectActiveEditorContext, STORAGE_KEY };

@@ -241,6 +241,21 @@ test('VS Code @contextarium Chat Participant handles /brief, /pr, /bridge, /clea
   assert.deepEqual(extractJsonCandidate('Here is the update: {"focusId": null} done.'), { focusId: null });
   assert.throws(() => extractJsonCandidate('no json here'), /did not include a JSON/);
 
+  const longDoc = Array.from({ length: 240 }, (_, i) => `const line${i + 1} = ${i + 1};`).join('\n');
+  const excerptCtx = vscodeExt.collectActiveEditorContext({
+    workspace: { asRelativePath: () => 'src/big.js' },
+    window: {
+      activeTextEditor: {
+        document: { uri: { fsPath: '/repo/src/big.js' }, languageId: 'javascript', lineCount: 240, getText: () => longDoc },
+        selection: { isEmpty: true, active: { line: 120 } },
+      },
+    },
+  });
+  assert.equal(excerptCtx.file, 'src/big.js');
+  assert.equal(excerptCtx.truncated, true);
+  assert.ok(excerptCtx.excerpt.startLine > 1 && excerptCtx.excerpt.endLine < 240);
+  assert.equal(vscodeExt.collectActiveEditorContext({ window: {} }), null);
+
   const regDir = await mkdtemp(join(tmpdir(), 'contextarium-vscode-chat-'));
   const prevReg = process.env.CONTEXTARIUM_BRIDGE_REGISTRY;
   process.env.CONTEXTARIUM_BRIDGE_REGISTRY = join(regDir, 'active-bridge.json');
@@ -266,11 +281,30 @@ test('VS Code @contextarium Chat Participant handles /brief, /pr, /bridge, /clea
     LanguageModelTextPart: FakeTextPart,
     LanguageModelToolResult: FakeToolResult,
     LanguageModelChatMessage: { User: text => ({ role: 'user', content: text }) },
-    workspace: { workspaceFolders: [{ uri: { fsPath: regDir } }] },
+    workspace: {
+      workspaceFolders: [{ uri: { fsPath: regDir } }],
+      asRelativePath: uri => uri?.relative || 'src/auth.ts',
+    },
+    languages: {
+      getDiagnostics: () => [
+        { severity: 0, range: { start: { line: 11 } }, message: 'Missing PKCE verifier check', source: 'ts' },
+        { severity: 2, range: { start: { line: 2 } }, message: 'Info hint ignored', source: 'ts' },
+      ],
+    },
     commands: {
       registerCommand: () => ({ dispose() {} }),
     },
     window: {
+      activeTextEditor: {
+        document: {
+          uri: { fsPath: join(regDir, 'src', 'auth.ts'), relative: 'src/auth.ts' },
+          fileName: join(regDir, 'src', 'auth.ts'),
+          languageId: 'typescript',
+          lineCount: 25,
+          getText: range => (range ? 'export function verifyPkce(v: string) { return v.length >= 43; }' : 'line1\nline2'),
+        },
+        selection: { isEmpty: false, start: { line: 10 }, end: { line: 12 }, active: { line: 11 } },
+      },
       createWebviewPanel(viewType, title, column, options) {
         let onDispose = null;
         const p = {
@@ -335,6 +369,11 @@ test('VS Code @contextarium Chat Participant handles /brief, /pr, /bridge, /clea
           async sendRequest(messages) {
             assert.match(messages[0].content, /OAuth PKCE flow/);
             assert.match(messages[0].content, /4-5 stop guided Story Beat/);
+            assert.match(messages[0].content, /Active VS Code editor context/);
+            assert.match(messages[0].content, /src\/auth\.ts/);
+            assert.match(messages[0].content, /verifyPkce/);
+            assert.match(messages[0].content, /Missing PKCE verifier check/);
+            assert.doesNotMatch(messages[0].content, /Info hint ignored/);
             return {
               text: (async function* () {
                 yield '```json\n';

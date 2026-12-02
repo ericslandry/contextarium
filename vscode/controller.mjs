@@ -59,7 +59,7 @@ export function extractJsonCandidate(rawText) {
   return JSON.parse(body.slice(start, end + 1));
 }
 
-export function buildChatCompositionPrompt({ command, prompt, guide, state }) {
+export function buildChatCompositionPrompt({ command, prompt, guide, state, editorContext = null }) {
   const topic = String(prompt ?? '').trim();
   const commandDirective = command === 'brief'
     ? 'Build a 4-5 stop guided Story Beat walkthrough (`beats`) ready for Play mode, with curved `links` and concise `caption` + optional spoken `narration` lines for each stop.'
@@ -70,14 +70,14 @@ export function buildChatCompositionPrompt({ command, prompt, guide, state }) {
         : 'Compose or revise the spatial workspace to satisfy the user request cleanly.';
 
   const userGoal = topic || (command === 'brief'
-    ? 'Give a brief overview of this workspace'
+    ? (editorContext?.file ? `Explain ${editorContext.file}` : 'Give a brief overview of this workspace')
     : command === 'lab'
       ? 'Queue backlog vs review capacity'
       : command === 'compare'
         ? 'Compare two approaches discussed in this session'
-        : 'Visualize the current topic');
+        : (editorContext?.file ? `Visualize ${editorContext.file}` : 'Visualize the current topic'));
 
-  return [
+  const sections = [
     guide,
     '',
     '## Output format (STRICT JSON ONLY)',
@@ -95,6 +95,17 @@ export function buildChatCompositionPrompt({ command, prompt, guide, state }) {
     '',
     `Directive: ${commandDirective}`,
     `User request: ${userGoal}`,
+  ];
+
+  if (editorContext && editorContext.file) {
+    sections.push(
+      '',
+      'Active VS Code editor context (ground the explanation in this file, selection, or diagnostics when relevant to the request):',
+      JSON.stringify(editorContext),
+    );
+  }
+
+  sections.push(
     '',
     'Current workspace state (JSON):',
     JSON.stringify({
@@ -102,7 +113,9 @@ export function buildChatCompositionPrompt({ command, prompt, guide, state }) {
       presentation: state.presentation,
       diagnostics: state.diagnostics,
     }),
-  ].join('\n');
+  );
+
+  return sections.join('\n');
 }
 
 export function createVscodeController({
