@@ -32,13 +32,13 @@ jobs:
 
       - name: Package .vsix
         working-directory: vscode
-        run: npx --yes @vscode/vsce package --no-dependencies --out contextarium-vscode.vsix
+        run: npx --yes @vscode/vsce package --no-dependencies --out contextarium.vsix
 
       - name: Upload .vsix artifact
         uses: actions/upload-artifact@v4
         with:
-          name: contextarium-vscode-vsix
-          path: vscode/contextarium-vscode.vsix
+          name: contextarium-vsix
+          path: vscode/contextarium.vsix
 
       - name: Publish to Visual Studio Marketplace
         if: github.event_name == 'push' || inputs.dry_run == false
@@ -50,4 +50,4 @@ jobs:
             echo "::error::VSCE_PAT repository secret is not set."
             exit 1
           fi
-          npx --yes @vscode/vsce publish --packagePath contextarium-vscode.vsix --pat "$VSCE_PAT"
+          npx --yes @vscode/vsce publish --packagePath contextarium.vsix --pat "$VSCE_PAT"

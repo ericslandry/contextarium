@@ -1,5 +1,5 @@
 {
-  "name": "contextarium-vscode",
+  "name": "contextarium",
   "displayName": "Contextarium",
   "description": "A living planetarium for your GitHub Copilot sessions: an infinite, zoomable HTML/CSS/SVG/JS spatial canvas beside Copilot Chat.",
   "version": "0.1.0",
