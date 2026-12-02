@@ -62,6 +62,8 @@ test('native adapter publishes workflow results, reports failures, and recovers 
   })();
   try {
     const initial = await invoke('inspect_workspace', {});
+    assert.match(initial.version, /^\d+\.\d+\.\d+/);
+    assert.deepEqual(initial.recentWorkflows, []);
     assert.equal(initial.workspace.revision, 0);
     assert.deepEqual(initial.workspace.compositions, []);
     assert.deepEqual(initial.diagnostics, []);
@@ -79,6 +81,9 @@ test('native adapter publishes workflow results, reports failures, and recovers 
     const update = await eventually(() => events.find(message => message.type === 'delta'));
     assert.equal(update.revision, 1);
     assert.equal(update.upsert[0].id, 'result-1');
+    const afterFirst = await inspect();
+    assert.equal(afterFirst.recentWorkflows.length, 1);
+    assert.equal(afterFirst.recentWorkflows[0].stage, 'seed');
     assert.equal(fixture.jobs[0].args.request.stage, 'seed');
     assert.deepEqual(fixture.jobs[0].args.conversation, [{ user: 'Focus on the estuary', assistant: 'Use a new composition' }]);
     assert.deepEqual(fixture.jobs[0].args.workspace.beats, []);

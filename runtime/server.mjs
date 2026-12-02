@@ -55,7 +55,7 @@ function isPresentation(value) {
 
 function sanitizeDiagnostics(value) {
   if (!Array.isArray(value)) return [];
-  const validKinds = new Set(['script-error', 'missing-focus-target', 'overflow']);
+  const validKinds = new Set(['script-error', 'css-error', 'missing-focus-target', 'overflow']);
   const result = [];
   for (const entry of value) {
     if (!entry || typeof entry !== 'object' || typeof entry.id !== 'string' || !validKinds.has(entry.kind)) continue;

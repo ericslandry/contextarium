@@ -30,6 +30,7 @@ const items = new Map();
 const mounted = new Map();
 const bus = new Map();
 const scriptErrors = new Map();
+const cssErrors = new Map();
 const minZoom = 0.002;
 const maxZoom = 64;
 const clamp = (value, low, high) => Math.min(high, Math.max(low, value));
@@ -316,6 +317,9 @@ function collectDiagnostics() {
   const list = [];
   for (const [id, message] of scriptErrors) {
     if (items.has(id)) list.push({ id, kind: 'script-error', message });
+  }
+  for (const [id, message] of cssErrors) {
+    if (items.has(id)) list.push({ id, kind: 'css-error', message });
   }
   for (const [id, entry] of mounted) {
     const item = items.get(id);
@@ -818,6 +822,77 @@ function focus(id, manual, onArrive = null) {
   fly(fit([item]), true, onArrive);
 }
 
+function unwrapRedundantScope(css, scopeId, itemId) {
+  let text = String(css ?? '');
+  if (!/@scope\b/i.test(text)) return text;
+  const redundant = new Set(['', `(#${scopeId})`, `(#${itemId})`]);
+  let out = '';
+  let i = 0;
+  let depth = 0;
+  const n = text.length;
+  const skipString = (start, quote) => {
+    let j = start + 1;
+    while (j < n) {
+      if (text[j] === '\\') { j += 2; continue; }
+      if (text[j] === quote) return j + 1;
+      j++;
+    }
+    return n;
+  };
+  const skipComment = start => {
+    const end = text.indexOf('*/', start + 2);
+    return end === -1 ? n : end + 2;
+  };
+  while (i < n) {
+    const ch = text[i];
+    if (ch === '"' || ch === "'") {
+      const end = skipString(i, ch);
+      out += text.slice(i, end);
+      i = end;
+      continue;
+    }
+    if (ch === '/' && text[i + 1] === '*') {
+      const end = skipComment(i);
+      out += text.slice(i, end);
+      i = end;
+      continue;
+    }
+    if (depth === 0 && ch === '@' && text.slice(i, i + 6).toLowerCase() === '@scope' && !/[a-z0-9_-]/i.test(text[i + 6] ?? '')) {
+      let j = i + 6;
+      while (j < n && text[j] !== '{' && text[j] !== ';') {
+        if (text[j] === '"' || text[j] === "'") j = skipString(j, text[j]);
+        else if (text[j] === '/' && text[j + 1] === '*') j = skipComment(j);
+        else j++;
+      }
+      if (j < n && text[j] === '{') {
+        const prelude = text.slice(i + 6, j).replace(/\/\*[\s\S]*?\*\//g, '').replace(/\s+/g, '');
+        if (redundant.has(prelude)) {
+          let k = j + 1;
+          let innerDepth = 1;
+          while (k < n && innerDepth > 0) {
+            const c = text[k];
+            if (c === '"' || c === "'") k = skipString(k, c);
+            else if (c === '/' && text[k + 1] === '*') k = skipComment(k);
+            else if (c === '{') { innerDepth++; k++; }
+            else if (c === '}') { innerDepth--; k++; }
+            else k++;
+          }
+          if (innerDepth === 0) {
+            out += unwrapRedundantScope(text.slice(j + 1, k - 1), scopeId, itemId);
+            i = k;
+            continue;
+          }
+        }
+      }
+    }
+    if (ch === '{') depth++;
+    else if (ch === '}' && depth > 0) depth--;
+    out += ch;
+    i++;
+  }
+  return out;
+}
+
 function applyMount(item, { animate = false } = {}) {
   let entry = mounted.get(item.id);
   const created = !entry;
@@ -861,10 +936,20 @@ function applyMount(item, { animate = false } = {}) {
   root.innerHTML = item.html;
   const controller = new AbortController();
   const cleanup = [];
+  cssErrors.delete(item.id);
   if (item.css) {
+    const normalizedCss = unwrapRedundantScope(item.css, node.id, item.id);
     const style = document.createElement('style');
-    style.textContent = '@scope (#' + node.id + ') {\n' + item.css + '\n}';
+    style.textContent = '@scope (#' + node.id + ') {\n' + normalizedCss + '\n}';
     node.prepend(style);
+    if (normalizedCss.replace(/\/\*[\s\S]*?\*\//g, '').trim()) {
+      try {
+        const outer = style.sheet?.cssRules?.[0];
+        if (!outer || (outer.cssRules && outer.cssRules.length === 0)) {
+          cssErrors.set(item.id, 'Composition CSS produced no valid rules');
+        }
+      } catch {}
+    }
   }
   entry.dispose = () => {
     controller.abort();
@@ -907,6 +992,7 @@ function applyMount(item, { animate = false } = {}) {
 
 function remove(id, { animate = false } = {}) {
   scriptErrors.delete(id);
+  cssErrors.delete(id);
   const entry = mounted.get(id);
   if (entry) {
     entry.dispose();
@@ -939,6 +1025,7 @@ function reconcile(snapshot) {
     activeSelection = null;
     bus.clear();
     scriptErrors.clear();
+    cssErrors.clear();
     history = [];
     historyIndex = -1;
     pendingInvitation = null;

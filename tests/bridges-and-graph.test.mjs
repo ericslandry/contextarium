@@ -242,7 +242,8 @@ test('browser supports lifecycle linked-brushing bus, semantic CSS tokens, and p
         upsert: [
           {
             id: 'sender', title: 'Sender', x: 0, y: 0, width: 320, height: 220,
-            html: '<section class="ct-panel"><button id="pick" type="button" data-select="item-42">Pick 42</button><button id="jump-sel" type="button">Jump & Select</button></section>',
+            html: '<section class="ct-panel"><svg width="40" height="20"><rect class="swatch" width="40" height="20"/></svg><button id="pick" type="button" data-select="item-42">Pick 42</button><button id="jump-sel" type="button">Jump & Select</button></section>',
+            css: '@scope (#surface-sender) { .swatch { fill: rgb(240, 180, 76); } @media (prefers-reduced-motion: reduce) { .swatch { opacity: 1; } } }',
             js: "root.querySelector('#jump-sel').addEventListener('click', () => lifecycle.focus('receiver', { select: 'item-99' }), { signal: lifecycle.signal });",
           },
           {
@@ -253,6 +254,7 @@ test('browser supports lifecycle linked-brushing bus, semantic CSS tokens, and p
           {
             id: 'broken', title: 'Broken', x: 0, y: 280, width: 320, height: 180,
             html: '<button data-focus="does-not-exist">Dead link</button>',
+            css: '@definitely-not-a-valid-rule;',
             js: 'throw new Error("boom in panel script");',
           },
         ],
@@ -265,6 +267,9 @@ test('browser supports lifecycle linked-brushing bus, semantic CSS tokens, and p
       assert.equal(await browser.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--ct-bg').trim()"), '#0b0f16');
       assert.equal(await browser.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--ct-fg').trim()"), '#ece5d6');
 
+      // Verify redundant author-written @scope (#surface-<id>) is unwrapped instead of dropping styles.
+      assert.equal(await browser.evaluate("getComputedStyle(document.querySelector('#surface-sender .swatch')).fill"), 'rgb(240, 180, 76)');
+
       // Declarative data-select triggers linked brushing across panels.
       await browser.evaluate("document.querySelector('#pick').click()");
       assert.equal(await browser.evaluate("document.querySelector('#rx').textContent"), 'item-42');
@@ -273,13 +278,16 @@ test('browser supports lifecycle linked-brushing bus, semantic CSS tokens, and p
       await browser.evaluate("document.querySelector('#jump-sel').click()");
       assert.equal(await browser.evaluate("document.querySelector('#rx').textContent"), 'item-99');
 
-      // Passive render diagnostics report script-error and missing-focus-target back to GET /api/workspace.
+      // Passive render diagnostics report script-error, css-error, and missing-focus-target back to GET /api/workspace.
       const diagResponse = await poll(async () => {
         const snap = await apiRequest(bridge.url, bridge.token, 'workspace');
-        return snap.diagnostics?.some(d => d.kind === 'script-error') && snap.diagnostics?.some(d => d.kind === 'missing-focus-target') ? snap : null;
+        return snap.diagnostics?.some(d => d.kind === 'script-error') &&
+          snap.diagnostics?.some(d => d.kind === 'css-error') &&
+          snap.diagnostics?.some(d => d.kind === 'missing-focus-target') ? snap : null;
       }, 'render diagnostics reported');
       assert.equal(diagResponse.diagnostics.find(d => d.kind === 'script-error').id, 'broken');
       assert.match(diagResponse.diagnostics.find(d => d.kind === 'script-error').message, /boom in panel script/);
+      assert.equal(diagResponse.diagnostics.find(d => d.kind === 'css-error').id, 'broken');
       assert.equal(diagResponse.diagnostics.find(d => d.kind === 'missing-focus-target').target, 'does-not-exist');
 
       // Removing the broken panel clears its diagnostics cleanly.

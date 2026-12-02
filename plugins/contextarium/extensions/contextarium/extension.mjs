@@ -13,6 +13,7 @@ import { startWorkspaceServer } from '../../../../runtime/server.mjs';
 import { Workspace } from '../../../../runtime/workspace.mjs';
 
 const load = path => readFile(new URL(path, import.meta.url), 'utf8');
+const pluginVersion = JSON.parse(await load('../../../../plugin.json')).version ?? 'unknown';
 const pushScript = fileURLToPath(new URL('../../../../runtime/push.mjs', import.meta.url));
 const guide = (await load('../../../../skills/contextarium/SKILL.md'))
   .replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n/, '').trim();
@@ -100,6 +101,7 @@ let presentation;
 let activity = { text: 'Automatic composition paused', kind: 'idle' };
 let lastWorkflow = null;
 let lastWorkflowFailure = null;
+let recentWorkflows = [];
 const fastDefault = Object.freeze({ mode: 'fast' });
 let backgroundAgent = null;
 let cachedFastAgent = null;
@@ -299,6 +301,8 @@ async function compose(input, signal, timing) {
     const diagnostic = {
       runId: run?.runId ?? null,
       attempt: result?.attempt ?? run?.attempt ?? null,
+      stage: input?.request?.stage ?? null,
+      requestKind: input?.request?.kind ?? null,
       status: signal.aborted ? 'cancelled' : result?.status ?? 'error',
       hostStatus: result?.status ?? null,
       elapsedMs: Math.round(performance.now() - started),
@@ -309,6 +313,8 @@ async function compose(input, signal, timing) {
       agents: null,
     };
     lastWorkflow = diagnostic;
+    recentWorkflows.push(diagnostic);
+    if (recentWorkflows.length > 5) recentWorkflows.shift();
     if (failureMessage && !signal.aborted) lastWorkflowFailure = diagnostic;
     // Diagnostic RPCs must never hold up publication or the next request.
     if (run) void collectRunDetail(diagnostic, cancellation);
@@ -327,12 +333,13 @@ const canvas = createCanvas({
       description: 'Read the current workspace, authoring guidance, presentation context and recent workflow diagnostics.',
       inputSchema: emptyInput,
       handler: async () => ({
+        version: pluginVersion,
         workspace: workspace?.snapshot() ?? null, presentation: presentation ?? null,
         diagnostics: server?.diagnostics() ?? [],
         guide, status: activity.text,
         automaticMode: coordinator?.mode ?? 'off', externalBridge: server?.bridgeStatus() ?? { enabled: false, url: null },
         backgroundAgent: backgroundAgent ?? fastDefault,
-        lastUsage: lastWorkflow?.agents ?? null, lastWorkflow, lastWorkflowFailure,
+        lastUsage: lastWorkflow?.agents ?? null, lastWorkflow, lastWorkflowFailure, recentWorkflows,
       }),
     },
     {
@@ -603,6 +610,7 @@ function startSession(sessionId) {
   activity = { text: 'Automatic composition paused', kind: 'idle' };
   lastWorkflow = null;
   lastWorkflowFailure = null;
+  recentWorkflows = [];
   workspace = new Workspace(sessionId);
   coordinator = new Coordinator({
     workspace, compose, presentation: () => presentation, onStatus: setStatus, onPublicationError: recordPublicationError,
