@@ -948,9 +948,17 @@ function fitOverflowHeights() {
 
     if (target !== entry.fittedHeight) {
       entry.fittedHeight = target;
-      node.style.height = target + 'px';
+      if (entry.justCreated) {
+        node.style.transition = 'none';
+        node.style.height = target + 'px';
+        void node.offsetHeight;
+        node.style.transition = '';
+      } else {
+        node.style.height = target + 'px';
+      }
       changed = true;
     }
+    entry.justCreated = false;
   }
   return changed;
 }
@@ -966,7 +974,7 @@ function applyMount(item, { animate = false } = {}) {
     root.className = 'composition-surface';
     node.append(root);
     world.append(node);
-    entry = { node, root, source: null, lod: null, fittedHeight: item.height, dispose: () => {} };
+    entry = { node, root, source: null, lod: null, fittedHeight: item.height, justCreated: true, dispose: () => {} };
     mounted.set(item.id, entry);
   }
   const { node, root } = entry;

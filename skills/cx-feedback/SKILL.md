@@ -13,7 +13,7 @@ Help the user report a bug, visual glitch, or improvement for Contextarium with 
      - `version` (Contextarium plugin version), `automaticMode`, and `externalBridge.enabled`
      - `recentWorkflows`, `lastWorkflow`, and `lastWorkflowFailure` (workflow `stage` such as `seed`/`enrich`, selected `agentOptions` model and reasoning effort, `fallback` reason, `elapsedMs`, `status`, `error`, and `agents` usage)
      - `presentation` (viewport `width` x `height`, `zoom`, `follow`, `selection`)
-     - `diagnostics` (renderer-reported `script-error`, `css-error`, `missing-focus-target`, and `overflow` entries)
+     - `diagnostics` (renderer-reported `script-error`, `css-error`, `missing-focus-target`, and `overflow` entries) and `lifecycleLog` (recent `open` / `onClose` / `session.clear` / `session.shutdown` / `sse-connect` timestamps, useful for reload or `/clear` issues)
      - **Structural workspace telemetry** (counts of `compositions`, `beats`, and `links`; per-composition `id`, `x`, `y`, `width`, `height`, `scale`, `z`, `parent`, and byte lengths of `html`, `css`, and `js`)
    - Inspect the mounted compositions locally to spot likely technical root causes (for example: nested `@scope` rules, unparsed/empty CSS, unclosed SVG tags, dark-on-dark colors, overlapping geometry, or overflowing boxes) and summarize your findings concisely.
 

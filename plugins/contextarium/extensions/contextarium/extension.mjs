@@ -340,6 +340,7 @@ const canvas = createCanvas({
         automaticMode: coordinator?.mode ?? 'off', externalBridge: server?.bridgeStatus() ?? { enabled: false, url: null },
         backgroundAgent: backgroundAgent ?? fastDefault,
         lastUsage: lastWorkflow?.agents ?? null, lastWorkflow, lastWorkflowFailure, recentWorkflows,
+        lifecycleLog,
       }),
     },
     {
@@ -527,13 +528,20 @@ const canvas = createCanvas({
     },
   ],
   open: async ({ sessionId, instanceId }) => {
-    if (typeof sessionId !== 'string' || !sessionId) throw new Error('Canvas session is inactive');
-    if (shutDown || (session.sessionId && sessionId === session.sessionId && sessionId !== activeSessionId)) {
-      if (!shutDown) closeSession();
-      startSession(sessionId);
-    } else if (sessionId !== activeSessionId) {
+    const canRotate = shutDown || awaitingClearReopen || activated ||
+      (session.sessionId && sessionId === session.sessionId && sessionId !== activeSessionId);
+    recordLifecycle('open', { sameSession: sessionId === activeSessionId, canRotate });
+    if (typeof sessionId !== 'string' || !sessionId || closedSessionIds.has(sessionId) ||
+        (sessionId !== activeSessionId && !canRotate)) {
       throw new Error('Canvas session is inactive');
     }
+    if (shutDown || sessionId !== activeSessionId) {
+      const previousSessionId = activeSessionId;
+      if (!shutDown) closeSession();
+      if (previousSessionId && previousSessionId !== sessionId) closedSessionIds.add(previousSessionId);
+      startSession(sessionId);
+    }
+    awaitingClearReopen = false;
     const openEpoch = sessionEpoch;
     startingServer ??= startWorkspaceServer({
       workspace, activity: () => activity,
@@ -543,6 +551,10 @@ const canvas = createCanvas({
       onExternalCommit: () => { activity = { text: 'Workspace updated', kind: 'notice' }; },
       onExternalStatus: value => { activity = value; },
       onExternalControl: ({ action }) => { if (action === 'clear') coordinator.reset('Workspace cleared'); },
+      onViewConnect: connectedInstanceId => {
+        unclosedBeforeReset.delete(connectedInstanceId);
+        recordLifecycle('sse-connect');
+      },
     }).catch(error => { startingServer = undefined; throw error; });
     const started = await startingServer;
     if (shutDown || openEpoch !== sessionEpoch) {
@@ -556,7 +568,15 @@ const canvas = createCanvas({
     openCounts.set(instanceId, (openCounts.get(instanceId) ?? 0) + 1);
     return { url: server.open(instanceId), title: displayName };
   },
-  onClose: async ({ instanceId }) => {
+  onClose: async ({ sessionId, instanceId } = {}) => {
+    recordLifecycle('onClose', { sameSession: !sessionId || sessionId === activeSessionId });
+    if (sessionId && sessionId !== activeSessionId) return;
+    const staleBeforeReset = unclosedBeforeReset.get(instanceId) ?? 0;
+    if (staleBeforeReset > 0) {
+      if (staleBeforeReset === 1) unclosedBeforeReset.delete(instanceId);
+      else unclosedBeforeReset.set(instanceId, staleBeforeReset - 1);
+      return;
+    }
     const remaining = (openCounts.get(instanceId) ?? 0) - 1;
     if (remaining > 0) {
       openCounts.set(instanceId, remaining);
@@ -568,18 +588,34 @@ const canvas = createCanvas({
 });
 
 let sessionEpoch = 0;
+let awaitingClearReopen = false;
 const openCounts = new Map();
+const unclosedBeforeReset = new Map();
+const closedSessionIds = new Set();
+const lifecycleLog = [];
+
+function recordLifecycle(event, detail = {}) {
+  lifecycleLog.push({ at: new Date().toISOString(), event, shutDown, ...detail });
+  if (lifecycleLog.length > 12) lifecycleLog.shift();
+}
 
 function resetWorkspaceForClear() {
   if (shutDown || !workspace) return;
+  awaitingClearReopen = true;
+  recordLifecycle('session.clear');
   coordinator?.reset('Workspace cleared');
   workspace.import({ format: 'contextarium-workspace', version: 1, compositions: [] }, workspace.ticket());
   setStatus('Automatic composition paused', 'idle');
 }
 
 function closeSession() {
+  recordLifecycle('session.shutdown');
   shutDown = true;
+  awaitingClearReopen = false;
   sessionEpoch++;
+  for (const [id, count] of openCounts) {
+    if (count > 0) unclosedBeforeReset.set(id, (unclosedBeforeReset.get(id) ?? 0) + count);
+  }
   openCounts.clear();
   activated = false;
   presentation = undefined;
@@ -618,9 +654,14 @@ function startSession(sessionId) {
   observer = observeForeground(sessionId, turn => coordinator.observe(turn));
   unsubscribe?.();
   unsubscribe = session.on(event => {
-    if (event.type === 'session.shutdown') closeSession();
-    else if (event.type === 'session.clear' || event.type === 'session.reset') resetWorkspaceForClear();
-    else if (activated) observer.handle(event);
+    const eventSessionId = event.sessionId ?? event.data?.sessionId ?? null;
+    if (event.type === 'session.shutdown') {
+      if (!eventSessionId || eventSessionId === activeSessionId) closeSession();
+    } else if (event.type === 'session.clear' || event.type === 'session.reset') {
+      if (!eventSessionId || eventSessionId === activeSessionId) resetWorkspaceForClear();
+    } else if (activated) {
+      observer.handle(event);
+    }
   });
 }
 

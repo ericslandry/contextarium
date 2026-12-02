@@ -73,7 +73,7 @@ function sanitizeDiagnostics(value) {
 
 // The renderer protocol only accepts workspace documents and presentation metadata.
 // External loopback push APIs under /api/* are disabled unless explicitly enabled with a bearer token.
-export async function startWorkspaceServer({ workspace, activity, onImport, onPresentation, onExternalCommit, onExternalStatus, onExternalControl, bridgeRegistryPath = null, demo }) {
+export async function startWorkspaceServer({ workspace, activity, onImport, onPresentation, onExternalCommit, onExternalStatus, onExternalControl, onViewConnect, bridgeRegistryPath = null, demo }) {
   const views = new Map();
   let origin;
   let bridgeToken = null;
@@ -275,6 +275,7 @@ export async function startWorkspaceServer({ workspace, activity, onImport, onPr
           oldest.end();
         }
         view.streams.add(response);
+        onViewConnect?.(view.instanceId);
         response.on('close', () => view.streams.delete(response));
         emit(response, { type: 'snapshot', snapshot: workspace.snapshot(), rendererId, demo: Boolean(demo) });
         const currentActivity = activity();

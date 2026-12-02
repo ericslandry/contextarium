@@ -340,13 +340,32 @@ test('native adapter publishes workflow results, reports failures, and recovers 
     assert.equal(shutdownJob.cancelCount, 1);
     assert.equal(fixture.subscribers.size, 0);
 
-    // Simulate Copilot /clear reopening the Canvas after session.shutdown with a new sessionId.
+    // Simulate Copilot /clear reopening the Canvas after session.shutdown with a new sessionId,
+    // followed by a stale onClose(instanceId) from the previous tab before SSE connects.
     const reopened = await canvas.open({ sessionId: 'cleared-session-2', instanceId });
     assert.equal(reopened.title, 'Contextarium');
+    await canvas.onClose({ instanceId }); // stale close from pre-shutdown view must NOT kill reopened view
     assert.equal((await fetch(reopened.url)).status, 200);
     assert.deepEqual((await inspect()).workspace.compositions, []);
     assert.equal(fixture.subscribers.size, 1);
-    await assert.rejects(() => canvas.open({ sessionId: 'other-session', instanceId }), /inactive/);
+
+    // Once the reopened view connects its SSE stream, a subsequent real onClose closes it cleanly.
+    const sseAbort = new AbortController();
+    const reopenedStream = await fetch(new URL('events', reopened.url), { signal: sseAbort.signal });
+    assert.equal(reopenedStream.status, 200);
+    sseAbort.abort();
+    await canvas.onClose({ instanceId });
+    assert.equal((await fetch(reopened.url)).status, 404);
+
+    // Simulate Copilot /clear rotating directly to a new sessionId without a prior session.shutdown.
+    const rotated = await canvas.open({ sessionId: 'cleared-session-3', instanceId });
+    assert.equal((await fetch(rotated.url)).status, 200);
+    // Stale shutdown/onClose tagged with the previous sessionId must not disrupt the new session.
+    event('session.shutdown', { sessionId: 'cleared-session-2' });
+    await canvas.onClose({ sessionId: 'cleared-session-2', instanceId });
+    assert.equal((await fetch(rotated.url)).status, 200);
+    // Opening an already-closed previous sessionId is rejected as inactive.
+    await assert.rejects(() => canvas.open({ sessionId: 'cleared-session-2', instanceId }), /inactive/);
   } finally {
     event('session.shutdown');
     await reader.cancel().catch(() => {});
