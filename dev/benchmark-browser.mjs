@@ -17,8 +17,11 @@ export async function poll(check, description, timeout = 10_000, interval = 50) 
 export async function openBenchmarkBrowser(browserPath) {
   if (!browserPath) throw new Error('Set CONTEXTARIUM_BROWSER to Edge or Chromium');
   const profile = await mkdtemp(join(tmpdir(), 'contextarium-benchmark-browser-'));
+  const ciLinuxFlags = process.platform === 'linux' && process.env.CI === 'true'
+    ? ['--no-sandbox', '--disable-dev-shm-usage']
+    : [];
   const browser = spawn(browserPath, ['--headless=new', '--disable-background-networking', '--no-first-run',
-    '--no-proxy-server', '--remote-debugging-port=0', '--user-data-dir=' + profile, 'about:blank'],
+    '--no-proxy-server', ...ciLinuxFlags, '--remote-debugging-port=0', '--user-data-dir=' + profile, 'about:blank'],
     { windowsHide: true, stdio: 'ignore' });
   const errors = [];
   let failure;

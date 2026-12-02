@@ -24,7 +24,7 @@ Contextarium pairs **GitHub Copilot Chat** in VS Code with an infinite, zoomable
 | **`@contextarium /brief`** `<topic>` | Copilot model | Build a 4-5 stop guided Story Beat walkthrough ready for `▶ Play`. |
 | **`@contextarium /lab`** `<question>` | Copilot model | Build an interactive simulation panel with live sliders, controls, and readouts. |
 | **`@contextarium /compare`** `<A> vs <B>` | Copilot model | Build a side-by-side spatial contrast with clickable links. |
-| **`@contextarium /pr`** `[number\|url]` | **0 AI** | Sync the current branch's GitHub PR (or target PR) via `gh`. |
+| **`@contextarium /pr`** `[number\|url\|--once\|status\|stop]` | **0 AI** | Watch the current branch's GitHub PR (or target PR) live via `gh` with a status-bar toggle, or pass `--once` for a one-shot sync. |
 | **`@contextarium /bridge`** `[on\|off\|status]` | **0 AI** | Check or toggle the opt-in loopback `/api` bridge (`127.0.0.1` + 256-bit bearer token). |
 | **`@contextarium /clear`** | **0 AI** | Clear all panels from the canvas. |
 
@@ -44,6 +44,7 @@ Contextarium also registers four Language Model Tools that Copilot Chat Agent Mo
 - **`Contextarium: Open Canvas`**: Open the workspace canvas beside Copilot Chat (automatically restores your saved board for this workspace).
 - **`Contextarium: Open Example Canvas`**: Load the interactive self-explainer workspace (`about-contextarium.json`).
 - **`Contextarium: Clear Canvas`**: Clear all panels from the active workspace.
+- **`Contextarium: Stop Live PR Watcher`**: Stop an active `@contextarium /pr` live polling session.
 
 ## Security & Trust Model
 

@@ -56,6 +56,10 @@
       {
         "command": "contextarium.clearCanvas",
         "title": "Contextarium: Clear Canvas"
+      },
+      {
+        "command": "contextarium.stopPrWatch",
+        "title": "Contextarium: Stop Live PR Watcher"
       }
     ],
     "chatParticipants": [
@@ -80,7 +84,7 @@
           },
           {
             "name": "pr",
-            "description": "Sync the current branch's GitHub PR (or target PR number/URL) with zero AI calls."
+            "description": "Watch the current branch's GitHub PR (or target PR number/URL) live with zero AI calls (supports --once, status, stop)."
           },
           {
             "name": "bridge",

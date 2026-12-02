@@ -63,9 +63,12 @@ export async function captureCanvasView({
   const boundedHeight = Math.max(320, Math.min(900, Math.round(Number(height) || 600)));
   const imageFormat = format === 'jpeg' ? 'jpeg' : 'png';
   const profile = await mkdtemp(join(tmpdir(), 'contextarium-capture-'));
+  const ciLinuxFlags = process.platform === 'linux' && process.env.CI === 'true'
+    ? ['--no-sandbox', '--disable-dev-shm-usage']
+    : [];
   const browser = spawn(executable, [
     '--headless=new', '--disable-background-networking', '--no-first-run',
-    '--no-proxy-server', '--remote-debugging-port=0', '--user-data-dir=' + profile, 'about:blank',
+    '--no-proxy-server', ...ciLinuxFlags, '--remote-debugging-port=0', '--user-data-dir=' + profile, 'about:blank',
   ], { windowsHide: true, stdio: 'ignore' });
 
   const consoleErrors = [];

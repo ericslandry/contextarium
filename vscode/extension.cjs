@@ -160,13 +160,41 @@ async function activate(context, vscodeOverride, controllerOptions = {}) {
     });
   }
 
+  const prStatusItem = typeof vscode.window?.createStatusBarItem === 'function'
+    ? vscode.window.createStatusBarItem(vscode.StatusBarAlignment?.Right ?? 2, 100)
+    : null;
+  if (prStatusItem) {
+    prStatusItem.command = 'contextarium.stopPrWatch';
+    prStatusItem.tooltip = 'Click to stop live Contextarium PR watcher';
+    prStatusItem.hide();
+  }
+
+  function syncPrStatusBar(info) {
+    if (!prStatusItem) return;
+    if (!info || !info.watching) {
+      prStatusItem.hide();
+      return;
+    }
+    const label = info.pr ? `PR #${info.pr}` : 'PR';
+    prStatusItem.text = `$(git-pull-request) Contextarium ${label}`;
+    prStatusItem.tooltip = `Watching ${label}${info.repo ? ` (${info.repo})` : ''} live every ${info.intervalSec ?? 15}s. Click to stop.`;
+    prStatusItem.show();
+  }
+
   const disposables = [
     vscode.commands.registerCommand('contextarium.openCanvas', () => ensurePanel(false)),
     vscode.commands.registerCommand('contextarium.openExample', () => ensurePanel(true)),
     vscode.commands.registerCommand('contextarium.clearCanvas', async () => {
       await controller.controlCanvas({ action: 'clear' });
+      syncPrStatusBar({ watching: false });
+    }),
+    vscode.commands.registerCommand('contextarium.stopPrWatch', () => {
+      controller.stopPrWatch();
+      syncPrStatusBar({ watching: false });
+      vscode.window?.showInformationMessage?.('Stopped Contextarium live PR watcher.');
     }),
   ];
+  if (prStatusItem) disposables.push(prStatusItem);
 
   const jsonResult = value => new vscode.LanguageModelToolResult([
     new vscode.LanguageModelTextPart(JSON.stringify(value)),
@@ -227,6 +255,7 @@ async function activate(context, vscodeOverride, controllerOptions = {}) {
 
       if (cmd === 'clear') {
         await controller.controlCanvas({ action: 'clear' });
+        syncPrStatusBar({ watching: false });
         stream.markdown('Cleared the Contextarium canvas.');
         return;
       }
@@ -252,15 +281,50 @@ async function activate(context, vscodeOverride, controllerOptions = {}) {
       }
 
       if (cmd === 'pr') {
+        const lower = promptText.toLowerCase();
+        if (lower === 'stop' || lower === 'off') {
+          const stopped = controller.stopPrWatch();
+          syncPrStatusBar({ watching: false });
+          stream.markdown(stopped.stopped
+            ? 'Stopped the live Contextarium PR watcher.'
+            : 'No live PR watcher is currently running.');
+          return;
+        }
+        if (lower === 'status') {
+          const st = controller.prWatchStatus();
+          stream.markdown(st.watching
+            ? `Watching **${st.pr ? `PR #${st.pr}` : 'pull request'}**${st.repo ? ` (${st.repo})` : ''} live every ${st.intervalSec}s. Run \`@contextarium /pr stop\` to stop.`
+            : 'No live PR watcher is running. Run `@contextarium /pr` to watch the current branch PR live (0 AI calls).');
+          return;
+        }
         await ensurePanel(false);
-        stream.progress('Syncing GitHub pull request with zero AI calls...');
         const cwd = vscode.workspace?.workspaceFolders?.[0]?.uri?.fsPath || process.cwd();
+        const isOneShot = /\B--once\b/.test(promptText);
+        if (isOneShot) {
+          stream.progress('Syncing GitHub pull request once (0 AI calls)...');
+          try {
+            const result = await controller.syncPr({ target: promptText, cwd });
+            const prLabel = result.pr ? `PR #${result.pr}` : 'pull request';
+            stream.markdown(`Synced **${prLabel}**${result.repo ? ` (${result.repo})` : ''} once onto the Contextarium canvas (0 AI calls).`);
+          } catch (error) {
+            stream.markdown(`Could not sync PR: ${error instanceof Error ? error.message : String(error)}`);
+          }
+          return;
+        }
+        stream.progress('Starting live GitHub pull request watcher (0 AI calls)...');
         try {
-          const result = await controller.syncPr({ target: promptText, cwd });
+          const result = await controller.startPrWatch({
+            target: promptText,
+            cwd,
+            onUpdate: info => syncPrStatusBar({ watching: true, pr: info.pr, repo: info.repo, intervalSec: 15 }),
+            onExit: () => syncPrStatusBar({ watching: false }),
+          });
+          syncPrStatusBar(result);
           const prLabel = result.pr ? `PR #${result.pr}` : 'pull request';
-          stream.markdown(`Synced **${prLabel}**${result.repo ? ` (${result.repo})` : ''} onto the Contextarium canvas (0 AI calls).`);
+          stream.markdown(`Watching **${prLabel}**${result.repo ? ` (${result.repo})` : ''} live every ${result.intervalSec}s (0 AI calls). Click the status bar indicator or run \`@contextarium /pr stop\` to stop.`);
         } catch (error) {
-          stream.markdown(`Could not sync PR: ${error instanceof Error ? error.message : String(error)}`);
+          syncPrStatusBar({ watching: false });
+          stream.markdown(`Could not watch PR: ${error instanceof Error ? error.message : String(error)}`);
         }
         return;
       }

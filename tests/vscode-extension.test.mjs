@@ -102,6 +102,7 @@ test('VS Code extension.cjs exposes Marketplace metadata, 4 Language Model Tools
     'contextarium.openCanvas',
     'contextarium.openExample',
     'contextarium.clearCanvas',
+    'contextarium.stopPrWatch',
   ]);
   assert.deepEqual(manifest.contributes.languageModelTools.map(t => t.name), [
     'contextarium_inspect_workspace',
@@ -177,7 +178,7 @@ test('VS Code extension.cjs exposes Marketplace metadata, 4 Language Model Tools
 
   try {
     await vscodeExt.activate({ subscriptions }, fakeVscode);
-    assert.equal(commands.size, 3);
+    assert.equal(commands.size, 4);
     assert.equal(tools.size, 4);
 
     // Inspect returns version + shared authoring guide even before opening a panel.
@@ -271,6 +272,9 @@ test('VS Code @contextarium Chat Participant handles /brief, /pr, /bridge, /clea
   const panels = [];
   const tools = new Map();
   let prCalls = [];
+  let prWatchCalls = [];
+  let prWatchStops = 0;
+  let statusBarItem = null;
 
   class FakeTextPart { constructor(value) { this.value = value; } }
   class FakeToolResult { constructor(parts) { this.content = parts; } }
@@ -295,6 +299,18 @@ test('VS Code @contextarium Chat Participant handles /brief, /pr, /bridge, /clea
       registerCommand: () => ({ dispose() {} }),
     },
     window: {
+      createStatusBarItem() {
+        statusBarItem = {
+          text: '',
+          tooltip: '',
+          command: '',
+          visible: false,
+          show() { this.visible = true; },
+          hide() { this.visible = false; },
+          dispose() { this.visible = false; },
+        };
+        return statusBarItem;
+      },
       activeTextEditor: {
         document: {
           uri: { fsPath: join(regDir, 'src', 'auth.ts'), relative: 'src/auth.ts' },
@@ -354,6 +370,13 @@ test('VS Code @contextarium Chat Participant handles /brief, /pr, /bridge, /clea
           prCalls.push(info);
           return { pr: 42, repo: 'ericslandry/contextarium', status: 'committed', revision: 2 };
         },
+        spawnPrWatch: async info => {
+          prWatchCalls.push(info);
+          return {
+            initial: { pr: 42, repo: 'ericslandry/contextarium' },
+            stop() { prWatchStops++; },
+          };
+        },
       },
     );
     assert.equal(participantObj.id, 'contextarium.chat');
@@ -406,13 +429,31 @@ test('VS Code @contextarium Chat Participant handles /brief, /pr, /bridge, /clea
     assert.equal(savedDoc.compositions.length, 1);
     assert.equal(savedDoc.compositions[0].id, 'pkce-intro');
 
-    // 2. @contextarium /pr runs 0-AI syncPr with cwd, args, and bridge credentials.
-    const prStream = makeStream();
-    await chatHandler({ command: 'pr', prompt: '42' }, {}, prStream, {});
+    // 2. @contextarium /pr runs live polling by default, updates status bar, supports status/stop and --once.
+    const prWatchStream = makeStream();
+    await chatHandler({ command: 'pr', prompt: '42' }, {}, prWatchStream, {});
+    assert.equal(prWatchCalls.length, 1);
+    assert.equal(prWatchCalls[0].cwd, regDir);
+    assert.ok(prWatchCalls[0].args.includes('pr') && prWatchCalls[0].args.includes('42') && prWatchCalls[0].args.includes('--interval'));
+    assert.match(prWatchStream.events.markdown[0], /Watching \*\*PR #42\*\*/);
+    assert.equal(statusBarItem.visible, true);
+    assert.match(statusBarItem.text, /PR #42/);
+
+    const prStatusStream = makeStream();
+    await chatHandler({ command: 'pr', prompt: 'status' }, {}, prStatusStream, {});
+    assert.match(prStatusStream.events.markdown[0], /Watching \*\*PR #42\*\*/);
+
+    const prStopStream = makeStream();
+    await chatHandler({ command: 'pr', prompt: 'stop' }, {}, prStopStream, {});
+    assert.equal(prWatchStops, 1);
+    assert.equal(statusBarItem.visible, false);
+    assert.match(prStopStream.events.markdown[0], /Stopped/);
+
+    const prOnceStream = makeStream();
+    await chatHandler({ command: 'pr', prompt: '42 --once' }, {}, prOnceStream, {});
     assert.equal(prCalls.length, 1);
-    assert.equal(prCalls[0].cwd, regDir);
-    assert.ok(prCalls[0].args.includes('pr') && prCalls[0].args.includes('42') && prCalls[0].args.includes('--once'));
-    assert.match(prStream.events.markdown[0], /PR #42/);
+    assert.ok(prCalls[0].args.includes('--once'));
+    assert.match(prOnceStream.events.markdown[0], /PR #42/);
 
     // 3. @contextarium /bridge on, status, off.
     const bridgeStatusStream = makeStream();

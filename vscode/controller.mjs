@@ -1,4 +1,4 @@
-import { execFile } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
@@ -123,6 +123,7 @@ export function createVscodeController({
   guideUrl = defaultGuideUrl,
   storage = null,
   runPrSync = null,
+  spawnPrWatch = null,
   bridgeRegistryPath = process.env.CONTEXTARIUM_BRIDGE_REGISTRY || join(process.env.CONTEXTARIUM_HOME || join(homedir(), '.contextarium'), 'active-bridge.json'),
 } = {}) {
   let workspace = null;
@@ -131,6 +132,15 @@ export function createVscodeController({
   let presentation = null;
   let activity = { text: 'Ready', kind: 'idle' };
   let cachedGuide = null;
+  let activePrWatch = null;
+
+  function stopActivePrWatch() {
+    if (!activePrWatch) return false;
+    const current = activePrWatch;
+    activePrWatch = null;
+    try { current.stop(); } catch {}
+    return true;
+  }
 
   async function loadGuide() {
     if (cachedGuide === null) {
@@ -312,6 +322,7 @@ export function createVscodeController({
         throw new Error('Provide a valid action: focus, overview, play, pause, step, or clear');
       }
       if (action === 'clear') {
+        stopActivePrWatch();
         workspace.import({ format: 'contextarium-workspace', version: 1, compositions: [] }, workspace.ticket());
         activity = { text: 'Workspace cleared', kind: 'notice' };
         server.broadcastStatus(activity);
@@ -377,6 +388,146 @@ export function createVscodeController({
       return JSON.parse(stdout.trim());
     },
 
+    async startPrWatch({ target = '', cwd = process.cwd(), intervalSec = 15, onUpdate = null, onExit = null } = {}) {
+      await ensureStarted();
+      stopActivePrWatch();
+      const bridge = server.configureBridge(true);
+      const parsedInterval = Math.max(5, Math.round(Number(intervalSec) || 15));
+      const tokens = String(target ?? '').trim().split(/\s+/).filter(Boolean).filter(t => t !== '--once');
+      const args = [pushScriptPath, 'pr', ...tokens];
+      if (!args.includes('--interval')) args.push('--interval', String(parsedInterval));
+
+      if (spawnPrWatch) {
+        let stopped = false;
+        const handle = await spawnPrWatch({
+          args,
+          cwd,
+          intervalSec: parsedInterval,
+          url: bridge.url,
+          token: bridge.token,
+          onUpdate: info => {
+            if (activePrWatch && activePrWatch.handle === handle) {
+              activePrWatch.pr = info.pr ?? activePrWatch.pr;
+              activePrWatch.repo = info.repo ?? activePrWatch.repo;
+            }
+            onUpdate?.(info);
+          },
+          onExit: info => {
+            if (activePrWatch && activePrWatch.handle === handle) activePrWatch = null;
+            onExit?.(info);
+          },
+        });
+        const initial = handle?.initial ?? {};
+        activePrWatch = {
+          handle,
+          pr: initial.pr ?? null,
+          repo: initial.repo ?? null,
+          intervalSec: parsedInterval,
+          target: tokens.join(' '),
+          stop() {
+            if (stopped) return;
+            stopped = true;
+            handle?.stop?.();
+          },
+        };
+        return { watching: true, pr: activePrWatch.pr, repo: activePrWatch.repo, intervalSec: parsedInterval };
+      }
+
+      return new Promise((resolve, reject) => {
+        const child = spawn(process.execPath, args, {
+          cwd,
+          env: { ...process.env, ELECTRON_RUN_AS_NODE: '1', CONTEXTARIUM_URL: bridge.url, CONTEXTARIUM_TOKEN: bridge.token },
+          windowsHide: true,
+          stdio: ['ignore', 'pipe', 'pipe'],
+        });
+        let settled = false;
+        let stdoutBuf = '';
+        let stderrBuf = '';
+        const watchRecord = {
+          child,
+          pr: null,
+          repo: null,
+          intervalSec: parsedInterval,
+          target: tokens.join(' '),
+          stop() {
+            try { child.kill(); } catch {}
+          },
+        };
+        activePrWatch = watchRecord;
+
+        const startupTimer = setTimeout(() => {
+          if (settled) return;
+          settled = true;
+          stopActivePrWatch();
+          reject(new Error('Timed out waiting for initial PR sync'));
+        }, 30_000);
+
+        child.stdout.setEncoding('utf8');
+        child.stdout.on('data', chunk => {
+          stdoutBuf += chunk;
+          const lines = stdoutBuf.split(/\r?\n/);
+          stdoutBuf = lines.pop() ?? '';
+          for (const line of lines) {
+            const trimmedLine = line.trim();
+            if (!trimmedLine) continue;
+            try {
+              const info = JSON.parse(trimmedLine);
+              watchRecord.pr = info.pr ?? watchRecord.pr;
+              watchRecord.repo = info.repo ?? watchRecord.repo;
+              if (!settled) {
+                settled = true;
+                clearTimeout(startupTimer);
+                resolve({ watching: true, pr: watchRecord.pr, repo: watchRecord.repo, intervalSec: parsedInterval });
+              } else {
+                onUpdate?.(info);
+              }
+            } catch {}
+          }
+        });
+
+        child.stderr.setEncoding('utf8');
+        child.stderr.on('data', chunk => {
+          stderrBuf = (stderrBuf + chunk).slice(-1200);
+        });
+
+        child.on('error', err => {
+          clearTimeout(startupTimer);
+          if (activePrWatch === watchRecord) activePrWatch = null;
+          if (!settled) {
+            settled = true;
+            reject(err);
+          } else {
+            onExit?.({ error: err.message });
+          }
+        });
+
+        child.on('exit', code => {
+          clearTimeout(startupTimer);
+          if (activePrWatch === watchRecord) activePrWatch = null;
+          if (!settled) {
+            settled = true;
+            reject(new Error(stderrBuf.trim() || `PR watcher exited with code ${code ?? 1}`));
+          } else {
+            onExit?.({ code });
+          }
+        });
+      });
+    },
+
+    stopPrWatch() {
+      return { stopped: stopActivePrWatch() };
+    },
+
+    prWatchStatus() {
+      if (!activePrWatch) return { watching: false, pr: null, repo: null, intervalSec: null };
+      return {
+        watching: true,
+        pr: activePrWatch.pr,
+        repo: activePrWatch.repo,
+        intervalSec: activePrWatch.intervalSec,
+      };
+    },
+
     snapshot() {
       return workspace?.snapshot() ?? null;
     },
@@ -394,6 +545,7 @@ export function createVscodeController({
     },
 
     dispose() {
+      stopActivePrWatch();
       unsubscribeWorkspace?.();
       unsubscribeWorkspace = null;
       const activeServer = server;
