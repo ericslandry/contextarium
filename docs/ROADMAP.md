@@ -8,9 +8,17 @@
 - Guided Story Beats (`Prev / Next` + cinematic Play/Pause film mode), clickable update invitations, directional off-screen update compass, active-work progress sweep + live elapsed timer + ambient dust drift, and streamlined quiet navigation chrome.
 - Focused `/cx*` skills (`/cx`, `/cx-brief`, `/cx-lab`, `/cx-compare`, `/cx-pr`, `/cx-bridge`, `/cx-narrate`, `/cx-feedback`), instant zero-worker `control_canvas` actions, artifact-triggered `smart` automatic mode, opt-in token-gated `/api/*` loopback bridge with persistent `.bridge.json` manifests + auto-reconnecting runner (`bridges.mjs`), and built-in data-driven hybrid graph + ontology + table + timeline renderers with persistent item-level diff/recency cues (`graph-renderer.mjs`).
 - Two-stage fast first paint (`seed` → optional `enrich`) on empty workspaces, pre-warmed fast-model catalog lookup with automatic fallback to inherited routing when catalogs are empty, live drafting empty state, and deterministic Node 24 + headless Edge + Python regression suites.
+- Visual Studio Code extension (`ericslandry.contextarium`, Contextarium Canvas) published to Visual Studio Marketplace via OIDC Trusted Publishing with unified `v*` GitHub Releases, CSP-locked Webview with loopback `portMapping`, `@contextarium` Copilot Chat participant (`/brief`, `/lab`, `/compare`, `/pr`, `/bridge`, `/clear`), 4 Language Model Tools, and per-workspace board persistence via `workspaceState`.
 
 ## Next work
 
+- **VS Code active-editor context:** Automatically pass the active editor file, selection, and diagnostics into `@contextarium` prompts (`/brief`, `/lab`, `/compare`) so users can visualize open code without copy-pasting.
+- **VS Code live-polling `/pr` watch mode:** Upgrade `@contextarium /pr` from one-shot `--once` sync to a live background watcher with a status-bar toggle for parity with `/cx-pr`.
+- **VS Code theme sync & Marketplace polish:** Sync with VS Code's light, dark, and high-contrast themes automatically, add a live VS Code screenshot/GIF to `vscode/README.md`, and add a built-in Getting Started Walkthrough (`contributes.walkthroughs`).
+- **Open VSX Registry publishing:** Publish the same `.vsix` to Open VSX alongside Visual Studio Marketplace so Cursor, Windsurf, and VSCodium users can install `ericslandry.contextarium` natively.
+- **Multi-board / named workspace snapshots:** Support saving and switching between named boards (e.g., architecture maps, active PRs, deep dives) across multi-day work.
+- **CI & release hygiene:** Add a GitHub Actions workflow running `tests/*.test.mjs` on pushes and PRs, keep unified `v*` GitHub Releases synced when `plugin.json` bumps, and upgrade Actions (`checkout`, `setup-node`, `upload-artifact`) ahead of GitHub's Node 20 runner deprecation.
+- **Copilot app host `/clear` follow-up (`github/app#6367`):** Track GitHub Copilot app `1.5.0`'s WebView reload blank-tab bug and evaluate a soft-reset fallback if needed.
 - **Live Copilot session validation & model benchmarks:** Measure paired time-to-useful-visual and visual quality across fast models using `dev/background-model-benchmark.mjs`.
 - **Human curation affordances (as needed):** Pin/dismiss signals on the canvas if long multi-turn sessions accumulate clutter despite skill guidance.
 - **Spatial quick jump:** Keyboard filterable jump (`/` or `Ctrl+K`) for larger workspaces.
