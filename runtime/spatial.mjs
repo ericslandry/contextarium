@@ -914,7 +914,14 @@ function fitOverflowHeights() {
       if (['hidden', 'clip', 'auto', 'scroll'].includes(frameStyle.overflowY)) continue;
       if (frame.scrollHeight > frame.clientHeight + 1) {
         const padBottom = Math.ceil(parseFloat(frameStyle.paddingBottom) || 0);
-        needed = Math.max(needed, frame.scrollHeight + padBottom);
+        const frameRect = frame.getBoundingClientRect();
+        const scale = Math.max(0.001, (item.scale || 1) * camera.zoom);
+        let childBottom = frame.scrollHeight;
+        for (const child of frame.children) {
+          const r = child.getBoundingClientRect();
+          if (r.height > 0) childBottom = Math.max(childBottom, (r.bottom - frameRect.top) / scale);
+        }
+        needed = Math.max(needed, Math.min(frame.scrollHeight + padBottom, Math.ceil(childBottom) + padBottom));
       }
       const lodDetail = frame.matches('.ct-lod-stack, .ct-landmark') ? frame.querySelector(':scope > .ct-lod-detail') : null;
       if (lodDetail) {

@@ -1,6 +1,6 @@
 ---
 name: cx
-description: Plain-English shorthand to drive the Contextarium spatial canvas: visualize a topic, tidy, clear, control the camera, or toggle automatic mode.
+description: "Plain-English shorthand to drive the Contextarium spatial canvas (visualize, tidy, clear, steer the camera, or toggle auto mode)."
 argument-hint: "<topic, layout change, or canvas instruction>"
 ---
 

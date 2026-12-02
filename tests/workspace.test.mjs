@@ -1,5 +1,6 @@
 
 import assert from 'node:assert/strict';
+import { readdir, readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import { setTimeout as wait } from 'node:timers/promises';
 import { Workspace } from '../runtime/workspace.mjs';
@@ -810,4 +811,35 @@ test('PR watcher distinguishes GitHub 401/404 from bridge closure and paginates 
   assert.ok(requestedEndpoints.includes('repos/acme/app/pulls/88/reviews?per_page=100&page=2'));
   assert.ok(requestedEndpoints.includes('repos/acme/app/issues/88/comments?per_page=100&page=2'));
   assert.ok(requestedEndpoints.includes('repos/acme/app/pulls/88/comments?sort=created&direction=desc&per_page=100'));
+});
+
+test('all bundled SKILL.md files have valid YAML frontmatter and expose only the cx* slash family', async () => {
+  const skillsRoot = new URL('../skills/', import.meta.url);
+  const dirs = (await readdir(skillsRoot, { withFileTypes: true })).filter(d => d.isDirectory()).map(d => d.name).sort();
+  assert.ok(dirs.includes('cx'), 'cx skill must exist');
+  const userInvocable = [];
+  for (const dir of dirs) {
+    const raw = await readFile(new URL(dir + '/SKILL.md', skillsRoot), 'utf8');
+    const match = raw.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n/);
+    assert.ok(match, `${dir}/SKILL.md must start with YAML frontmatter`);
+    const fields = {};
+    for (const line of match[1].split(/\r?\n/)) {
+      if (!line.trim()) continue;
+      const kv = line.match(/^([a-zA-Z0-9_-]+):\s*(.*)$/);
+      assert.ok(kv, `${dir}/SKILL.md has malformed frontmatter line: ${line}`);
+      const [, key, rawVal] = kv;
+      const quoted = (rawVal.startsWith('"') && rawVal.endsWith('"')) || (rawVal.startsWith("'") && rawVal.endsWith("'"));
+      if (!quoted) {
+        assert.ok(!rawVal.includes(': '), `${dir}/SKILL.md frontmatter key "${key}" contains unquoted ": " which breaks YAML parsers`);
+      }
+      fields[key] = quoted ? rawVal.slice(1, -1) : rawVal;
+    }
+    assert.equal(fields.name, dir, `${dir}/SKILL.md name must match directory`);
+    assert.ok(fields.description && fields.description.length > 10, `${dir}/SKILL.md must have a description`);
+    if (fields['user-invocable'] !== 'false') userInvocable.push(fields.name);
+  }
+  assert.ok(userInvocable.every(name => name === 'cx' || name.startsWith('cx-')),
+    'Only the cx* family should be user-invocable in slash autocomplete: ' + JSON.stringify(userInvocable));
+  assert.ok(userInvocable.includes('cx'));
+  assert.ok(!userInvocable.includes('contextarium'));
 });
