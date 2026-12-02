@@ -46,12 +46,18 @@ async function activate(context, vscodeOverride) {
   const createVscodeController = await loadControllerFactory();
   controller = createVscodeController();
 
-  const openCommand = vscode.commands.registerCommand('contextarium.openExample', async () => {
+  async function ensurePanel(loadExample = false) {
     if (panel) {
-      panel.reveal(vscode.ViewColumn.Beside);
+      if (loadExample) {
+        const opened = await controller.openExample('vscode-main');
+        panel.webview.html = buildWebviewHtml(opened);
+      }
+      panel.reveal(vscode.ViewColumn.Beside, true);
       return;
     }
-    const opened = await controller.openExample('vscode-main');
+    const opened = loadExample
+      ? await controller.openExample('vscode-main')
+      : await controller.openCanvas('vscode-main');
     panel = vscode.window.createWebviewPanel(
       'contextariumCanvas',
       'Contextarium',
@@ -67,27 +73,66 @@ async function activate(context, vscodeOverride) {
       panel = null;
       controller?.closeView('vscode-main');
     });
-  });
+  }
 
-  const disposables = [openCommand];
+  const disposables = [
+    vscode.commands.registerCommand('contextarium.openCanvas', () => ensurePanel(false)),
+    vscode.commands.registerCommand('contextarium.openExample', () => ensurePanel(true)),
+    vscode.commands.registerCommand('contextarium.clearCanvas', async () => {
+      await controller.controlCanvas({ action: 'clear' });
+    }),
+  ];
+
+  const jsonResult = value => new vscode.LanguageModelToolResult([
+    new vscode.LanguageModelTextPart(JSON.stringify(value)),
+  ]);
 
   if (vscode.lm && typeof vscode.lm.registerTool === 'function') {
-    const renameTool = vscode.lm.registerTool('contextarium_rename_panel', {
-      prepareInvocation(options) {
-        const id = options?.input?.id ?? '';
-        const title = options?.input?.title ?? '';
-        return {
-          invocationMessage: `Renaming Contextarium panel "${id}" to "${title}"`,
-        };
-      },
-      async invoke(options) {
-        const result = controller.renamePanel(options?.input ?? {});
-        return new vscode.LanguageModelToolResult([
-          new vscode.LanguageModelTextPart(JSON.stringify(result)),
-        ]);
-      },
-    });
-    disposables.push(renameTool);
+    disposables.push(
+      vscode.lm.registerTool('contextarium_inspect_workspace', {
+        prepareInvocation() {
+          return { invocationMessage: 'Inspecting Contextarium workspace' };
+        },
+        async invoke() {
+          return jsonResult(await controller.inspectWorkspace());
+        },
+      }),
+      vscode.lm.registerTool('contextarium_commit_workspace', {
+        prepareInvocation(options) {
+          const count = Array.isArray(options?.input?.upsert) ? options.input.upsert.length : 0;
+          return {
+            invocationMessage: count
+              ? `Updating ${count} Contextarium panel${count === 1 ? '' : 's'}`
+              : 'Updating Contextarium workspace',
+          };
+        },
+        async invoke(options) {
+          await ensurePanel(false);
+          return jsonResult(await controller.commitWorkspace(options?.input ?? {}));
+        },
+      }),
+      vscode.lm.registerTool('contextarium_control_canvas', {
+        prepareInvocation(options) {
+          return { invocationMessage: `Controlling Contextarium canvas (${options?.input?.action ?? 'action'})` };
+        },
+        async invoke(options) {
+          if (options?.input?.action !== 'clear') await ensurePanel(false);
+          return jsonResult(await controller.controlCanvas(options?.input ?? {}));
+        },
+      }),
+      vscode.lm.registerTool('contextarium_configure_bridge', {
+        prepareInvocation(options) {
+          const state = options?.input?.enabled === true ? 'Enabling'
+            : options?.input?.enabled === false ? 'Disabling'
+              : 'Checking';
+          return { invocationMessage: `${state} Contextarium loopback bridge` };
+        },
+        async invoke(options) {
+          if (options?.input?.enabled === true) await ensurePanel(false);
+          return jsonResult(await controller.configureBridge(options?.input ?? {}));
+        },
+      }),
+    );
   }
 
   context.subscriptions.push(...disposables, {

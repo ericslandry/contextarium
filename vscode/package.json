@@ -1,48 +1,195 @@
 {
   "name": "contextarium-vscode",
   "displayName": "Contextarium",
-  "description": "Milestone 1 VS Code Webview and Copilot Chat Language Model Tool integration for Contextarium.",
+  "description": "A living planetarium for your GitHub Copilot sessions: an infinite, zoomable HTML/CSS/SVG/JS spatial canvas beside Copilot Chat.",
   "version": "0.1.0",
-  "private": true,
   "publisher": "ericslandry",
+  "license": "MIT",
+  "icon": "icon.png",
+  "galleryBanner": {
+    "color": "#0b0f16",
+    "theme": "dark"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/ericslandry/contextarium.git",
+    "directory": "vscode"
+  },
+  "homepage": "https://github.com/ericslandry/contextarium#readme",
+  "bugs": {
+    "url": "https://github.com/ericslandry/contextarium/issues"
+  },
+  "keywords": [
+    "copilot",
+    "github-copilot",
+    "canvas",
+    "spatial",
+    "diagrams",
+    "visualization",
+    "whiteboard",
+    "ai"
+  ],
   "engines": {
     "vscode": "^1.95.0"
   },
   "categories": [
     "Visualization",
+    "AI",
     "Other"
   ],
   "main": "./extension.cjs",
+  "scripts": {
+    "stage": "node scripts/stage.mjs",
+    "clean": "node scripts/stage.mjs --clean",
+    "package": "node scripts/stage.mjs && npx --yes @vscode/vsce package --no-dependencies"
+  },
   "contributes": {
     "commands": [
       {
+        "command": "contextarium.openCanvas",
+        "title": "Contextarium: Open Canvas"
+      },
+      {
         "command": "contextarium.openExample",
         "title": "Contextarium: Open Example Canvas"
+      },
+      {
+        "command": "contextarium.clearCanvas",
+        "title": "Contextarium: Clear Canvas"
       }
     ],
     "languageModelTools": [
       {
-        "name": "contextarium_rename_panel",
-        "displayName": "Rename Contextarium Panel",
-        "toolReferenceName": "contextariumRenamePanel",
+        "name": "contextarium_inspect_workspace",
+        "displayName": "Inspect Contextarium Workspace",
+        "toolReferenceName": "contextariumInspect",
         "canBeReferencedInPrompt": true,
-        "modelDescription": "Rename an existing panel (composition) on the currently open Contextarium spatial canvas by its ID or current title. Updates the panel title and visible heading in place through Contextarium's workspace authority without reloading the view or moving the user's camera.",
-        "userDescription": "Rename a panel on the open Contextarium canvas in place.",
+        "modelDescription": "Read the current Contextarium spatial workspace (compositions, beats, links), live browser presentation state, passive render diagnostics (script-error, css-error, missing-focus-target, overflow), external bridge status, and the shared Contextarium authoring guide. Call this before composing or revising so you follow Contextarium's dark-theme tokens, layout rules, and existing panel IDs.",
+        "userDescription": "Inspect the current Contextarium canvas, diagnostics, and authoring guide.",
         "inputSchema": {
           "type": "object",
           "additionalProperties": false,
-          "required": [
-            "id",
-            "title"
-          ],
+          "properties": {}
+        }
+      },
+      {
+        "name": "contextarium_commit_workspace",
+        "displayName": "Update Contextarium Workspace",
+        "toolReferenceName": "contextariumCommit",
+        "canBeReferencedInPrompt": true,
+        "modelDescription": "Create, update, rename, or remove panels (compositions), Story Beats, and curved spatial links on the Contextarium canvas. Automatically opens the Contextarium tab beside Copilot Chat if not already open. Existing panels can be updated by stable ID (partial updates merge onto the existing panel and update the first heading when title changes without new html). Never steals the user's manual camera.",
+        "userDescription": "Create or update panels, Story Beats, and links on the Contextarium canvas.",
+        "inputSchema": {
+          "type": "object",
+          "additionalProperties": false,
           "properties": {
-            "id": {
-              "type": "string",
-              "description": "Composition ID (for example hero, toolkit, live-feeds, export-card, architecture) or current panel title."
+            "upsert": {
+              "type": "array",
+              "description": "Compositions to create or update by stable ID.",
+              "items": {
+                "type": "object",
+                "required": ["id"],
+                "properties": {
+                  "id": { "type": "string", "description": "Stable alphanumeric/hyphen/underscore ID (max 80 chars)." },
+                  "title": { "type": "string", "description": "Human-readable panel title (max 160 chars)." },
+                  "x": { "type": "number", "description": "World X coordinate." },
+                  "y": { "type": "number", "description": "World Y coordinate." },
+                  "width": { "type": "number", "description": "Local panel width (16 to 10000)." },
+                  "height": { "type": "number", "description": "Local panel height (16 to 10000)." },
+                  "scale": { "type": "number", "description": "Scale factor (1 default; 0.15 to 0.4 for nested zoom detail)." },
+                  "opacity": { "type": "number", "description": "Opacity from 0 to 1." },
+                  "z": { "type": "integer", "description": "Integer stacking order (0 default)." },
+                  "parent": { "type": ["string", "null"], "description": "Optional parent composition ID for semantic hierarchy." },
+                  "html": { "type": "string", "description": "Panel HTML/SVG markup." },
+                  "css": { "type": "string", "description": "Plain local CSS rules (do NOT wrap in @scope; the renderer scopes automatically)." },
+                  "js": { "type": "string", "description": "Optional panel script receiving (root, lifecycle)." }
+                }
+              }
             },
-            "title": {
+            "remove": {
+              "type": "array",
+              "description": "Exact composition IDs to remove.",
+              "items": { "type": "string" }
+            },
+            "removeIfPresent": {
+              "type": "array",
+              "description": "Composition IDs to remove if present (missing IDs are skipped).",
+              "items": { "type": "string" }
+            },
+            "focusId": {
+              "type": ["string", "null"],
+              "description": "Optional composition ID to suggest focusing when auto-focus is enabled."
+            },
+            "beats": {
+              "type": ["array", "null"],
+              "description": "Ordered Story Beats array (null keeps existing beats, [] clears them).",
+              "items": {
+                "type": "object",
+                "required": ["caption"],
+                "properties": {
+                  "id": { "type": ["string", "null"], "description": "Existing/upserted composition ID, or null for overview." },
+                  "caption": { "type": "string", "description": "Concise one-line beat caption." },
+                  "narration": { "type": ["string", "null"], "description": "Optional spoken narration line." }
+                }
+              }
+            },
+            "links": {
+              "type": ["array", "null"],
+              "description": "Auto-routing curved SVG connectors (null keeps existing links, [] clears them).",
+              "items": {
+                "type": "object",
+                "required": ["from", "to"],
+                "properties": {
+                  "from": { "type": "string" },
+                  "to": { "type": "string" },
+                  "label": { "type": ["string", "null"] }
+                }
+              }
+            }
+          }
+        }
+      },
+      {
+        "name": "contextarium_control_canvas",
+        "displayName": "Control Contextarium Canvas",
+        "toolReferenceName": "contextariumControl",
+        "canBeReferencedInPrompt": true,
+        "modelDescription": "Immediately control the open Contextarium canvas: focus a panel by ID or title, return to overview, play/pause/step Story Beats, or clear the workspace.",
+        "userDescription": "Steer the Contextarium camera, play Story Beats, or clear the canvas.",
+        "inputSchema": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["action"],
+          "properties": {
+            "action": {
               "type": "string",
-              "description": "New panel title (1 to 160 characters)."
+              "enum": ["focus", "overview", "play", "pause", "step", "clear"]
+            },
+            "targetId": {
+              "type": ["string", "null"],
+              "description": "Composition ID or title for focus."
+            },
+            "beatIndex": {
+              "type": ["integer", "null"],
+              "description": "Zero-based beat index for step or play."
+            }
+          }
+        }
+      },
+      {
+        "name": "contextarium_configure_bridge",
+        "displayName": "Configure Contextarium Bridge",
+        "toolReferenceName": "contextariumBridge",
+        "canBeReferencedInPrompt": true,
+        "modelDescription": "Check or toggle Contextarium's opt-in loopback /api/* bridge (127.0.0.1 with a 256-bit bearer token) for zero-AI local CLI watchers, PR sync, and graph/table/timeline renderers via push.mjs.",
+        "userDescription": "Check or toggle the opt-in Contextarium local loopback API bridge.",
+        "inputSchema": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "enabled": {
+              "type": "boolean",
+              "description": "Omit to check status, true to enable, false to disable and revoke the token."
             }
           }
         }
