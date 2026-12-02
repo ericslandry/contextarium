@@ -2,7 +2,7 @@
   "name": "contextarium",
   "displayName": "Contextarium Canvas",
   "description": "A living planetarium for your GitHub Copilot sessions: an infinite, zoomable HTML/CSS/SVG/JS spatial canvas beside Copilot Chat.",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "publisher": "ericslandry",
   "license": "MIT",
   "icon": "icon.png",
@@ -56,6 +56,41 @@
       {
         "command": "contextarium.clearCanvas",
         "title": "Contextarium: Clear Canvas"
+      }
+    ],
+    "chatParticipants": [
+      {
+        "id": "contextarium.chat",
+        "name": "contextarium",
+        "fullName": "Contextarium",
+        "description": "Drive the Contextarium spatial canvas with guided walkthroughs, interactive labs, comparisons, live PR sync, and CLI bridges.",
+        "isSticky": true,
+        "commands": [
+          {
+            "name": "brief",
+            "description": "Build a 4-5 stop guided Story Beat walkthrough ready for Play mode."
+          },
+          {
+            "name": "lab",
+            "description": "Build an interactive simulation panel with live sliders, controls, and readouts."
+          },
+          {
+            "name": "compare",
+            "description": "Build a side-by-side spatial contrast with clickable links."
+          },
+          {
+            "name": "pr",
+            "description": "Sync the current branch's GitHub PR (or target PR number/URL) with zero AI calls."
+          },
+          {
+            "name": "bridge",
+            "description": "Check or toggle the opt-in loopback /api bridge (on, off, status)."
+          },
+          {
+            "name": "clear",
+            "description": "Clear all panels from the Contextarium canvas."
+          }
+        ]
       }
     ],
     "languageModelTools": [

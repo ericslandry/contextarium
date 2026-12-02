@@ -1,12 +1,14 @@
 [![Contextarium: A living planetarium for your GitHub Copilot sessions.](docs/social-preview.jpg)](https://ericslandry.github.io/contextarium/docs/explainer.html)
 
-Contextarium is a native Canvas plugin for the **[GitHub Copilot app](https://github.com/github/app)** ([docs](https://docs.github.com/en/copilot/how-tos/github-copilot-app)), GitHub's desktop app for orchestrating AI coding agents across macOS, Windows, and Linux. Chat scrolls away; Contextarium holds your evolving maps, interactive labs, live PR dashboards, and guided explainers while *you* hold the camera.
+Contextarium is a native spatial canvas for the **[GitHub Copilot app](https://github.com/github/app)** ([docs](https://docs.github.com/en/copilot/how-tos/github-copilot-app)) and **[Visual Studio Code](https://marketplace.visualstudio.com/items?itemName=ericslandry.contextarium)**. Chat scrolls away; Contextarium holds your evolving maps, interactive labs, live PR dashboards, and guided explainers while *you* hold the camera.
 
 **[▶ Try the live narrated explainer](https://ericslandry.github.io/contextarium/docs/explainer.html)** (no install required: pan, zoom, click any panel, or press `▶`).
 
 ---
 
 ## Quick Start
+
+### GitHub Copilot app
 
 In the **[GitHub Copilot app](https://github.com/github/app)** (optional shortcuts use GitHub's official `github.com/copilot/app/launch` links and only pre-fill the form or draft; nothing installs or runs until you confirm):
 
@@ -37,6 +39,25 @@ copilot plugin install contextarium@contextarium
 ```
 
 </details>
+
+### Visual Studio Code
+
+Install **[Contextarium Canvas](https://marketplace.visualstudio.com/items?itemName=ericslandry.contextarium)** (`ericslandry.contextarium`) from the Visual Studio Marketplace:
+
+- [Install from Visual Studio Marketplace ↗](https://marketplace.visualstudio.com/items?itemName=ericslandry.contextarium) · [Open in VS Code ↗](vscode:extension/ericslandry.contextarium)
+- Or run in a terminal:
+
+```sh
+code --install-extension ericslandry.contextarium
+```
+
+Then open **Copilot Chat** in VS Code and try:
+
+```text
+@contextarium /brief how OAuth PKCE works
+```
+
+Contextarium opens beside your chat tab with interactive panels, Story Beats, per-workspace board persistence, and `@contextarium` commands (`/brief`, `/lab`, `/compare`, `/pr`, `/bridge`, `/clear`). You can also use natural language in Copilot Chat via the registered Language Model Tools, or open the interactive self-explainer with **`Contextarium: Open Self-Explainer Example`**. See [vscode/README.md](vscode/README.md) for details.
 
 ---
 

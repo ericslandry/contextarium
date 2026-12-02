@@ -3,6 +3,8 @@
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 
+const STORAGE_KEY = 'contextarium.workspace.v1';
+
 function buildWebviewHtml({ url, origin }) {
   const safeUrl = String(url).replaceAll('"', '&quot;');
   const safeOrigin = String(origin).replaceAll('"', '');
@@ -35,16 +37,27 @@ function buildWebviewHtml({ url, origin }) {
 let controller = null;
 let panel = null;
 
-async function loadControllerFactory() {
+async function loadControllerModule() {
   const moduleUrl = pathToFileURL(path.join(__dirname, 'controller.mjs')).href;
-  const mod = await import(moduleUrl);
-  return mod.createVscodeController;
+  return import(moduleUrl);
 }
 
-async function activate(context, vscodeOverride) {
+async function activate(context, vscodeOverride, controllerOptions = {}) {
   const vscode = vscodeOverride || require('vscode');
-  const createVscodeController = await loadControllerFactory();
-  controller = createVscodeController();
+  const {
+    createVscodeController,
+    buildChatCompositionPrompt,
+    extractJsonCandidate,
+  } = await loadControllerModule();
+
+  const storage = context.workspaceState
+    ? {
+        load: () => context.workspaceState.get(STORAGE_KEY),
+        save: doc => context.workspaceState.update(STORAGE_KEY, doc),
+      }
+    : null;
+
+  controller = createVscodeController({ storage, ...controllerOptions });
 
   async function ensurePanel(loadExample = false) {
     if (panel) {
@@ -135,6 +148,93 @@ async function activate(context, vscodeOverride) {
     );
   }
 
+  if (vscode.chat && typeof vscode.chat.createChatParticipant === 'function') {
+    const participant = vscode.chat.createChatParticipant('contextarium.chat', async (request, _chatContext, stream, token) => {
+      const cmd = request.command || '';
+      const promptText = String(request.prompt ?? '').trim();
+
+      if (cmd === 'clear') {
+        await controller.controlCanvas({ action: 'clear' });
+        stream.markdown('Cleared the Contextarium canvas.');
+        return;
+      }
+
+      if (cmd === 'bridge') {
+        const arg = promptText.toLowerCase();
+        if (arg === 'on' || arg === 'enable') {
+          await ensurePanel(false);
+          const status = await controller.configureBridge({ enabled: true });
+          stream.markdown(`Loopback bridge enabled at \`${status.url}\` (active registry updated at \`~/.contextarium/active-bridge.json\`).`);
+          return;
+        }
+        if (arg === 'off' || arg === 'disable') {
+          await controller.configureBridge({ enabled: false });
+          stream.markdown('Loopback bridge disabled and session token revoked.');
+          return;
+        }
+        const status = await controller.configureBridge({});
+        stream.markdown(status.enabled
+          ? `Loopback bridge is **enabled** at \`${status.url}\`. Run \`@contextarium /bridge off\` to disable it.`
+          : 'Loopback bridge is **disabled**. Run `@contextarium /bridge on` to enable it.');
+        return;
+      }
+
+      if (cmd === 'pr') {
+        await ensurePanel(false);
+        stream.progress('Syncing GitHub pull request with zero AI calls...');
+        const cwd = vscode.workspace?.workspaceFolders?.[0]?.uri?.fsPath || process.cwd();
+        try {
+          const result = await controller.syncPr({ target: promptText, cwd });
+          const prLabel = result.pr ? `PR #${result.pr}` : 'pull request';
+          stream.markdown(`Synced **${prLabel}**${result.repo ? ` (${result.repo})` : ''} onto the Contextarium canvas (0 AI calls).`);
+        } catch (error) {
+          stream.markdown(`Could not sync PR: ${error instanceof Error ? error.message : String(error)}`);
+        }
+        return;
+      }
+
+      await ensurePanel(false);
+      if (!request.model) {
+        stream.markdown('No Copilot language model is available in this chat session.');
+        return;
+      }
+
+      const state = await controller.inspectWorkspace();
+      const composedPrompt = buildChatCompositionPrompt({
+        command: cmd,
+        prompt: promptText,
+        guide: state.guide,
+        state,
+      });
+
+      stream.progress('Composing Contextarium workspace...');
+      controller.setStatus('Composing', 'busy', cmd ? `/${cmd}` : null);
+      try {
+        const messageFactory = vscode.LanguageModelChatMessage?.User ?? (text => ({ role: 'user', content: text }));
+        const response = await request.model.sendRequest([messageFactory(composedPrompt)], {}, token);
+        let raw = '';
+        for await (const chunk of response.text) raw += chunk;
+        const candidate = extractJsonCandidate(raw);
+        const committed = await controller.commitWorkspace({ ...candidate, ignoreMissingRemovals: true });
+        const summary = typeof candidate.summary === 'string' && candidate.summary.trim()
+          ? candidate.summary.trim()
+          : `Updated Contextarium (${committed.compositions.length} panel${committed.compositions.length === 1 ? '' : 's'}, ${committed.beats} beat${committed.beats === 1 ? '' : 's'}).`;
+        stream.markdown(summary);
+        if (typeof stream.button === 'function') {
+          stream.button({ command: 'contextarium.openCanvas', title: 'Reveal Contextarium Canvas' });
+        }
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        controller.setStatus('Composition failed', 'error', message.slice(0, 90));
+        stream.markdown(`Could not update Contextarium: ${message}`);
+      }
+    });
+    if (vscode.Uri && typeof vscode.Uri.joinPath === 'function' && context.extensionUri) {
+      participant.iconPath = vscode.Uri.joinPath(context.extensionUri, 'icon.png');
+    }
+    disposables.push(participant);
+  }
+
   context.subscriptions.push(...disposables, {
     dispose() {
       panel?.dispose();
@@ -152,4 +252,4 @@ function deactivate() {
   controller = null;
 }
 
-module.exports = { activate, deactivate, buildWebviewHtml };
+module.exports = { activate, deactivate, buildWebviewHtml, STORAGE_KEY };

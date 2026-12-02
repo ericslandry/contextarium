@@ -13,6 +13,7 @@ on:
 
 permissions:
   contents: read
+  id-token: write
 
 jobs:
   package-and-publish:
@@ -40,14 +41,7 @@ jobs:
           name: contextarium-vsix
           path: vscode/contextarium.vsix
 
-      - name: Publish to Visual Studio Marketplace
+      - name: Publish to Visual Studio Marketplace (OIDC Trusted Publishing)
         if: github.event_name == 'push' || inputs.dry_run == false
         working-directory: vscode
-        env:
-          VSCE_PAT: ${{ secrets.VSCE_PAT }}
-        run: |
-          if [ -z "$VSCE_PAT" ]; then
-            echo "::error::VSCE_PAT repository secret is not set."
-            exit 1
-          fi
-          npx --yes @vscode/vsce publish --packagePath contextarium.vsix --pat "$VSCE_PAT"
+        run: npx --yes @vscode/vsce publish --packagePath contextarium.vsix --oidc

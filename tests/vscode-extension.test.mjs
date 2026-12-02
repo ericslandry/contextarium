@@ -9,7 +9,7 @@ import { test } from 'node:test';
 import { promisify } from 'node:util';
 import { openBenchmarkBrowser, poll } from '../dev/benchmark-browser.mjs';
 import { findBrowserExecutable } from '../runtime/capture.mjs';
-import { createVscodeController } from '../vscode/controller.mjs';
+import { createVscodeController, extractJsonCandidate } from '../vscode/controller.mjs';
 
 const execFileAsync = promisify(execFile);
 const require = createRequire(import.meta.url);
@@ -108,6 +108,17 @@ test('VS Code extension.cjs exposes Marketplace metadata, 4 Language Model Tools
     'contextarium_commit_workspace',
     'contextarium_control_canvas',
     'contextarium_configure_bridge',
+  ]);
+  assert.equal(manifest.contributes.chatParticipants.length, 1);
+  assert.equal(manifest.contributes.chatParticipants[0].id, 'contextarium.chat');
+  assert.equal(manifest.contributes.chatParticipants[0].name, 'contextarium');
+  assert.deepEqual(manifest.contributes.chatParticipants[0].commands.map(c => c.name), [
+    'brief',
+    'lab',
+    'compare',
+    'pr',
+    'bridge',
+    'clear',
   ]);
 
   const commands = new Map();
@@ -220,6 +231,181 @@ test('VS Code extension.cjs exposes Marketplace metadata, 4 Language Model Tools
     if (prevReg === undefined) delete process.env.CONTEXTARIUM_BRIDGE_REGISTRY;
     else process.env.CONTEXTARIUM_BRIDGE_REGISTRY = prevReg;
     for (const sub of subscriptions.reverse()) sub.dispose();
+    vscodeExt.deactivate();
+    await rm(regDir, { recursive: true, force: true }).catch(() => {});
+  }
+});
+
+test('VS Code @contextarium Chat Participant handles /brief, /pr, /bridge, /clear and persists workspaceState across reload', async () => {
+  assert.deepEqual(extractJsonCandidate('```json\n{"upsert":[]}\n```'), { upsert: [] });
+  assert.deepEqual(extractJsonCandidate('Here is the update: {"focusId": null} done.'), { focusId: null });
+  assert.throws(() => extractJsonCandidate('no json here'), /did not include a JSON/);
+
+  const regDir = await mkdtemp(join(tmpdir(), 'contextarium-vscode-chat-'));
+  const prevReg = process.env.CONTEXTARIUM_BRIDGE_REGISTRY;
+  process.env.CONTEXTARIUM_BRIDGE_REGISTRY = join(regDir, 'active-bridge.json');
+
+  const persisted = new Map();
+  const workspaceState = {
+    get: key => persisted.get(key),
+    update: async (key, value) => { persisted.set(key, value); },
+  };
+
+  let chatHandler = null;
+  let participantObj = null;
+  const panels = [];
+  const tools = new Map();
+  let prCalls = [];
+
+  class FakeTextPart { constructor(value) { this.value = value; } }
+  class FakeToolResult { constructor(parts) { this.content = parts; } }
+
+  const makeFakeVscode = () => ({
+    ViewColumn: { Beside: 2 },
+    Uri: { joinPath: (base, part) => `${base}/${part}` },
+    LanguageModelTextPart: FakeTextPart,
+    LanguageModelToolResult: FakeToolResult,
+    LanguageModelChatMessage: { User: text => ({ role: 'user', content: text }) },
+    workspace: { workspaceFolders: [{ uri: { fsPath: regDir } }] },
+    commands: {
+      registerCommand: () => ({ dispose() {} }),
+    },
+    window: {
+      createWebviewPanel(viewType, title, column, options) {
+        let onDispose = null;
+        const p = {
+          viewType, title, column, options,
+          webview: { html: '' },
+          reveal() {},
+          onDidDispose(cb) { onDispose = cb; },
+          dispose() { onDispose?.(); },
+        };
+        panels.push(p);
+        return p;
+      },
+    },
+    lm: {
+      registerTool(name, handler) {
+        tools.set(name, handler);
+        return { dispose() { tools.delete(name); } };
+      },
+    },
+    chat: {
+      createChatParticipant(id, handler) {
+        chatHandler = handler;
+        participantObj = { id, iconPath: null, dispose() { chatHandler = null; } };
+        return participantObj;
+      },
+    },
+  });
+
+  const makeStream = () => {
+    const events = { progress: [], markdown: [], buttons: [] };
+    return {
+      events,
+      progress(msg) { events.progress.push(msg); },
+      markdown(msg) { events.markdown.push(msg); },
+      button(btn) { events.buttons.push(btn); },
+    };
+  };
+
+  const subs1 = [];
+  const subs2 = [];
+  try {
+    await vscodeExt.activate(
+      { subscriptions: subs1, workspaceState, extensionUri: 'ext://contextarium' },
+      makeFakeVscode(),
+      {
+        runPrSync: async info => {
+          prCalls.push(info);
+          return { pr: 42, repo: 'ericslandry/contextarium', status: 'committed', revision: 2 };
+        },
+      },
+    );
+    assert.equal(participantObj.id, 'contextarium.chat');
+    assert.equal(participantObj.iconPath, 'ext://contextarium/icon.png');
+
+    // 1. @contextarium /brief uses request.model, commits panels + beats, and persists workspaceState.
+    const briefStream = makeStream();
+    await chatHandler(
+      {
+        command: 'brief',
+        prompt: 'OAuth PKCE flow',
+        model: {
+          async sendRequest(messages) {
+            assert.match(messages[0].content, /OAuth PKCE flow/);
+            assert.match(messages[0].content, /4-5 stop guided Story Beat/);
+            return {
+              text: (async function* () {
+                yield '```json\n';
+                yield JSON.stringify({
+                  upsert: [
+                    {
+                      id: 'pkce-intro', title: 'OAuth PKCE', x: 0, y: 0, width: 520, height: 260,
+                      html: '<section class="ct-stage"><h1>OAuth PKCE</h1><p>Proof Key for Code Exchange.</p></section>',
+                    },
+                  ],
+                  focusId: 'pkce-intro',
+                  beats: [{ id: 'pkce-intro', caption: 'Why PKCE protects public clients.' }],
+                  summary: 'Composed an OAuth PKCE walkthrough.',
+                });
+                yield '\n```';
+              })(),
+            };
+          },
+        },
+      },
+      {},
+      briefStream,
+      {},
+    );
+    assert.equal(panels.length, 1);
+    assert.deepEqual(briefStream.events.markdown, ['Composed an OAuth PKCE walkthrough.']);
+    assert.equal(briefStream.events.buttons[0].command, 'contextarium.openCanvas');
+    const savedDoc = persisted.get(vscodeExt.STORAGE_KEY);
+    assert.equal(savedDoc.format, 'contextarium-workspace');
+    assert.equal(savedDoc.compositions.length, 1);
+    assert.equal(savedDoc.compositions[0].id, 'pkce-intro');
+
+    // 2. @contextarium /pr runs 0-AI syncPr with cwd, args, and bridge credentials.
+    const prStream = makeStream();
+    await chatHandler({ command: 'pr', prompt: '42' }, {}, prStream, {});
+    assert.equal(prCalls.length, 1);
+    assert.equal(prCalls[0].cwd, regDir);
+    assert.ok(prCalls[0].args.includes('pr') && prCalls[0].args.includes('42') && prCalls[0].args.includes('--once'));
+    assert.match(prStream.events.markdown[0], /PR #42/);
+
+    // 3. @contextarium /bridge on, status, off.
+    const bridgeStatusStream = makeStream();
+    await chatHandler({ command: 'bridge', prompt: '' }, {}, bridgeStatusStream, {});
+    assert.match(bridgeStatusStream.events.markdown[0], /enabled/i);
+    const bridgeOffStream = makeStream();
+    await chatHandler({ command: 'bridge', prompt: 'off' }, {}, bridgeOffStream, {});
+    assert.match(bridgeOffStream.events.markdown[0], /disabled/i);
+
+    // 4. Reload extension with persisted workspaceState -> restores pkce-intro automatically!
+    for (const sub of subs1.reverse()) sub.dispose();
+    vscodeExt.deactivate();
+
+    await vscodeExt.activate(
+      { subscriptions: subs2, workspaceState, extensionUri: 'ext://contextarium' },
+      makeFakeVscode(),
+    );
+    const restoredRaw = await tools.get('contextarium_inspect_workspace').invoke({ input: {} });
+    const restored = JSON.parse(restoredRaw.content[0].value);
+    assert.equal(restored.workspace.compositions.length, 1);
+    assert.equal(restored.workspace.compositions[0].id, 'pkce-intro');
+
+    // 5. @contextarium /clear empties workspace and persists empty board.
+    const clearStream = makeStream();
+    await chatHandler({ command: 'clear', prompt: '' }, {}, clearStream, {});
+    assert.match(clearStream.events.markdown[0], /Cleared/);
+    assert.equal(persisted.get(vscodeExt.STORAGE_KEY).compositions.length, 0);
+  } finally {
+    if (prevReg === undefined) delete process.env.CONTEXTARIUM_BRIDGE_REGISTRY;
+    else process.env.CONTEXTARIUM_BRIDGE_REGISTRY = prevReg;
+    for (const sub of subs1.reverse()) sub.dispose();
+    for (const sub of subs2.reverse()) sub.dispose();
     vscodeExt.deactivate();
     await rm(regDir, { recursive: true, force: true }).catch(() => {});
   }

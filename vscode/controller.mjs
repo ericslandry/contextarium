@@ -1,8 +1,12 @@
+import { execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
+
+const execFileAsync = promisify(execFile);
 
 function resolveAsset(bundledRel, repoRel) {
   const bundled = new URL(bundledRel, import.meta.url);
@@ -17,7 +21,7 @@ const [{ Workspace }, { startWorkspaceServer }] = await Promise.all([
 const defaultExampleUrl = resolveAsset('./bundled/examples/about-contextarium.json', '../examples/about-contextarium.json');
 const defaultGuideUrl = resolveAsset('./bundled/SKILL.md', '../skills/contextarium/SKILL.md');
 const pushScriptPath = fileURLToPath(resolveAsset('./bundled/runtime/push.mjs', '../runtime/push.mjs'));
-const extensionVersion = JSON.parse(await readFile(new URL('./package.json', import.meta.url), 'utf8')).version ?? '0.1.0';
+const extensionVersion = JSON.parse(await readFile(new URL('./package.json', import.meta.url), 'utf8')).version ?? '0.2.0';
 
 function escapeHtml(text) {
   return String(text)
@@ -43,13 +47,74 @@ function findComposition(compositions, query) {
     ?? null;
 }
 
+export function extractJsonCandidate(rawText) {
+  const text = String(rawText ?? '').trim();
+  const fenced = text.match(/```(?:json)?\s*\r?\n([\s\S]*?)\r?\n```/i);
+  const body = fenced ? fenced[1].trim() : text;
+  const start = body.indexOf('{');
+  const end = body.lastIndexOf('}');
+  if (start === -1 || end === -1 || end <= start) {
+    throw new Error('Model response did not include a JSON workspace revision');
+  }
+  return JSON.parse(body.slice(start, end + 1));
+}
+
+export function buildChatCompositionPrompt({ command, prompt, guide, state }) {
+  const topic = String(prompt ?? '').trim();
+  const commandDirective = command === 'brief'
+    ? 'Build a 4-5 stop guided Story Beat walkthrough (`beats`) ready for Play mode, with curved `links` and concise `caption` + optional spoken `narration` lines for each stop.'
+    : command === 'lab'
+      ? 'Build an interactive `.ct-sheet` simulation panel with native sliders, step/run controls, and live readouts so the user can test trade-offs hands-on directly in the canvas.'
+      : command === 'compare'
+        ? 'Build a side-by-side spatial contrast using clickable `links` to highlight tensions, trade-offs, and shared boundaries between the compared options.'
+        : 'Compose or revise the spatial workspace to satisfy the user request cleanly.';
+
+  const userGoal = topic || (command === 'brief'
+    ? 'Give a brief overview of this workspace'
+    : command === 'lab'
+      ? 'Queue backlog vs review capacity'
+      : command === 'compare'
+        ? 'Compare two approaches discussed in this session'
+        : 'Visualize the current topic');
+
+  return [
+    guide,
+    '',
+    '## Output format (STRICT JSON ONLY)',
+    'Return ONLY a single raw JSON object (no surrounding prose) with keys:',
+    '{',
+    '  "upsert": [{ "id", "title", "x", "y", "width", "height", "scale", "opacity", "z", "parent", "html", "css", "js" }],',
+    '  "remove": [],',
+    '  "removeIfPresent": [],',
+    '  "focusId": "<composition-id-or-null>",',
+    '  "beats": [{ "id": "<existing-or-upserted-id-or-null>", "caption": "...", "narration": "..." }] | null,',
+    '  "links": [{ "from": "<id>", "to": "<id>", "label": "..." }] | null,',
+    '  "summary": "One concise sentence describing what was added or updated."',
+    '}',
+    'Remember: write plain local CSS rules (do NOT wrap in @scope). Every non-null focusId, beat.id, link.from, and link.to must reference an existing or upserted composition ID.',
+    '',
+    `Directive: ${commandDirective}`,
+    `User request: ${userGoal}`,
+    '',
+    'Current workspace state (JSON):',
+    JSON.stringify({
+      workspace: state.workspace,
+      presentation: state.presentation,
+      diagnostics: state.diagnostics,
+    }),
+  ].join('\n');
+}
+
 export function createVscodeController({
   exampleUrl = defaultExampleUrl,
   guideUrl = defaultGuideUrl,
+  storage = null,
+  runPrSync = null,
   bridgeRegistryPath = process.env.CONTEXTARIUM_BRIDGE_REGISTRY || join(process.env.CONTEXTARIUM_HOME || join(homedir(), '.contextarium'), 'active-bridge.json'),
 } = {}) {
   let workspace = null;
   let server = null;
+  let unsubscribeWorkspace = null;
   let presentation = null;
   let activity = { text: 'Ready', kind: 'idle' };
   let cachedGuide = null;
@@ -65,8 +130,27 @@ export function createVscodeController({
     return cachedGuide;
   }
 
+  function persistWorkspace() {
+    if (!storage?.save || !workspace) return;
+    try {
+      const exported = workspace.export();
+      Promise.resolve(storage.save(exported)).catch(() => {});
+    } catch {}
+  }
+
   async function ensureStarted() {
-    if (!workspace) workspace = new Workspace('vscode-session');
+    if (!workspace) {
+      workspace = new Workspace('vscode-session');
+      if (storage?.load) {
+        try {
+          const saved = await storage.load();
+          if (saved && saved.format === 'contextarium-workspace' && saved.version === 1 && Array.isArray(saved.compositions) && saved.compositions.length > 0) {
+            workspace.import(saved, workspace.ticket());
+          }
+        } catch {}
+      }
+      unsubscribeWorkspace = workspace.subscribe(() => persistWorkspace());
+    }
     if (!server) {
       server = await startWorkspaceServer({
         workspace,
@@ -132,8 +216,8 @@ export function createVscodeController({
         workspace: {
           generation: snap.generation,
           revision: snap.revision,
-          beats: snap.beats,
-          links: snap.links,
+          beats: snap.beats ?? [],
+          links: snap.links ?? [],
           compositions: listPanels(),
         },
         presentation,
@@ -142,6 +226,11 @@ export function createVscodeController({
         externalBridge: server?.bridgeStatus() ?? { enabled: false, url: null },
         guide: await loadGuide(),
       };
+    },
+
+    setStatus(text, kind = 'notice', detail = null) {
+      activity = detail ? { text, kind, detail } : { text, kind };
+      server?.broadcastStatus(activity);
     },
 
     async commitWorkspace(input = {}) {
@@ -257,6 +346,24 @@ export function createVscodeController({
       return enabled ? { ...result, pushScript: pushScriptPath, nodeExecutable: process.execPath } : result;
     },
 
+    async syncPr({ target = '', cwd = process.cwd() } = {}) {
+      await ensureStarted();
+      const bridge = server.configureBridge(true);
+      const args = [pushScriptPath, 'pr'];
+      const trimmed = String(target ?? '').trim();
+      if (trimmed) args.push(...trimmed.split(/\s+/).filter(Boolean));
+      if (!args.includes('--once')) args.push('--once');
+      if (runPrSync) {
+        return runPrSync({ args, cwd, url: bridge.url, token: bridge.token });
+      }
+      const { stdout } = await execFileAsync(process.execPath, args, {
+        cwd,
+        env: { ...process.env, ELECTRON_RUN_AS_NODE: '1', CONTEXTARIUM_URL: bridge.url, CONTEXTARIUM_TOKEN: bridge.token },
+        timeout: 30_000,
+      });
+      return JSON.parse(stdout.trim());
+    },
+
     snapshot() {
       return workspace?.snapshot() ?? null;
     },
@@ -274,6 +381,8 @@ export function createVscodeController({
     },
 
     dispose() {
+      unsubscribeWorkspace?.();
+      unsubscribeWorkspace = null;
       const activeServer = server;
       const activeWorkspace = workspace;
       server = null;
