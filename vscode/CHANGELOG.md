@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.33
+
+- Aligned the VS Code extension version with the Contextarium Copilot app plugin (`0.5.33`) so both clients share one unified version number and GitHub Release.
+
 ## 0.2.0
 
 - Added the `@contextarium` Copilot Chat participant with `/brief`, `/lab`, `/compare`, `/pr`, `/bridge`, and `/clear` slash commands.

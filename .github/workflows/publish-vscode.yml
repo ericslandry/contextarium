@@ -3,7 +3,7 @@ name: Publish VS Code Extension
 on:
   push:
     tags:
-      - 'vscode-v*'
+      - 'v*'
   workflow_dispatch:
     inputs:
       dry_run:
@@ -60,11 +60,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           VERSION=$(node -p "require('./package.json').version")
-          TAG="vscode-v${VERSION}"
+          TAG="v${VERSION}"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" contextarium.vsix --clobber
           else
             gh release create "$TAG" contextarium.vsix \
-              --title "VS Code Extension v${VERSION}" \
-              --notes "Published \`ericslandry.contextarium\` v${VERSION} to the [Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=ericslandry.contextarium). See [vscode/CHANGELOG.md](https://github.com/ericslandry/contextarium/blob/main/vscode/CHANGELOG.md) for details."
+              --title "Contextarium v${VERSION}" \
+              --notes "Unified release of Contextarium v${VERSION} for the GitHub Copilot app plugin (\`contextarium@contextarium\`) and [Visual Studio Code extension](https://marketplace.visualstudio.com/items?itemName=ericslandry.contextarium) (\`ericslandry.contextarium\`). See [vscode/CHANGELOG.md](https://github.com/ericslandry/contextarium/blob/main/vscode/CHANGELOG.md) for VS Code details."
           fi
