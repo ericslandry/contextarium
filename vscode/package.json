@@ -1,0 +1,52 @@
+{
+  "name": "contextarium-vscode",
+  "displayName": "Contextarium",
+  "description": "Milestone 1 VS Code Webview and Copilot Chat Language Model Tool integration for Contextarium.",
+  "version": "0.1.0",
+  "private": true,
+  "publisher": "ericslandry",
+  "engines": {
+    "vscode": "^1.95.0"
+  },
+  "categories": [
+    "Visualization",
+    "Other"
+  ],
+  "main": "./extension.cjs",
+  "contributes": {
+    "commands": [
+      {
+        "command": "contextarium.openExample",
+        "title": "Contextarium: Open Example Canvas"
+      }
+    ],
+    "languageModelTools": [
+      {
+        "name": "contextarium_rename_panel",
+        "displayName": "Rename Contextarium Panel",
+        "toolReferenceName": "contextariumRenamePanel",
+        "canBeReferencedInPrompt": true,
+        "modelDescription": "Rename an existing panel (composition) on the currently open Contextarium spatial canvas by its ID or current title. Updates the panel title and visible heading in place through Contextarium's workspace authority without reloading the view or moving the user's camera.",
+        "userDescription": "Rename a panel on the open Contextarium canvas in place.",
+        "inputSchema": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "title"
+          ],
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "Composition ID (for example hero, toolkit, live-feeds, export-card, architecture) or current panel title."
+            },
+            "title": {
+              "type": "string",
+              "description": "New panel title (1 to 160 characters)."
+            }
+          }
+        }
+      }
+    ]
+  }
+}
