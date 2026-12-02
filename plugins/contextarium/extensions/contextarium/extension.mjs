@@ -327,23 +327,29 @@ const displayName = 'Contextarium';
 const canvas = createCanvas({
   id: 'contextarium-experiment',
   displayName,
-  description: 'A living spatial workspace for this Copilot session.',
+  description: 'A living spatial workspace for this Copilot session. Check inspect_workspace (canvasOpen / openInstanceIds) before opening, and always reuse openInstanceIds[0] or the fixed instanceId "contextarium" so Copilot focuses the existing tab instead of opening duplicates.',
   actions: [
     {
       name: 'inspect_workspace',
-      description: 'Read the current workspace, authoring guidance, presentation context and recent workflow diagnostics.',
+      description: 'Read canvasOpen, openInstanceIds, recommendedInstanceId, current workspace, authoring guidance, presentation context, savedBoards, and recent workflow diagnostics.',
       inputSchema: emptyInput,
-      handler: async () => ({
-        version: pluginVersion,
-        workspace: workspace?.snapshot() ?? null, presentation: presentation ?? null,
-        diagnostics: server?.diagnostics() ?? [],
-        guide, status: activity.text,
-        automaticMode: coordinator?.mode ?? 'off', externalBridge: server?.bridgeStatus() ?? { enabled: false, url: null },
-        savedBoards: listBoards().map(({ name, title, savedAt, panelCount, beatCount }) => ({ name, title, savedAt, panelCount, beatCount })),
-        backgroundAgent: backgroundAgent ?? fastDefault,
-        lastUsage: lastWorkflow?.agents ?? null, lastWorkflow, lastWorkflowFailure, recentWorkflows,
-        lifecycleLog,
-      }),
+      handler: async () => {
+        const openInstanceIds = [...openCounts.keys()];
+        return {
+          version: pluginVersion,
+          canvasOpen: openInstanceIds.length > 0,
+          openInstanceIds,
+          recommendedInstanceId: openInstanceIds[0] ?? 'contextarium',
+          workspace: workspace?.snapshot() ?? null, presentation: presentation ?? null,
+          diagnostics: server?.diagnostics() ?? [],
+          guide, status: activity.text,
+          automaticMode: coordinator?.mode ?? 'off', externalBridge: server?.bridgeStatus() ?? { enabled: false, url: null },
+          savedBoards: listBoards().map(({ name, title, savedAt, panelCount, beatCount }) => ({ name, title, savedAt, panelCount, beatCount })),
+          backgroundAgent: backgroundAgent ?? fastDefault,
+          lastUsage: lastWorkflow?.agents ?? null, lastWorkflow, lastWorkflowFailure, recentWorkflows,
+          lifecycleLog,
+        };
+      },
     },
     {
       name: 'list_background_models',

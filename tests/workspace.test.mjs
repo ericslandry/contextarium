@@ -839,6 +839,10 @@ test('all bundled SKILL.md files have valid YAML frontmatter and expose only the
     }
     assert.equal(fields.name, dir, `${dir}/SKILL.md name must match directory`);
     assert.ok(fields.description && fields.description.length > 10, `${dir}/SKILL.md must have a description`);
+    if (raw.includes('open_canvas')) {
+      assert.ok(raw.includes('canvasOpen') && raw.includes('recommendedInstanceId'),
+        `${dir}/SKILL.md must check canvasOpen and reuse recommendedInstanceId to prevent duplicate canvas tabs`);
+    }
     if (fields['user-invocable'] !== 'false') userInvocable.push(fields.name);
   }
   assert.ok(userInvocable.every(name => name === 'cx' || name.startsWith('cx-')),

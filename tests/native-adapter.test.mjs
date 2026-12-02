@@ -63,6 +63,9 @@ test('native adapter publishes workflow results, reports failures, and recovers 
   try {
     const initial = await invoke('inspect_workspace', {});
     assert.match(initial.version, /^\d+\.\d+\.\d+/);
+    assert.equal(initial.canvasOpen, true);
+    assert.deepEqual(initial.openInstanceIds, ['native-canvas-instance']);
+    assert.equal(initial.recommendedInstanceId, 'native-canvas-instance');
     assert.deepEqual(initial.recentWorkflows, []);
     assert.equal(initial.workspace.revision, 0);
     assert.deepEqual(initial.workspace.compositions, []);
