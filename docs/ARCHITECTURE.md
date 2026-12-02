@@ -34,7 +34,7 @@ flowchart TB
 | [workspace.mjs](../runtime/workspace.mjs) | Session-owned authoritative state (`compositions`, `beats`, `links`) with strict schema validation and generation/revision/freshness fencing. |
 | [server.mjs](../runtime/server.mjs) | Loopback HTTP + SSE server serving the spatial renderer, JSON/HTML exports, and the opt-in token-gated `/api/*` bridge. |
 | [spatial.mjs](../runtime/spatial.mjs) & [environment.mjs](../runtime/environment.mjs) | Browser-side spatial renderer: camera physics, arc flights, adaptive grid & parallax dust, `@scope` CSS mounting, `data-lod` semantic zoom, Story Beats, auto-routing clickable `links`, and offline playback. |
-| [push.mjs](../runtime/push.mjs), [bridges.mjs](../runtime/bridges.mjs) & [graph-renderer.mjs](../runtime/graph-renderer.mjs) | Zero-dependency CLI for the opt-in loopback bridge (`inspect`, `commit`, `card`, `control`, `status`, `diff`, `pr`, `graph`, `bridge`, `export-html`), persistent `.bridge.json` manifest runner with auto-reconnect, declarative ontology encoding, persistent item-level diff cues, and built-in hybrid graph, table, and timeline renderers. |
+| [push.mjs](../runtime/push.mjs), [bridges.mjs](../runtime/bridges.mjs), [boards.mjs](../runtime/boards.mjs) & [graph-renderer.mjs](../runtime/graph-renderer.mjs) | Zero-dependency CLI for the opt-in loopback bridge (`inspect`, `commit`, `card`, `control`, `status`, `diff`, `pr`, `graph`, `bridge`, `export-html`), persistent `.bridge.json` manifest runner with auto-reconnect, local named board snapshots (`~/.contextarium/boards/`), declarative ontology encoding, persistent item-level diff cues, and built-in hybrid graph, table, and timeline renderers. |
 | [export-html.mjs](../runtime/export-html.mjs) & [narrate.py](../runtime/narrate.py) | Single-file offline HTML export (inlining fonts, CSS, JS, and workspace data) plus optional OS-agnostic neural MP3 narration synced to Story Beats via `edge-tts`. |
 
 ## Core design invariants
@@ -49,7 +49,8 @@ flowchart TB
 - **Shared-document HTML/CSS/SVG/JS:** Each composition is mounted as an independently positioned `<article>` inside `#world`, with integer `z` layering and CSS wrapped in `@scope (#surface-<id>)` for isolation.
 - **Lifecycle hygiene & linked brushing:** Panel scripts execute with `(root, lifecycle)` where `lifecycle` provides an `AbortSignal` (`signal`), `onCleanup(fn)`, `focus(id, { select })`, and a workspace-scoped event/selection bus (`emit`, `on`, `select`, `selection`) that works identically in live sessions and offline exported HTML. Removing or replacing a panel runs cleanup and unsubscribes bus listeners deterministically.
 - **Semantic zoom (`data-lod`):** The renderer updates `data-lod="far|mid|near"` on each panel from its projected screen scale (with hysteresis), letting panels crossfade overview vs. detail via built-in `.ct-lod-stack` (`.ct-lod-far` / `.ct-lod-detail`) and semantic theme aliases (`--ct-bg`, `--ct-surface`, `--ct-fg`, `--ct-fg-muted`, `--ct-border`, `--ct-accent`, `.ct-panel`).
-- **Passive render diagnostics:** The renderer reports composition script errors, broken `data-focus` targets, and severe overflow warnings over the existing `/presentation` channel so `inspect_workspace` and `GET /api/workspace` surface render health without adding any browser-to-host native dispatch.
+- **Passive render diagnostics & human curation signals:** The renderer reports composition script errors, CSS errors, broken `data-focus` targets, overflow warnings, and hover/focus panel `pinnedIds` / `dismissedIds` over the existing `/presentation` channel so `inspect_workspace`, `GET /api/workspace`, and the background `Coordinator` stay informed without adding any browser-to-host native dispatch.
+- **Quick navigation & themes:** The renderer provides an accessible `/` and `Ctrl+K` quick-jump palette for filtering Overview, panels, and Story Beats, and supports live theme syncing (`dark`, `light`, `high-contrast`, `high-contrast-light`) via `?theme=` and SSE control messages.
 - **Spatial links & portals:** Workspace `links: [{ from, to, label }]` render as auto-routing curved SVG connectors with clickable labels and endpoint dots; in-panel `[data-focus="<id>"]` attributes create declarative camera portals.
 - **Guided Story Beats:** Workspace `beats: [{ id, caption, narration }]` (also accepting `targetId` as an alias for `id`) drive `Prev / Next` stepping, cinematic `▶ Play` film mode, and optional synced `<audio>` or browser-speech narration in exported HTML files.
 - **Authoring instructions:** [runtime/AUTHORING.md](../runtime/AUTHORING.md) is the single shared source of authoring instructions for both the background composer and foreground agents.
@@ -64,6 +65,20 @@ The extension pre-warms the session's model catalog on Canvas open and prefers t
 - **Opt-in external bridge (`/api/*`):** Disabled by default. When enabled, requires a per-session 256-bit bearer token verified with `timingSafeEqual`, writes the active loopback URL/token to a user-readable (`0600`) `~/.contextarium/active-bridge.json` registry so persistent bridge watchers can reconnect across restarts, rejects any request carrying a browser `Origin` header (`403`), caps request bodies at 8 MB (`413`), and revokes the token and removes the registry file immediately when disabled or when the session closes. `push.mjs` refuses to send bridge tokens to non-loopback URLs and validates git refs and GitHub `owner/repo` / SHA inputs before calling `git` or `gh`.
 - **Isolated visual capture (`capture_canvas`):** On-demand headless screenshots open the local canvas URL in a temporary browser profile with `/presentation` blocked so visual verification never disturbs the user's live camera, selection, or presentation state, and delete the temporary profile immediately after capture.
 - **Trusted executable compositions:** Copilot-authored panels and explicitly confirmed JSON imports execute HTML/CSS/SVG/JS in the canvas document by design, under Copilot's host permission model. Import prompts explicitly warn that workspace files contain executable content.
+
+### Ambient WebView host boundaries
+
+Both supported desktop hosts render the exact same loopback canvas while preserving strict separation between host authority and browser presentation:
+
+| Boundary | GitHub Copilot app Canvas (`contextarium@contextarium`) | Visual Studio Code Webview (`ericslandry.contextarium`) |
+| :--- | :--- | :--- |
+| **Host process** | Copilot Desktop Node extension host (`plugins/contextarium/extensions/contextarium/extension.mjs`) | VS Code Extension Host (`vscode/extension.cjs` + `vscode/controller.mjs`) |
+| **WebView transport** | Loads `http://127.0.0.1:<ephemeral-port>/<uuid>/` directly inside Copilot's Canvas WebView | Outer Webview shell embeds `http://127.0.0.1:<ephemeral-port>/<uuid>/` via `<iframe>` with explicit `portMapping` and `Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; frame-src http://127.0.0.1:<port>;` |
+| **Host APIs exposed to rendered panels** | None (no Copilot SDK client, session credentials, or native action dispatch) | None (`acquireVsCodeApi()` is never called or bridged into the iframe; zero VS Code APIs or Copilot tokens reach panel scripts) |
+| **Browser-to-host traffic** | Strictly `POST /presentation` (camera, diagnostics, `pinnedIds`/`dismissedIds`) and user-confirmed `POST /import` | Strictly `POST /presentation` and user-confirmed `POST /import` |
+| **Board persistence** | Host-side named board store (`~/.contextarium/boards/`, `0600`) via `manage_boards` | Automatic per-workspace `workspaceState` persistence plus host-side named boards (`~/.contextarium/boards/`, `0600`) |
+
+See [docs/PROVENANCE.md](PROVENANCE.md) for asset attributions and licensing notes, and [SECURITY.md](../SECURITY.md) for vulnerability reporting.
 
 ## Testing & verification
 
