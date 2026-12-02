@@ -61,10 +61,49 @@ jobs:
         run: |
           VERSION=$(node -p "require('./package.json').version")
           TAG="v${VERSION}"
+          node -e '
+            const fs = require("node:fs");
+            const version = process.argv[1];
+            function extractSection(filePath) {
+              if (!fs.existsSync(filePath)) return "";
+              const text = fs.readFileSync(filePath, "utf8");
+              const escaped = version.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+              const heading = new RegExp(`^##\\s+v?${escaped}\\b[^\\n]*\\r?\\n([\\s\\S]*)$`);
+              for (const block of text.split(/\r?\n(?=##\s+)/)) {
+                const match = block.match(heading);
+                if (match) return match[1].trim();
+              }
+              return "";
+            }
+            const notes = extractSection("../CHANGELOG.md") || extractSection("./CHANGELOG.md");
+            const sections = [
+              `Unified release of **Contextarium v${version}** for both the **GitHub Copilot app** (\`contextarium@contextarium\`) and **Visual Studio Code** (\`ericslandry.contextarium\`).`,
+            ];
+            if (notes) sections.push(`### What\x27s new in ${version}\n\n${notes}`);
+            sections.push([
+              "### Install",
+              "",
+              "**GitHub Copilot app:**",
+              "```sh",
+              "copilot plugin marketplace add ericslandry/contextarium",
+              "copilot plugin install contextarium@contextarium",
+              "```",
+              "",
+              "**Visual Studio Code:**",
+              "```sh",
+              "code --install-extension ericslandry.contextarium",
+              "```",
+              "Or install from the [Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=ericslandry.contextarium) or download `contextarium.vsix` attached below.",
+            ].join("\n"));
+            fs.writeFileSync("release-notes.md", sections.join("\n\n") + "\n", "utf8");
+          ' "$VERSION"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" contextarium.vsix --clobber
+            gh release edit "$TAG" --title "Contextarium v${VERSION}" --notes-file release-notes.md
           else
             gh release create "$TAG" contextarium.vsix \
               --title "Contextarium v${VERSION}" \
-              --notes "Unified release of Contextarium v${VERSION} for the GitHub Copilot app plugin (\`contextarium@contextarium\`) and [Visual Studio Code extension](https://marketplace.visualstudio.com/items?itemName=ericslandry.contextarium) (\`ericslandry.contextarium\`). See [vscode/CHANGELOG.md](https://github.com/ericslandry/contextarium/blob/main/vscode/CHANGELOG.md) for VS Code details."
+              --notes-file release-notes.md \
+              --generate-notes
           fi
+          rm -f release-notes.md
