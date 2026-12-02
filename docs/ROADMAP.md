@@ -19,6 +19,7 @@
 - **Multi-board / named workspace snapshots:** Support saving and switching between named boards (e.g., architecture maps, active PRs, deep dives) across multi-day work.
 - **CI & release hygiene:** Add a GitHub Actions workflow running `tests/*.test.mjs` on pushes and PRs, keep unified `v*` GitHub Releases synced when `plugin.json` bumps, and upgrade Actions (`checkout`, `setup-node`, `upload-artifact`) ahead of GitHub's Node 20 runner deprecation.
 - **Copilot app host `/clear` follow-up (`github/app#6367`):** Track GitHub Copilot app `1.5.0`'s WebView reload blank-tab bug and evaluate a soft-reset fallback if needed.
+- **Remove redundant `skills/contextarium` skill:** `skills/contextarium` (currently hidden via `user-invocable: false`) overlaps with `skills/cx`. Relocate its shared authoring instructions out of `skills/` (e.g., into `runtime/AUTHORING.md`) or consolidate with `skills/cx`, and update the loader paths in the Copilot extension, VS Code extension/staging script, `AGENTS.md`, and `docs/ARCHITECTURE.md`.
 - **Live Copilot session validation & model benchmarks:** Measure paired time-to-useful-visual and visual quality across fast models using `dev/background-model-benchmark.mjs`.
 - **Human curation affordances (as needed):** Pin/dismiss signals on the canvas if long multi-turn sessions accumulate clutter despite skill guidance.
 - **Spatial quick jump:** Keyboard filterable jump (`/` or `Ctrl+K`) for larger workspaces.
