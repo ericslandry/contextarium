@@ -27,8 +27,11 @@ test('browser renders both scenes, publishes without stealing the camera, and cl
   async () => {
     const dir = await mkdtemp(join(tmpdir(), 'contextarium-redesign-'));
     const demo = await openDemo();
+    const ciLinuxFlags = process.platform === 'linux' && process.env.CI === 'true'
+      ? ['--no-sandbox', '--disable-dev-shm-usage', '--disable-gpu']
+      : [];
     const browser = spawn(browserPath, ['--headless=new', '--disable-background-networking', '--no-first-run',
-      '--no-proxy-server', '--remote-debugging-port=0', '--user-data-dir=' + dir, 'about:blank'], { windowsHide: true, stdio: 'ignore' });
+      '--no-proxy-server', ...ciLinuxFlags, '--remote-debugging-port=0', '--user-data-dir=' + dir, 'about:blank'], { windowsHide: true, stdio: 'ignore' });
     const errors = [];
     browser.on('error', error => errors.push(error));
     let socket;
@@ -39,7 +42,7 @@ test('browser renders both scenes, publishes without stealing the camera, and cl
           const port = (await readFile(join(dir, 'DevToolsActivePort'), 'utf8')).split('\n')[0].trim();
           return (await (await fetch('http://127.0.0.1:' + port + '/json/list')).json()).find(page => page.type === 'page');
         } catch { return false; }
-      }, 'Chromium debug target');
+      }, 'Chromium debug target', process.env.CI === 'true' ? 25_000 : 9_000);
       socket = new WebSocket(target.webSocketDebuggerUrl);
       await once(socket, 'open');
       const pending = new Map();

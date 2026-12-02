@@ -18,7 +18,7 @@ export async function openBenchmarkBrowser(browserPath) {
   if (!browserPath) throw new Error('Set CONTEXTARIUM_BROWSER to Edge or Chromium');
   const profile = await mkdtemp(join(tmpdir(), 'contextarium-benchmark-browser-'));
   const ciLinuxFlags = process.platform === 'linux' && process.env.CI === 'true'
-    ? ['--no-sandbox', '--disable-dev-shm-usage']
+    ? ['--no-sandbox', '--disable-dev-shm-usage', '--disable-gpu']
     : [];
   const browser = spawn(browserPath, ['--headless=new', '--disable-background-networking', '--no-first-run',
     '--no-proxy-server', ...ciLinuxFlags, '--remote-debugging-port=0', '--user-data-dir=' + profile, 'about:blank'],
@@ -41,7 +41,7 @@ export async function openBenchmarkBrowser(browserPath) {
         const pages = await (await fetch('http://127.0.0.1:' + port + '/json/list')).json();
         return pages.find(page => page.type === 'page')?.webSocketDebuggerUrl;
       } catch { return false; }
-    }, 'Chromium page');
+    }, 'Chromium page', process.env.CI === 'true' ? 25_000 : 10_000);
     socket = new WebSocket(address);
     await once(socket, 'open');
     const pending = new Map();

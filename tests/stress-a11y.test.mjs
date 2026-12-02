@@ -128,7 +128,7 @@ test('stress & a11y: 30-panel workspace performs cleanly in narrow 360px sidebar
     const url = server.open('view');
     const dir = await mkdtemp(join(tmpdir(), 'contextarium-stress-'));
     const ciLinuxFlags = process.platform === 'linux' && process.env.CI === 'true'
-      ? ['--no-sandbox', '--disable-dev-shm-usage']
+      ? ['--no-sandbox', '--disable-dev-shm-usage', '--disable-gpu']
       : [];
     const browser = spawn(browserPath, ['--headless=new', '--disable-background-networking', '--no-first-run',
       '--no-proxy-server', ...ciLinuxFlags, '--remote-debugging-port=0', '--user-data-dir=' + dir, 'about:blank'], { windowsHide: true, stdio: 'ignore' });
@@ -142,7 +142,7 @@ test('stress & a11y: 30-panel workspace performs cleanly in narrow 360px sidebar
           const port = (await readFile(join(dir, 'DevToolsActivePort'), 'utf8')).split('\n')[0].trim();
           return (await (await fetch('http://127.0.0.1:' + port + '/json/list')).json()).find(page => page.type === 'page');
         } catch { return false; }
-      }, 'Chromium debug target');
+      }, 'Chromium debug target', process.env.CI === 'true' ? 25_000 : 9_000);
       socket = new WebSocket(target.webSocketDebuggerUrl);
       await once(socket, 'open');
       const pending = new Map();

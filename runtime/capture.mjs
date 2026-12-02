@@ -64,7 +64,7 @@ export async function captureCanvasView({
   const imageFormat = format === 'jpeg' ? 'jpeg' : 'png';
   const profile = await mkdtemp(join(tmpdir(), 'contextarium-capture-'));
   const ciLinuxFlags = process.platform === 'linux' && process.env.CI === 'true'
-    ? ['--no-sandbox', '--disable-dev-shm-usage']
+    ? ['--no-sandbox', '--disable-dev-shm-usage', '--disable-gpu']
     : [];
   const browser = spawn(executable, [
     '--headless=new', '--disable-background-networking', '--no-first-run',
@@ -77,6 +77,7 @@ export async function captureCanvasView({
   let socket;
 
   try {
+    const startupTimeout = process.env.CI === 'true' ? Math.max(timeoutMs, 25_000) : Math.min(timeoutMs, 10_000);
     const wsUrl = await pollUntil(async () => {
       if (spawnError) throw spawnError;
       try {
@@ -84,7 +85,7 @@ export async function captureCanvasView({
         const pages = await (await fetch('http://127.0.0.1:' + port + '/json/list')).json();
         return pages.find(page => page.type === 'page')?.webSocketDebuggerUrl;
       } catch { return false; }
-    }, 'headless browser debug target', Math.min(timeoutMs, 10_000));
+    }, 'headless browser debug target', startupTimeout);
 
     socket = new WebSocket(wsUrl);
     await once(socket, 'open');
