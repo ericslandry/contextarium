@@ -841,5 +841,7 @@ test('all bundled SKILL.md files have valid YAML frontmatter and expose only the
   assert.ok(userInvocable.every(name => name === 'cx' || name.startsWith('cx-')),
     'Only the cx* family should be user-invocable in slash autocomplete: ' + JSON.stringify(userInvocable));
   assert.ok(userInvocable.includes('cx'));
-  assert.ok(!userInvocable.includes('contextarium'));
+  assert.ok(!dirs.includes('contextarium'), 'redundant skills/contextarium directory should be removed');
+  const guideText = await readFile(new URL('../runtime/AUTHORING.md', import.meta.url), 'utf8');
+  assert.match(guideText, /^# Author a Contextarium workspace/);
 });

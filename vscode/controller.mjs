@@ -19,7 +19,7 @@ const [{ Workspace }, { startWorkspaceServer }] = await Promise.all([
 ]);
 
 const defaultExampleUrl = resolveAsset('./bundled/examples/about-contextarium.json', '../examples/about-contextarium.json');
-const defaultGuideUrl = resolveAsset('./bundled/SKILL.md', '../skills/contextarium/SKILL.md');
+const defaultGuideUrl = resolveAsset('./bundled/runtime/AUTHORING.md', '../runtime/AUTHORING.md');
 const pushScriptPath = fileURLToPath(resolveAsset('./bundled/runtime/push.mjs', '../runtime/push.mjs'));
 const extensionVersion = JSON.parse(await readFile(new URL('./package.json', import.meta.url), 'utf8')).version ?? '0.5.33';
 

@@ -52,7 +52,7 @@ flowchart TB
 - **Passive render diagnostics:** The renderer reports composition script errors, broken `data-focus` targets, and severe overflow warnings over the existing `/presentation` channel so `inspect_workspace` and `GET /api/workspace` surface render health without adding any browser-to-host native dispatch.
 - **Spatial links & portals:** Workspace `links: [{ from, to, label }]` render as auto-routing curved SVG connectors with clickable labels and endpoint dots; in-panel `[data-focus="<id>"]` attributes create declarative camera portals.
 - **Guided Story Beats:** Workspace `beats: [{ id, caption, narration }]` (also accepting `targetId` as an alias for `id`) drive `Prev / Next` stepping, cinematic `▶ Play` film mode, and optional synced `<audio>` or browser-speech narration in exported HTML files.
-- **Authoring instructions:** [skills/contextarium/SKILL.md](../skills/contextarium/SKILL.md) is the single shared source of authoring instructions for both the background composer and foreground agents.
+- **Authoring instructions:** [runtime/AUTHORING.md](../runtime/AUTHORING.md) is the single shared source of authoring instructions for both the background composer and foreground agents.
 
 ## Background model selection
 

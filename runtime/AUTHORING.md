@@ -1,9 +1,3 @@
----
-name: contextarium
-description: Develop a living spatial explanation in Contextarium through HTML, CSS, SVG and JavaScript.
-user-invocable: false
----
-
 # Author a Contextarium workspace
 
 Develop what the user and Copilot are learning into a spatial explanation. Preserve useful landmarks and visual continuity. Use scale to move from orientation to the details that matter. A diagram, illustrated argument, working simulation or typographic reading room can each have its own visual language.

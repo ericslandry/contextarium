@@ -15,7 +15,7 @@ import { Workspace } from '../../../../runtime/workspace.mjs';
 const load = path => readFile(new URL(path, import.meta.url), 'utf8');
 const pluginVersion = JSON.parse(await load('../../../../plugin.json')).version ?? 'unknown';
 const pushScript = fileURLToPath(new URL('../../../../runtime/push.mjs', import.meta.url));
-const guide = (await load('../../../../skills/contextarium/SKILL.md'))
+const guide = (await load('../../../../runtime/AUTHORING.md'))
   .replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n/, '').trim();
 
 const schema = {

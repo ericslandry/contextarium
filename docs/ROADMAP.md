@@ -30,7 +30,7 @@ Follow this loop whenever running `/goal` against Track A:
 ### Wave 1: CI & structural hygiene
 
 - [x] **A1. GitHub Actions CI & Node 24 Actions upgrade:** Add `.github/workflows/ci.yml` running deterministic tests (`tests/*.test.mjs` and `tests/test_narrate.py`) on pushes to `main` and pull requests, and upgrade `actions/checkout`, `actions/setup-node`, and `actions/upload-artifact` in `.github/workflows/publish-vscode.yml` to eliminate the Node 20 runner deprecation warning. *(Confirm later: verify the first GitHub Actions CI run passes on `ubuntu-latest`.)*
-- [ ] **A2. Remove redundant `skills/contextarium` skill & relocate shared authoring guide:** Move the shared authoring instructions out of `skills/contextarium/SKILL.md` into `runtime/AUTHORING.md` (body only, no skill frontmatter), delete `skills/contextarium/`, and repoint loaders, tests, and docs (`plugins/contextarium/extensions/contextarium/extension.mjs`, `vscode/controller.mjs`, `vscode/scripts/stage.mjs`, `tests/*.test.mjs`, `AGENTS.md`, `docs/ARCHITECTURE.md`, `runtime/README.md`). *(Confirm later: confirm `runtime/AUTHORING.md` as the canonical authoring guide path.)*
+- [x] **A2. Remove redundant `skills/contextarium` skill & relocate shared authoring guide:** Move the shared authoring instructions out of `skills/contextarium/SKILL.md` into `runtime/AUTHORING.md` (body only, no skill frontmatter), delete `skills/contextarium/`, and repoint loaders, tests, and docs (`plugins/contextarium/extensions/contextarium/extension.mjs`, `vscode/controller.mjs`, `vscode/scripts/stage.mjs`, `tests/*.test.mjs`, `AGENTS.md`, `docs/ARCHITECTURE.md`, `runtime/README.md`). *(Confirm later: confirm `runtime/AUTHORING.md` as the canonical authoring guide path.)*
 
 ### Wave 2: VS Code extension parity & polish
 
@@ -67,15 +67,16 @@ Do **not** execute these during autonomous `/goal` runs:
 ## Ready for your review
 
 - **A1 (CI & Actions v7):** Added `.github/workflows/ci.yml` (Node 24 + Python 3.12 on `ubuntu-latest` with `--test-concurrency=2`) and upgraded `publish-vscode.yml` to `checkout@v7`, `setup-node@v7`, and `upload-artifact@v7`. Confirm the live GitHub Actions `CI` workflow run is green after push.
+- **A2 (Remove `skills/contextarium`):** Relocated the canonical authoring guide from `skills/contextarium/SKILL.md` to `runtime/AUTHORING.md`, deleted `skills/contextarium/`, and updated loaders (`extension.mjs`, `vscode/controller.mjs`, `vscode/scripts/stage.mjs`), docs, and tests. Confirm `runtime/AUTHORING.md` is your preferred path.
 
 ---
 
 ## Autonomous checkpoint status
 
-- **State:** Running Track A (Wave 1)
-- **Last completed task:** `A1`
-- **Next task:** `A2`
-- **Last verified commit:** Pending A1 push
+- **State:** Running Track A (Wave 1 complete, starting Wave 2)
+- **Last completed task:** `A2`
+- **Next task:** `A3`
+- **Last verified commit:** `646be82` (A1)
 - **Active 5h recovery timer:** `c9d44261-1c76-4e2a-af12-b0dd0f11d009/task-1753` (5h one-shot)
 
 ---

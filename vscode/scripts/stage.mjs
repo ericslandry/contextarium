@@ -25,10 +25,6 @@ await cp(
   join(repoRoot, 'examples', 'about-contextarium.json'),
   join(bundledDir, 'examples', 'about-contextarium.json'),
 );
-await cp(
-  join(repoRoot, 'skills', 'contextarium', 'SKILL.md'),
-  join(bundledDir, 'SKILL.md'),
-);
 await cp(join(repoRoot, 'LICENSE'), stagedLicense);
 
-console.log('Staged runtime, example, authoring guide, and LICENSE into vscode/bundled/.');
+console.log('Staged runtime (including AUTHORING.md), example, and LICENSE into vscode/bundled/.');

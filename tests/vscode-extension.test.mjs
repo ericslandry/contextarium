@@ -223,7 +223,7 @@ test('VS Code extension.cjs exposes Marketplace metadata, 4 Language Model Tools
     assert.ok(existsSync(new URL('../vscode/bundled/runtime/workspace.mjs', import.meta.url)));
     assert.ok(existsSync(new URL('../vscode/bundled/runtime/spatial.mjs', import.meta.url)));
     assert.ok(existsSync(new URL('../vscode/bundled/examples/about-contextarium.json', import.meta.url)));
-    assert.ok(existsSync(new URL('../vscode/bundled/SKILL.md', import.meta.url)));
+    assert.ok(existsSync(new URL('../vscode/bundled/runtime/AUTHORING.md', import.meta.url)));
     assert.ok(existsSync(new URL('../vscode/LICENSE', import.meta.url)));
     await execFileAsync(process.execPath, [stageScript, '--clean'], { env });
     assert.equal(existsSync(new URL('../vscode/bundled', import.meta.url)), false);
