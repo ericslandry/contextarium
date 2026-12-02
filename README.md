@@ -1,5 +1,8 @@
 [![Contextarium: A living planetarium for your GitHub Copilot sessions.](docs/social-preview.jpg)](https://ericslandry.github.io/contextarium/docs/explainer.html)
 
+[![Copilot app plugin](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fericslandry%2Fcontextarium%2Fmain%2Fplugin.json&query=%24.version&prefix=v&label=Copilot%20app%20plugin&color=238636)](https://github.com/ericslandry/contextarium/releases)
+[![VS Code extension](https://img.shields.io/visual-studio-marketplace/v/ericslandry.contextarium?label=VS%20Code%20extension&color=007ACC)](https://marketplace.visualstudio.com/items?itemName=ericslandry.contextarium)
+
 Contextarium is a native spatial canvas for the **[GitHub Copilot app](https://github.com/github/app)** ([docs](https://docs.github.com/en/copilot/how-tos/github-copilot-app)) and **[Visual Studio Code](https://marketplace.visualstudio.com/items?itemName=ericslandry.contextarium)**. Chat scrolls away; Contextarium holds your evolving maps, interactive labs, live PR dashboards, and guided explainers while *you* hold the camera.
 
 **[▶ Try the live narrated explainer](https://ericslandry.github.io/contextarium/docs/explainer.html)** (no install required: pan, zoom, click any panel, or press `▶`).

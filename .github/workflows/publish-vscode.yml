@@ -12,7 +12,7 @@ on:
         default: true
 
 permissions:
-  contents: read
+  contents: write
   id-token: write
 
 jobs:
@@ -44,4 +44,27 @@ jobs:
       - name: Publish to Visual Studio Marketplace (OIDC Trusted Publishing)
         if: github.event_name == 'push' || inputs.dry_run == false
         working-directory: vscode
-        run: npx --yes @vscode/vsce publish --packagePath contextarium.vsix --oidc
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          PUBLISHED=$(npx --yes @vscode/vsce show ericslandry.contextarium --json 2>/dev/null | node -e "const d = JSON.parse(require('fs').readFileSync(0,'utf8') || '{}'); console.log((d.versions || []).some(v => v.version === process.argv[1]) ? 'yes' : 'no')" "$VERSION" 2>/dev/null || echo "no")
+          if [ "$PUBLISHED" = "yes" ]; then
+            echo "Version $VERSION is already published on Visual Studio Marketplace; skipping vsce publish."
+          else
+            npx --yes @vscode/vsce publish --packagePath contextarium.vsix --oidc
+          fi
+
+      - name: Create or update GitHub Release
+        if: github.event_name == 'push' || inputs.dry_run == false
+        working-directory: vscode
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          TAG="vscode-v${VERSION}"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" contextarium.vsix --clobber
+          else
+            gh release create "$TAG" contextarium.vsix \
+              --title "VS Code Extension v${VERSION}" \
+              --notes "Published \`ericslandry.contextarium\` v${VERSION} to the [Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=ericslandry.contextarium). See [vscode/CHANGELOG.md](https://github.com/ericslandry/contextarium/blob/main/vscode/CHANGELOG.md) for details."
+          fi
