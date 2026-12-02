@@ -2,6 +2,14 @@
 
 All notable changes to Contextarium (both the GitHub Copilot app plugin and the Visual Studio Code extension) are documented here. Each `v*` release automatically publishes its matching section to [GitHub Releases](https://github.com/ericslandry/contextarium/releases).
 
+## 0.5.34
+
+- **Spatial quick jump (`/` and `Ctrl+K`):** Added an accessible, keyboard-filterable quick-jump palette for Overview, panels, and Story Beats across live sessions and offline HTML exports.
+- **Multi-board named snapshots (`~/.contextarium/boards/`):** Added a local host-side named board store (`runtime/boards.mjs`) with save, list, switch, and delete support in both VS Code (`@contextarium /boards`, Command Palette commands) and the GitHub Copilot app (`manage_boards` action).
+- **Human curation affordances (`Pin` & `×`):** Added hover/focus panel pin and dismiss buttons reported passively over `/presentation`; automatic background curation protects pinned panels and authors prune dismissed panels on the next revision.
+- **VS Code editor context, live `/pr` watch & theme sync:** `@contextarium` now includes active file, selection/excerpt, and error/warning diagnostics; `@contextarium /pr` defaults to live 15s background polling with a clickable status-bar stop button (`--once`, `status`, `stop`); and Light, Dark, and High Contrast VS Code themes sync live over SSE alongside a new Getting Started walkthrough.
+- **Authoring guide consolidation & docs:** Relocated the shared authoring guide from redundant `skills/contextarium/SKILL.md` to `runtime/AUTHORING.md`, added `docs/INTENT.md` and `docs/PROVENANCE.md`, documented ambient WebView host boundaries in `docs/ARCHITECTURE.md`, and added GitHub Actions CI (`ci.yml`) with `@v7` Node 24-native Actions.
+
 ## 0.5.33
 
 - **Unified version (`0.5.33`):** Aligned the GitHub Copilot app plugin (`contextarium@contextarium`) and Visual Studio Code extension (`ericslandry.contextarium`) under one version number and unified `v*` GitHub Releases.
