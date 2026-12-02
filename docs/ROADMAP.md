@@ -12,11 +12,14 @@
 
 ## Next work
 
+- **Project intent & north star (`docs/INTENT.md`):** Capture why Contextarium was created, the core problem it solves, and the long-term vision as a guiding north star for design and roadmap decisions.
+- **Quick Start, docs & full-context media (Copilot app + VS Code):** Improve onboarding (intro, purpose, setup, and everyday usage) with dedicated docs and media (screenshots/videos) for both the GitHub Copilot app and VS Code, showing Contextarium working inside its bigger chat-and-workspace context rather than only isolated canvas output.
+- **Better persistence & multi-board snapshots:** Move beyond ephemeral sessions and basic single-board memory so canvases persist reliably across restarts and repos in both the Copilot app and VS Code, with support for saving and switching between named boards (e.g., architecture maps, active PRs, deep dives) across multi-day work.
+- **Triage with Jev:** Review vision, priorities, and next-milestone sequencing with Jev.
 - **VS Code active-editor context:** Automatically pass the active editor file, selection, and diagnostics into `@contextarium` prompts (`/brief`, `/lab`, `/compare`) so users can visualize open code without copy-pasting.
 - **VS Code live-polling `/pr` watch mode:** Upgrade `@contextarium /pr` from one-shot `--once` sync to a live background watcher with a status-bar toggle for parity with `/cx-pr`.
 - **VS Code theme sync & Marketplace polish:** Sync with VS Code's light, dark, and high-contrast themes automatically, add a live VS Code screenshot/GIF to `vscode/README.md`, and add a built-in Getting Started Walkthrough (`contributes.walkthroughs`).
 - **Open VSX Registry publishing:** Publish the same `.vsix` to Open VSX alongside Visual Studio Marketplace so Cursor, Windsurf, and VSCodium users can install `ericslandry.contextarium` natively.
-- **Multi-board / named workspace snapshots:** Support saving and switching between named boards (e.g., architecture maps, active PRs, deep dives) across multi-day work.
 - **CI & release hygiene:** Add a GitHub Actions workflow running `tests/*.test.mjs` on pushes and PRs, keep unified `v*` GitHub Releases synced when `plugin.json` bumps, and upgrade Actions (`checkout`, `setup-node`, `upload-artifact`) ahead of GitHub's Node 20 runner deprecation.
 - **Copilot app host `/clear` follow-up (`github/app#6367`):** Track GitHub Copilot app `1.5.0`'s WebView reload blank-tab bug and evaluate a soft-reset fallback if needed.
 - **Remove redundant `skills/contextarium` skill:** `skills/contextarium` (currently hidden via `user-invocable: false`) overlaps with `skills/cx`. Relocate its shared authoring instructions out of `skills/` (e.g., into `runtime/AUTHORING.md`) or consolidate with `skills/cx`, and update the loader paths in the Copilot extension, VS Code extension/staging script, `AGENTS.md`, and `docs/ARCHITECTURE.md`.
