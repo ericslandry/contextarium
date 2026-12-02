@@ -60,6 +60,18 @@
       {
         "command": "contextarium.stopPrWatch",
         "title": "Contextarium: Stop Live PR Watcher"
+      },
+      {
+        "command": "contextarium.saveBoard",
+        "title": "Contextarium: Save Named Board"
+      },
+      {
+        "command": "contextarium.switchBoard",
+        "title": "Contextarium: Switch Named Board"
+      },
+      {
+        "command": "contextarium.deleteBoard",
+        "title": "Contextarium: Delete Named Board"
       }
     ],
     "chatParticipants": [
@@ -89,6 +101,10 @@
           {
             "name": "bridge",
             "description": "Check or toggle the opt-in loopback /api bridge (on, off, status)."
+          },
+          {
+            "name": "boards",
+            "description": "Save, list, switch, or delete named Contextarium workspace boards with zero AI calls."
           },
           {
             "name": "clear",

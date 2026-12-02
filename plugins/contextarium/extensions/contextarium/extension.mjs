@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createCanvas, defineWorkflow, joinSession } from '@github/copilot-sdk/extension';
 import { matchingFastModels } from '../../../../runtime/background-model.mjs';
+import { deleteBoard, listBoards, loadBoard, saveBoard } from '../../../../runtime/boards.mjs';
 import { captureCanvasView } from '../../../../runtime/capture.mjs';
 import { Coordinator } from '../../../../runtime/coordinator.mjs';
 import { observeForeground } from '../../../../runtime/foreground.mjs';
@@ -338,6 +339,7 @@ const canvas = createCanvas({
         diagnostics: server?.diagnostics() ?? [],
         guide, status: activity.text,
         automaticMode: coordinator?.mode ?? 'off', externalBridge: server?.bridgeStatus() ?? { enabled: false, url: null },
+        savedBoards: listBoards().map(({ name, title, savedAt, panelCount, beatCount }) => ({ name, title, savedAt, panelCount, beatCount })),
         backgroundAgent: backgroundAgent ?? fastDefault,
         lastUsage: lastWorkflow?.agents ?? null, lastWorkflow, lastWorkflowFailure, recentWorkflows,
         lifecycleLog,
@@ -484,6 +486,39 @@ const canvas = createCanvas({
         } finally {
           server?.closeView(captureInstanceId);
         }
+      },
+    },
+    {
+      name: 'manage_boards',
+      description: 'List, save, load, or delete named Contextarium workspace boards stored locally under ~/.contextarium/boards/ without starting a background model run.',
+      inputSchema: {
+        type: 'object', additionalProperties: false, required: ['action'],
+        properties: {
+          action: { enum: ['list', 'save', 'load', 'delete'] },
+          name: { type: ['string', 'null'] },
+        },
+      },
+      handler: async ({ input }) => {
+        const { action, name } = input ?? {};
+        if (action === 'list') return { boards: listBoards() };
+        if (action === 'save') {
+          const meta = saveBoard(name, workspace.export());
+          setStatus(`Saved board "${meta.title}"`, 'notice');
+          return { status: 'saved', board: meta };
+        }
+        if (action === 'load') {
+          const { meta, workspace: doc } = loadBoard(name);
+          coordinator.reset(`Loaded board "${meta.title}"`);
+          const imported = workspace.import(doc, workspace.ticket());
+          if (imported.status !== 'committed') throw new Error(`Failed to load board "${meta.name}"`);
+          activated = true;
+          setStatus(`Loaded board "${meta.title}"`, 'notice');
+          return { status: 'loaded', board: meta };
+        }
+        if (action === 'delete') {
+          return deleteBoard(name);
+        }
+        throw new Error('Provide a valid manage_boards action: list, save, load, or delete');
       },
     },
     {

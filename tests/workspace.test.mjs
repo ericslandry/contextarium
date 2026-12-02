@@ -1,8 +1,11 @@
 
 import assert from 'node:assert/strict';
-import { readdir, readFile } from 'node:fs/promises';
+import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import { setTimeout as wait } from 'node:timers/promises';
+import { deleteBoard, listBoards, loadBoard, sanitizeBoardName, saveBoard } from '../runtime/boards.mjs';
 import { Workspace } from '../runtime/workspace.mjs';
 import { Coordinator, isVisualArtifact, sanitizeCandidate } from '../runtime/coordinator.mjs';
 import { observeForeground } from '../runtime/foreground.mjs';
@@ -844,4 +847,38 @@ test('all bundled SKILL.md files have valid YAML frontmatter and expose only the
   assert.ok(!dirs.includes('contextarium'), 'redundant skills/contextarium directory should be removed');
   const guideText = await readFile(new URL('../runtime/AUTHORING.md', import.meta.url), 'utf8');
   assert.match(guideText, /^# Author a Contextarium workspace/);
+});
+
+test('named board store saves, lists, loads, deletes safely and rejects path traversal', async () => {
+  assert.throws(() => sanitizeBoardName('../escape'), /traversal|separators/);
+  assert.throws(() => sanitizeBoardName('a/b'), /separators/);
+  assert.throws(() => sanitizeBoardName('   '), /empty/);
+  assert.equal(sanitizeBoardName('Architecture Map #1').slug, 'architecture-map-1');
+
+  const dir = await mkdtemp(join(tmpdir(), 'contextarium-boards-test-'));
+  try {
+    const ws = new Workspace('board-unit');
+    ws.commit(ws.ticket(), {
+      upsert: [{ id: 'arch-1', title: 'Core', x: 0, y: 0, width: 320, height: 180, html: '<p>Core</p>' }],
+      remove: [],
+      beats: [{ id: 'arch-1', caption: 'Core overview' }],
+    });
+    const saved = saveBoard('Architecture Map', ws.export(), { boardsDir: dir });
+    assert.equal(saved.name, 'architecture-map');
+    assert.equal(saved.panelCount, 1);
+    assert.equal(saved.beatCount, 1);
+
+    const listed = listBoards({ boardsDir: dir });
+    assert.equal(listed.length, 1);
+    assert.equal(listed[0].title, 'Architecture Map');
+
+    const loaded = loadBoard('Architecture Map', { boardsDir: dir });
+    assert.equal(loaded.workspace.compositions[0].id, 'arch-1');
+
+    assert.deepEqual(deleteBoard('architecture-map', { boardsDir: dir }), { deleted: true, name: 'architecture-map' });
+    assert.equal(listBoards({ boardsDir: dir }).length, 0);
+    assert.throws(() => loadBoard('architecture-map', { boardsDir: dir }), /No saved board/);
+  } finally {
+    await rm(dir, { recursive: true, force: true }).catch(() => {});
+  }
 });

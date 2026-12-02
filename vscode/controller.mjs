@@ -13,9 +13,10 @@ function resolveAsset(bundledRel, repoRel) {
   return existsSync(bundled) ? bundled : new URL(repoRel, import.meta.url);
 }
 
-const [{ Workspace }, { startWorkspaceServer }] = await Promise.all([
+const [{ Workspace }, { startWorkspaceServer }, boardsApi] = await Promise.all([
   import(resolveAsset('./bundled/runtime/workspace.mjs', '../runtime/workspace.mjs').href),
   import(resolveAsset('./bundled/runtime/server.mjs', '../runtime/server.mjs').href),
+  import(resolveAsset('./bundled/runtime/boards.mjs', '../runtime/boards.mjs').href),
 ]);
 
 const defaultExampleUrl = resolveAsset('./bundled/examples/about-contextarium.json', '../examples/about-contextarium.json');
@@ -122,6 +123,7 @@ export function createVscodeController({
   exampleUrl = defaultExampleUrl,
   guideUrl = defaultGuideUrl,
   storage = null,
+  boardsDir = null,
   runPrSync = null,
   spawnPrWatch = null,
   bridgeRegistryPath = process.env.CONTEXTARIUM_BRIDGE_REGISTRY || join(process.env.CONTEXTARIUM_HOME || join(homedir(), '.contextarium'), 'active-bridge.json'),
@@ -532,6 +534,33 @@ export function createVscodeController({
         repo: activePrWatch.repo,
         intervalSec: activePrWatch.intervalSec,
       };
+    },
+
+    listBoards() {
+      return boardsApi.listBoards({ boardsDir });
+    },
+
+    async saveBoard(name) {
+      await ensureStarted();
+      const meta = boardsApi.saveBoard(name, workspace.export(), { boardsDir });
+      activity = { text: `Saved board "${meta.title}"`, kind: 'notice' };
+      server?.broadcastStatus(activity);
+      return meta;
+    },
+
+    async loadBoard(name) {
+      await ensureStarted();
+      stopActivePrWatch();
+      const { meta, workspace: doc } = boardsApi.loadBoard(name, { boardsDir });
+      const imported = workspace.import(doc, workspace.ticket());
+      if (imported.status !== 'committed') throw new Error(`Failed to load board "${meta.name}"`);
+      activity = { text: `Loaded board "${meta.title}"`, kind: 'notice' };
+      server?.broadcastStatus(activity);
+      return { ...meta, panels: listPanels() };
+    },
+
+    deleteBoard(name) {
+      return boardsApi.deleteBoard(name, { boardsDir });
     },
 
     snapshot() {

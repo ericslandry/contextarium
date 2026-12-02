@@ -208,6 +208,58 @@ async function activate(context, vscodeOverride, controllerOptions = {}) {
       syncPrStatusBar({ watching: false });
       vscode.window?.showInformationMessage?.('Stopped Contextarium live PR watcher.');
     }),
+    vscode.commands.registerCommand('contextarium.saveBoard', async nameArg => {
+      const name = typeof nameArg === 'string' && nameArg.trim()
+        ? nameArg.trim()
+        : await vscode.window?.showInputBox?.({
+          prompt: 'Save current Contextarium canvas as a named board',
+          placeHolder: 'e.g. architecture-map or auth-deep-dive',
+        });
+      if (!name) return null;
+      const meta = await controller.saveBoard(name);
+      vscode.window?.showInformationMessage?.(`Saved Contextarium board "${meta.title}" (${meta.panelCount} panels).`);
+      return meta;
+    }),
+    vscode.commands.registerCommand('contextarium.switchBoard', async nameArg => {
+      let chosen = typeof nameArg === 'string' && nameArg.trim() ? nameArg.trim() : null;
+      if (!chosen) {
+        const saved = controller.listBoards();
+        if (!saved.length) {
+          vscode.window?.showInformationMessage?.('No saved Contextarium boards yet. Run "Contextarium: Save Named Board" first.');
+          return null;
+        }
+        const picked = await vscode.window?.showQuickPick?.(
+          saved.map(b => ({ label: b.title, description: `${b.panelCount} panels · ${b.beatCount} beats`, boardName: b.name })),
+          { placeHolder: 'Select a saved Contextarium board to load' },
+        );
+        chosen = picked?.boardName ?? picked?.label ?? null;
+      }
+      if (!chosen) return null;
+      await ensurePanel(false);
+      const loaded = await controller.loadBoard(chosen);
+      syncPrStatusBar({ watching: false });
+      vscode.window?.showInformationMessage?.(`Loaded Contextarium board "${loaded.title}" (${loaded.panelCount} panels).`);
+      return loaded;
+    }),
+    vscode.commands.registerCommand('contextarium.deleteBoard', async nameArg => {
+      let chosen = typeof nameArg === 'string' && nameArg.trim() ? nameArg.trim() : null;
+      if (!chosen) {
+        const saved = controller.listBoards();
+        if (!saved.length) {
+          vscode.window?.showInformationMessage?.('No saved Contextarium boards to delete.');
+          return null;
+        }
+        const picked = await vscode.window?.showQuickPick?.(
+          saved.map(b => ({ label: b.title, description: b.name, boardName: b.name })),
+          { placeHolder: 'Select a saved Contextarium board to delete' },
+        );
+        chosen = picked?.boardName ?? picked?.label ?? null;
+      }
+      if (!chosen) return null;
+      const res = controller.deleteBoard(chosen);
+      if (res.deleted) vscode.window?.showInformationMessage?.(`Deleted Contextarium board "${res.name}".`);
+      return res;
+    }),
   ];
   if (prStatusItem) disposables.push(prStatusItem);
   if (typeof vscode.window?.onDidChangeActiveColorTheme === 'function') {
@@ -277,6 +329,55 @@ async function activate(context, vscodeOverride, controllerOptions = {}) {
         await controller.controlCanvas({ action: 'clear' });
         syncPrStatusBar({ watching: false });
         stream.markdown('Cleared the Contextarium canvas.');
+        return;
+      }
+
+      if (cmd === 'boards') {
+        const parts = promptText.split(/\s+/).filter(Boolean);
+        const sub = (parts[0] || 'list').toLowerCase();
+        const restName = parts.slice(1).join(' ').trim();
+        try {
+          if (sub === 'save') {
+            if (!restName) {
+              stream.markdown('Provide a board name, for example: `@contextarium /boards save architecture-map`.');
+              return;
+            }
+            const meta = await controller.saveBoard(restName);
+            stream.markdown(`Saved board **${meta.title}** (\`${meta.name}\`, ${meta.panelCount} panels, ${meta.beatCount} beats).`);
+            return;
+          }
+          if (sub === 'load' || sub === 'open' || sub === 'switch') {
+            if (!restName) {
+              stream.markdown('Provide a board name to load, for example: `@contextarium /boards load architecture-map`.');
+              return;
+            }
+            await ensurePanel(false);
+            const loaded = await controller.loadBoard(restName);
+            syncPrStatusBar({ watching: false });
+            stream.markdown(`Loaded board **${loaded.title}** (\`${loaded.name}\`, ${loaded.panelCount} panels, ${loaded.beatCount} beats).`);
+            return;
+          }
+          if (sub === 'delete' || sub === 'rm' || sub === 'remove') {
+            if (!restName) {
+              stream.markdown('Provide a board name to delete, for example: `@contextarium /boards delete architecture-map`.');
+              return;
+            }
+            const deleted = controller.deleteBoard(restName);
+            stream.markdown(deleted.deleted
+              ? `Deleted saved board \`${deleted.name}\`.`
+              : `No saved board named \`${deleted.name}\` was found.`);
+            return;
+          }
+          const saved = controller.listBoards();
+          if (!saved.length) {
+            stream.markdown('No saved boards yet. Save the current canvas with `@contextarium /boards save <name>`.');
+            return;
+          }
+          const lines = saved.map(b => `- **${b.title}** (\`${b.name}\`): ${b.panelCount} panels, ${b.beatCount} beats`);
+          stream.markdown(`Saved Contextarium boards:\n\n${lines.join('\n')}\n\nLoad any board with \`@contextarium /boards load <name>\`.`);
+        } catch (error) {
+          stream.markdown(`Board command failed: ${error instanceof Error ? error.message : String(error)}`);
+        }
         return;
       }
 

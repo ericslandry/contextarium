@@ -111,6 +111,9 @@ test('VS Code extension.cjs exposes Marketplace metadata, 4 Language Model Tools
     'contextarium.openExample',
     'contextarium.clearCanvas',
     'contextarium.stopPrWatch',
+    'contextarium.saveBoard',
+    'contextarium.switchBoard',
+    'contextarium.deleteBoard',
   ]);
   assert.deepEqual(manifest.contributes.languageModelTools.map(t => t.name), [
     'contextarium_inspect_workspace',
@@ -127,6 +130,7 @@ test('VS Code extension.cjs exposes Marketplace metadata, 4 Language Model Tools
     'compare',
     'pr',
     'bridge',
+    'boards',
     'clear',
   ]);
   assert.equal(manifest.contributes.walkthroughs.length, 1);
@@ -194,7 +198,7 @@ test('VS Code extension.cjs exposes Marketplace metadata, 4 Language Model Tools
 
   try {
     await vscodeExt.activate({ subscriptions }, fakeVscode);
-    assert.equal(commands.size, 4);
+    assert.equal(commands.size, 7);
     assert.equal(tools.size, 4);
 
     // Inspect returns version + shared authoring guide even before opening a panel.
@@ -382,6 +386,7 @@ test('VS Code @contextarium Chat Participant handles /brief, /pr, /bridge, /clea
       { subscriptions: subs1, workspaceState, extensionUri: 'ext://contextarium' },
       makeFakeVscode(),
       {
+        boardsDir: join(regDir, 'boards'),
         runPrSync: async info => {
           prCalls.push(info);
           return { pr: 42, repo: 'ericslandry/contextarium', status: 'committed', revision: 2 };
@@ -486,17 +491,38 @@ test('VS Code @contextarium Chat Participant handles /brief, /pr, /bridge, /clea
     await vscodeExt.activate(
       { subscriptions: subs2, workspaceState, extensionUri: 'ext://contextarium' },
       makeFakeVscode(),
+      { boardsDir: join(regDir, 'boards') },
     );
     const restoredRaw = await tools.get('contextarium_inspect_workspace').invoke({ input: {} });
     const restored = JSON.parse(restoredRaw.content[0].value);
     assert.equal(restored.workspace.compositions.length, 1);
     assert.equal(restored.workspace.compositions[0].id, 'pkce-intro');
 
+    // 4b. @contextarium /boards save, list, clear, load, delete with 0 AI calls.
+    const boardSaveStream = makeStream();
+    await chatHandler({ command: 'boards', prompt: 'save Auth Deep Dive' }, {}, boardSaveStream, {});
+    assert.match(boardSaveStream.events.markdown[0], /Saved board \*\*Auth Deep Dive\*\*/);
+
+    const boardListStream = makeStream();
+    await chatHandler({ command: 'boards', prompt: 'list' }, {}, boardListStream, {});
+    assert.match(boardListStream.events.markdown[0], /auth-deep-dive/);
+
     // 5. @contextarium /clear empties workspace and persists empty board.
     const clearStream = makeStream();
     await chatHandler({ command: 'clear', prompt: '' }, {}, clearStream, {});
     assert.match(clearStream.events.markdown[0], /Cleared/);
     assert.equal(persisted.get(vscodeExt.STORAGE_KEY).compositions.length, 0);
+
+    // 6. @contextarium /boards load restores the saved named board after /clear, then delete removes it.
+    const boardLoadStream = makeStream();
+    await chatHandler({ command: 'boards', prompt: 'load auth-deep-dive' }, {}, boardLoadStream, {});
+    assert.match(boardLoadStream.events.markdown[0], /Loaded board \*\*Auth Deep Dive\*\*/);
+    assert.equal(persisted.get(vscodeExt.STORAGE_KEY).compositions.length, 1);
+    assert.equal(persisted.get(vscodeExt.STORAGE_KEY).compositions[0].id, 'pkce-intro');
+
+    const boardDelStream = makeStream();
+    await chatHandler({ command: 'boards', prompt: 'delete auth-deep-dive' }, {}, boardDelStream, {});
+    assert.match(boardDelStream.events.markdown[0], /Deleted saved board `auth-deep-dive`/);
   } finally {
     if (prevReg === undefined) delete process.env.CONTEXTARIUM_BRIDGE_REGISTRY;
     else process.env.CONTEXTARIUM_BRIDGE_REGISTRY = prevReg;
