@@ -146,6 +146,35 @@ async function activate(context, vscodeOverride, controllerOptions = {}) {
 
   const currentTheme = () => mapColorThemeKind(vscode.window?.activeColorTheme?.kind);
 
+  const bridgeStatusItem = typeof vscode.window?.createStatusBarItem === 'function'
+    ? vscode.window.createStatusBarItem(vscode.StatusBarAlignment?.Right ?? 2, 99)
+    : null;
+  if (bridgeStatusItem) {
+    bridgeStatusItem.command = 'contextarium.toggleBridge';
+    bridgeStatusItem.hide();
+  }
+
+  function syncBridgeStatusBar(status) {
+    if (!bridgeStatusItem) return;
+    if (!status || !status.enabled) {
+      bridgeStatusItem.hide();
+      return;
+    }
+    bridgeStatusItem.text = '$(plug) Contextarium Bridge';
+    bridgeStatusItem.tooltip = `Loopback /api bridge active at ${status.url}. Click to disable and revoke token.`;
+    bridgeStatusItem.show();
+  }
+
+  async function maybeAutoEnableBridge() {
+    const autoEnable = Boolean(vscode.workspace?.getConfiguration?.('contextarium')?.get?.('autoEnableBridge', false));
+    if (!autoEnable) return;
+    const current = await controller.configureBridge({});
+    if (!current.enabled) {
+      const enabled = await controller.configureBridge({ enabled: true });
+      syncBridgeStatusBar(enabled);
+    }
+  }
+
   async function ensurePanel(loadExample = false) {
     if (panel) {
       if (loadExample) {
@@ -153,6 +182,7 @@ async function activate(context, vscodeOverride, controllerOptions = {}) {
         panel.webview.html = buildWebviewHtml({ ...opened, theme: currentTheme() });
       }
       panel.reveal(vscode.ViewColumn.Beside, true);
+      await maybeAutoEnableBridge();
       return;
     }
     const opened = loadExample
@@ -173,6 +203,7 @@ async function activate(context, vscodeOverride, controllerOptions = {}) {
       panel = null;
       controller?.closeView('vscode-main');
     });
+    await maybeAutoEnableBridge();
   }
 
   const prStatusItem = typeof vscode.window?.createStatusBarItem === 'function'
@@ -260,8 +291,23 @@ async function activate(context, vscodeOverride, controllerOptions = {}) {
       if (res.deleted) vscode.window?.showInformationMessage?.(`Deleted Contextarium board "${res.name}".`);
       return res;
     }),
+    vscode.commands.registerCommand('contextarium.toggleBridge', async () => {
+      const current = await controller.configureBridge({});
+      if (current.enabled) {
+        const off = await controller.configureBridge({ enabled: false });
+        syncBridgeStatusBar(off);
+        vscode.window?.showInformationMessage?.('Contextarium loopback bridge disabled and token revoked.');
+        return off;
+      }
+      await ensurePanel(false);
+      const on = await controller.configureBridge({ enabled: true });
+      syncBridgeStatusBar(on);
+      vscode.window?.showInformationMessage?.(`Contextarium loopback bridge enabled at ${on.url}.`);
+      return on;
+    }),
   ];
   if (prStatusItem) disposables.push(prStatusItem);
+  if (bridgeStatusItem) disposables.push(bridgeStatusItem);
   if (typeof vscode.window?.onDidChangeActiveColorTheme === 'function') {
     disposables.push(vscode.window.onDidChangeActiveColorTheme(colorTheme => {
       controller?.setTheme(mapColorThemeKind(colorTheme?.kind));
@@ -314,7 +360,9 @@ async function activate(context, vscodeOverride, controllerOptions = {}) {
         },
         async invoke(options) {
           if (options?.input?.enabled === true) await ensurePanel(false);
-          return jsonResult(await controller.configureBridge(options?.input ?? {}));
+          const res = await controller.configureBridge(options?.input ?? {});
+          syncBridgeStatusBar(res);
+          return jsonResult(res);
         },
       }),
     );
@@ -386,11 +434,13 @@ async function activate(context, vscodeOverride, controllerOptions = {}) {
         if (arg === 'on' || arg === 'enable') {
           await ensurePanel(false);
           const status = await controller.configureBridge({ enabled: true });
+          syncBridgeStatusBar(status);
           stream.markdown(`Loopback bridge enabled at \`${status.url}\` (active registry updated at \`~/.contextarium/active-bridge.json\`).`);
           return;
         }
         if (arg === 'off' || arg === 'disable') {
-          await controller.configureBridge({ enabled: false });
+          const status = await controller.configureBridge({ enabled: false });
+          syncBridgeStatusBar(status);
           stream.markdown('Loopback bridge disabled and session token revoked.');
           return;
         }

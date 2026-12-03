@@ -72,8 +72,22 @@
       {
         "command": "contextarium.deleteBoard",
         "title": "Contextarium: Delete Named Board"
+      },
+      {
+        "command": "contextarium.toggleBridge",
+        "title": "Contextarium: Toggle Loopback Bridge"
       }
     ],
+    "configuration": {
+      "title": "Contextarium Canvas",
+      "properties": {
+        "contextarium.autoEnableBridge": {
+          "type": "boolean",
+          "default": false,
+          "description": "Automatically enable the opt-in loopback /api bridge (127.0.0.1 with a 256-bit bearer token at ~/.contextarium/active-bridge.json) whenever the Contextarium canvas opens so local MCP servers (Antigravity, Cursor, Windsurf, Claude Code) and CLI watchers can connect automatically."
+        }
+      }
+    },
     "chatParticipants": [
       {
         "id": "contextarium.chat",

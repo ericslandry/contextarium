@@ -1,0 +1,124 @@
+import assert from 'node:assert/strict';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { createMcpHandler, MCP_TOOLS } from '../runtime/mcp.mjs';
+import { startWorkspaceServer } from '../runtime/server.mjs';
+import { Workspace } from '../runtime/workspace.mjs';
+
+test('MCP server attaches to active IDE loopback bridge for inspect, commit, control, boards, and sync_pr', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'contextarium-mcp-ide-'));
+  const registryPath = join(dir, 'active-bridge.json');
+  const boardsDir = join(dir, 'boards');
+  const workspace = new Workspace('ide-host');
+  let lastControl = null;
+  const server = await startWorkspaceServer({
+    workspace,
+    activity: () => ({ text: 'Ready', kind: 'idle' }),
+    bridgeRegistryPath: registryPath,
+    onImport: () => {},
+    onPresentation: () => {},
+    onExternalCommit: () => {},
+    onExternalStatus: () => {},
+    onExternalControl: cmd => { lastControl = cmd; },
+  });
+  server.open('ide-view');
+  server.configureBridge(true);
+
+  const prCalls = [];
+  const mcp = createMcpHandler({
+    bridgeRegistryPath: registryPath,
+    boardsDir,
+    runPrSync: async info => {
+      prCalls.push(info);
+      return { pr: 77, repo: 'ericslandry/contextarium', status: 'committed', revision: 3 };
+    },
+  });
+
+  try {
+    const init = await mcp.handleMessage({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-03-26' } });
+    assert.equal(init.result.protocolVersion, '2025-03-26');
+    assert.equal(init.result.serverInfo.name, 'contextarium');
+
+    const listed = await mcp.handleMessage({ jsonrpc: '2.0', id: 2, method: 'tools/list' });
+    assert.deepEqual(listed.result.tools.map(t => t.name), MCP_TOOLS.map(t => t.name));
+
+    const inspectRes = await mcp.handleMessage({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'inspect_workspace', arguments: {} } });
+    const inspected = JSON.parse(inspectRes.result.content[0].text);
+    assert.equal(inspected.mode, 'ide-bridge');
+    assert.match(inspected.guide, /Author a Contextarium workspace/);
+    assert.equal(inspected.workspace.compositions.length, 0);
+
+    const commitRes = await mcp.handleMessage({
+      jsonrpc: '2.0',
+      id: 4,
+      method: 'tools/call',
+      params: {
+        name: 'commit_workspace',
+        arguments: {
+          upsert: [{
+            id: 'intro', title: 'OAuth PKCE', x: 0, y: 0, width: 420, height: 220,
+            html: '<section class="ct-panel"><h2>OAuth PKCE</h2></section>',
+          }],
+          beats: [{ id: 'intro', caption: 'Start here' }],
+          focusId: 'intro',
+        },
+      },
+    });
+    const committed = JSON.parse(commitRes.result.content[0].text);
+    assert.equal(committed.ok, true);
+    assert.equal(committed.mode, 'ide-bridge');
+    assert.equal(workspace.snapshot().compositions.length, 1);
+
+    // Partial rename preserves geometry and updates first heading.
+    await mcp.callTool('commit_workspace', { upsert: [{ id: 'intro', title: 'PKCE Overview' }] });
+    assert.equal(workspace.snapshot().compositions[0].title, 'PKCE Overview');
+    assert.match(workspace.snapshot().compositions[0].html, /<h2>PKCE Overview<\/h2>/);
+
+    // Named board save, clear, and reload through MCP.
+    const saved = await mcp.callTool('manage_boards', { action: 'save', name: 'MCP Test Board' });
+    assert.equal(saved.status, 'saved');
+    await mcp.callTool('control_canvas', { action: 'clear' });
+    assert.equal(lastControl.action, 'clear');
+    assert.equal(workspace.snapshot().compositions.length, 0);
+
+    const loaded = await mcp.callTool('manage_boards', { action: 'load', name: 'mcp-test-board' });
+    assert.equal(loaded.status, 'loaded');
+    assert.equal(workspace.snapshot().compositions.length, 1);
+    assert.equal(workspace.snapshot().compositions[0].id, 'intro');
+
+    const prRes = await mcp.callTool('sync_pr', { target: '77', cwd: dir });
+    assert.equal(prRes.pr, 77);
+    assert.equal(prCalls.length, 1);
+    assert.ok(prCalls[0].args.includes('--once'));
+  } finally {
+    mcp.dispose();
+    server.close();
+    workspace.close();
+    await rm(dir, { recursive: true, force: true }).catch(() => {});
+  }
+});
+
+test('MCP server falls back cleanly to local loopback browser mode when no IDE bridge is active', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'contextarium-mcp-local-'));
+  const mcp = createMcpHandler({
+    bridgeRegistryPath: join(dir, 'missing-bridge.json'),
+    boardsDir: join(dir, 'boards'),
+  });
+  try {
+    const inspected = await mcp.callTool('inspect_workspace', {});
+    assert.equal(inspected.mode, 'local-browser');
+    assert.ok(inspected.canvasUrl.startsWith('http://127.0.0.1:'));
+    const committed = await mcp.callTool('commit_workspace', {
+      upsert: [{ id: 'local-1', title: 'Local Card', x: 0, y: 0, width: 320, height: 180, html: '<p>Hi</p>' }],
+    });
+    assert.equal(committed.ok, true);
+    assert.equal(committed.mode, 'local-browser');
+    const after = await mcp.callTool('inspect_workspace', {});
+    assert.equal(after.workspace.compositions.length, 1);
+  } finally {
+    mcp.dispose();
+    await rm(dir, { recursive: true, force: true }).catch(() => {});
+  }
+});

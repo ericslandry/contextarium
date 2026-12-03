@@ -114,7 +114,9 @@ test('VS Code extension.cjs exposes Marketplace metadata, 4 Language Model Tools
     'contextarium.saveBoard',
     'contextarium.switchBoard',
     'contextarium.deleteBoard',
+    'contextarium.toggleBridge',
   ]);
+  assert.equal(manifest.contributes.configuration.properties['contextarium.autoEnableBridge'].default, false);
   assert.deepEqual(manifest.contributes.languageModelTools.map(t => t.name), [
     'contextarium_inspect_workspace',
     'contextarium_commit_workspace',
@@ -198,7 +200,7 @@ test('VS Code extension.cjs exposes Marketplace metadata, 4 Language Model Tools
 
   try {
     await vscodeExt.activate({ subscriptions }, fakeVscode);
-    assert.equal(commands.size, 7);
+    assert.equal(commands.size, 8);
     assert.equal(tools.size, 4);
 
     // Inspect returns version + shared authoring guide even before opening a panel.
@@ -236,6 +238,14 @@ test('VS Code extension.cjs exposes Marketplace metadata, 4 Language Model Tools
     // Clear command empties workspace cleanly.
     await commands.get('contextarium.clearCanvas')();
     assert.equal((await callTool('contextarium_inspect_workspace')).workspace.compositions.length, 0);
+
+    // Toggle Loopback Bridge command turns the bridge on and off via Command Palette.
+    const toggledOn = await commands.get('contextarium.toggleBridge')();
+    assert.equal(toggledOn.enabled, true);
+    assert.ok(existsSync(join(regDir, 'active-bridge.json')));
+    const toggledOff = await commands.get('contextarium.toggleBridge')();
+    assert.equal(toggledOff.enabled, false);
+    assert.equal(existsSync(join(regDir, 'active-bridge.json')), false);
 
     // Verify self-contained .vsix staging script stages and cleans up cleanly.
     const stageScript = new URL('../vscode/scripts/stage.mjs', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1');

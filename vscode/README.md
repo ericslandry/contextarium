@@ -53,6 +53,25 @@ Contextarium also registers four Language Model Tools that Copilot Chat Agent Mo
 - **`Contextarium: Open Example Canvas`**: Load the interactive self-explainer workspace (`about-contextarium.json`).
 - **`Contextarium: Clear Canvas`**: Clear all panels from the active workspace.
 - **`Contextarium: Stop Live PR Watcher`**: Stop an active `@contextarium /pr` live polling session.
+- **`Contextarium: Toggle Loopback Bridge`**: Enable or disable the opt-in loopback `/api` bridge (`~/.contextarium/active-bridge.json`) so local MCP servers (Antigravity, Cursor, Windsurf, Claude Code, Codex, Gemini CLI) and CLI watchers can drive your open Contextarium tab. Set `contextarium.autoEnableBridge` to `true` in Settings to enable the bridge automatically whenever the canvas opens.
+- **`Contextarium: Save Named Board` / `Switch Named Board` / `Delete Named Board`**: Manage persistent named boards under `~/.contextarium/boards/`.
+
+## Use via MCP (Antigravity, Cursor, Windsurf, Claude Code, Codex)
+
+Point any MCP-capable client at Contextarium's zero-dependency stdio MCP server (`runtime/mcp.mjs`):
+
+```json
+{
+  "mcpServers": {
+    "contextarium": {
+      "command": "node",
+      "args": ["/path/to/contextarium/runtime/mcp.mjs"]
+    }
+  }
+}
+```
+
+When you open Contextarium in your IDE and run **`Contextarium: Toggle Loopback Bridge`** (or enable `contextarium.autoEnableBridge`), MCP calls (`inspect_workspace`, `commit_workspace`, `control_canvas`, `manage_boards`, `sync_pr`) stream live straight into your IDE tab. If no IDE bridge is open, the MCP server automatically falls back to a local `127.0.0.1` browser canvas.
 
 ## Security & Trust Model
 
