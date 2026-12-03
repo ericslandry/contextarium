@@ -179,9 +179,9 @@ html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; }
 #viewport.panning, #viewport.panning * { cursor: grabbing !important; user-select: none; }
 #world { position: absolute; inset: 0; transform-origin: 0 0; pointer-events: none; }
 #world-links { position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: visible; z-index: -1; pointer-events: none; }
-.world-link .world-link-path { fill: none; stroke: #7fb0da66; stroke-width: 2; stroke-dasharray: 6 6; transition: stroke 220ms ease, stroke-width 220ms ease; }
+.world-link .world-link-path { fill: none; stroke: color-mix(in srgb, var(--ct-info) 55%, transparent); stroke-width: 2; stroke-dasharray: 6 6; transition: stroke 220ms ease, stroke-width 220ms ease; }
 .world-link .world-link-hit { fill: none; stroke: transparent; stroke-width: 14; pointer-events: stroke; cursor: pointer; }
-.world-link .world-link-dot { fill: #7fb0da99; stroke: transparent; stroke-width: 12; pointer-events: all; cursor: pointer; transition: fill 220ms ease, r 160ms ease; }
+.world-link .world-link-dot { fill: color-mix(in srgb, var(--ct-info) 75%, transparent); stroke: transparent; stroke-width: 12; pointer-events: all; cursor: pointer; transition: fill 220ms ease, r 160ms ease; }
 .world-link text { font: 500 12px/1 var(--ct-mono); fill: var(--ct-muted); text-anchor: middle; dominant-baseline: middle; paint-order: stroke; stroke: var(--ct-bg); stroke-width: 6px; stroke-linejoin: round; pointer-events: auto; cursor: pointer; transition: fill 220ms ease; }
 .world-link-dot:focus-visible, .world-link-label:focus-visible { outline: 2px solid var(--ct-signal); outline-offset: 2px; }
 .world-link[data-active="true"] .world-link-path, .world-link:hover .world-link-path { stroke: var(--ct-signal); stroke-width: 2.5; }
@@ -212,7 +212,7 @@ html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; }
 .composition-surface { width: 100%; height: 100%; }
 .composition-error {
   position: absolute; top: 4px; right: 4px; max-width: 75%; padding: 5px 8px;
-  background: #37251f; border: 1px solid var(--ct-earth); color: var(--ct-fg); font-size: 14px;
+  background: color-mix(in srgb, var(--ct-warn) 18%, var(--ct-surface)); border: 1px solid var(--ct-earth); color: var(--ct-fg); font-size: 14px;
 }
 
 #canvas-controls {
@@ -220,14 +220,15 @@ html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; }
   pointer-events: none; font: 500 12px/1.2 var(--ct-mono);
 }
 .capsule {
-  color: var(--ct-fg); background: #0e141eb8; border: 1px solid #28334699; border-radius: 999px;
-  backdrop-filter: blur(8px); box-shadow: 0 4px 16px #080b1038; pointer-events: auto;
-  opacity: .78; transition: opacity 160ms ease, border-color 160ms ease;
+  color: var(--ct-fg); background: color-mix(in srgb, var(--ct-surface) 88%, transparent);
+  border: 1px solid color-mix(in srgb, var(--ct-border) 78%, transparent); border-radius: 999px;
+  backdrop-filter: blur(8px); box-shadow: 0 4px 16px color-mix(in srgb, #000 16%, transparent); pointer-events: auto;
+  opacity: .84; transition: opacity 160ms ease, border-color 160ms ease;
 }
 .capsule:hover, .capsule:focus-within, .capsule:has(details[open]) { opacity: 1; border-color: var(--ct-line); }
 .bar, .actions { display: flex; align-items: center; gap: 1px; padding: 2px; }
 .actions { margin-inline-start: auto; }
-.divider { width: 1px; height: 14px; margin-inline: 2px; background: #28334699; flex: none; }
+.divider { width: 1px; height: 14px; margin-inline: 2px; background: color-mix(in srgb, var(--ct-border) 75%, transparent); flex: none; }
 #canvas-controls :is(button, select, summary), dialog button {
   font: inherit; color: inherit; cursor: pointer; border-radius: 999px;
 }
@@ -249,8 +250,9 @@ html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; }
 .menu summary::-webkit-details-marker { display: none; }
 .menu-panel {
   position: absolute; top: calc(100% + 6px); right: 0; min-width: 214px; padding: 6px;
-  display: grid; gap: 2px; border-radius: 12px; background: #121a26f2; border: 1px solid var(--ct-line);
-  backdrop-filter: blur(10px); box-shadow: 0 12px 30px #06090e80;
+  display: grid; gap: 2px; border-radius: 12px;
+  background: color-mix(in srgb, var(--ct-surface) 96%, transparent); border: 1px solid var(--ct-line);
+  backdrop-filter: blur(10px); box-shadow: 0 12px 30px color-mix(in srgb, #000 24%, transparent);
 }
 .menu-panel button, .menu-panel select {
   width: 100%; border-radius: 8px; padding: 6px 9px; text-align: left; justify-content: flex-start;
@@ -258,7 +260,7 @@ html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; }
 .menu-toggle { display: flex; align-items: center; justify-content: space-between !important; gap: 12px; }
 .toggle-state { font-size: 11px; color: var(--ct-muted); }
 .menu-toggle[aria-pressed="true"] .toggle-state { color: var(--ct-signal); }
-.menu-panel button:hover { background: #1c2738; color: var(--ct-fg); }
+.menu-panel button:hover { background: color-mix(in srgb, var(--ct-accent) 14%, var(--ct-surface)); color: var(--ct-fg); }
 .menu-panel hr { border: 0; border-top: 1px solid var(--ct-line); margin: 4px 2px; }
 .menu-field { display: grid; gap: 4px; padding: 4px 6px; color: var(--ct-muted); font-size: 11px; }
 .menu-field select { border: 1px solid var(--ct-line); background: var(--ct-bg); color: var(--ct-fg); }
@@ -334,7 +336,8 @@ html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; }
 #activity {
   position: absolute; z-index: 2; inset: auto 14px 14px auto; display: flex; align-items: center; gap: 8px;
   max-width: min(60ch, calc(100% - 28px)); padding: 7px 11px; border-radius: 8px; pointer-events: none;
-  color: var(--ct-fg); background: #121a26e6; border: 1px solid var(--ct-line); font: 400 12px/1.4 var(--ct-mono);
+  color: var(--ct-fg); background: color-mix(in srgb, var(--ct-surface) 92%, transparent);
+  border: 1px solid var(--ct-line); font: 400 12px/1.4 var(--ct-mono);
 }
 #status { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 0 1 auto; }
 #status-detail { color: var(--ct-muted); min-width: 0; max-width: 22ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -368,7 +371,7 @@ dialog h2 { font-family: var(--ct-display); margin: 0 0 8px; }
   display: grid; grid-template-columns: auto 1fr; gap: 10px; align-items: start;
   padding: 9px 11px; border-radius: 9px; border: 1px solid var(--ct-line); background: var(--ct-bg); cursor: pointer;
 }
-.export-option:has(input:checked) { border-color: var(--ct-signal); background: #141d2b; }
+.export-option:has(input:checked) { border-color: var(--ct-signal); background: color-mix(in srgb, var(--ct-accent) 12%, var(--ct-surface)); }
 .export-option:has(input:disabled) { opacity: .55; cursor: default; }
 .export-option input { margin-top: 3px; accent-color: var(--ct-signal); }
 .export-option strong { display: block; font-size: 13.5px; color: var(--ct-fg); }
@@ -376,13 +379,13 @@ dialog h2 { font-family: var(--ct-display); margin: 0 0 8px; }
 .export-option code { font-family: var(--ct-mono); font-size: 11.5px; color: var(--ct-signal); }
 .export-note {
   margin: 0 0 14px; padding: 9px 11px; border-radius: 9px;
-  border: 1px solid var(--ct-line); background: #0d131d; color: var(--ct-muted); font-size: 12px; line-height: 1.45;
+  border: 1px solid var(--ct-line); background: var(--ct-bg); color: var(--ct-muted); font-size: 12px; line-height: 1.45;
 }
 .export-note code { font-family: var(--ct-mono); font-size: 11.5px; color: var(--ct-signal); }
 .dialog-actions { display: flex; justify-content: flex-end; gap: 8px; }
 dialog button { padding: 7px 12px; border: 1px solid var(--ct-line); background: var(--ct-bg); }
 dialog button:disabled { opacity: .45; cursor: default; }
-#export-submit:not(:disabled) { border-color: #f0b44c88; color: var(--ct-signal); }
+#export-submit:not(:disabled) { border-color: color-mix(in srgb, var(--ct-signal) 60%, transparent); color: var(--ct-signal); }
 
 .composition[data-pinned="true"] {
   outline: 1px solid color-mix(in srgb, var(--ct-accent) 55%, transparent);

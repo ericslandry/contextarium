@@ -90,8 +90,15 @@ test('VS Code controller updates panels live over SSE without stealing manual ca
     // Live VS Code theme sync updates documentElement.dataset.theme over SSE without stealing camera.
     controller.setTheme('light');
     await poll(() => browser.evaluate('document.documentElement.dataset.theme === "light"'), 'live light theme applied over SSE');
-    const lightBg = await browser.evaluate('getComputedStyle(document.documentElement).getPropertyValue("--ct-bg").trim()');
-    assert.equal(lightBg, '#f5f2eb');
+    const lightCheck = await browser.evaluate(`(() => {
+      const root = getComputedStyle(document.documentElement);
+      const menuBg = getComputedStyle(document.querySelector('.menu-panel')).backgroundColor;
+      const capsuleBg = getComputedStyle(document.querySelector('.capsule')).backgroundColor;
+      return { ctBg: root.getPropertyValue('--ct-bg').trim(), menuBg, capsuleBg };
+    })()`);
+    assert.equal(lightCheck.ctBg, '#f5f2eb');
+    assert.match(lightCheck.menuBg, /255,\s*255,\s*255|srgb\s+1\s+1\s+1/, 'menu-panel follows light surface token: ' + lightCheck.menuBg);
+    assert.match(lightCheck.capsuleBg, /255,\s*255,\s*255|srgb\s+1\s+1\s+1/, 'capsule follows light surface token: ' + lightCheck.capsuleBg);
     controller.setTheme('dark');
     await poll(() => browser.evaluate('!document.documentElement.dataset.theme'), 'live dark theme restored over SSE');
   } finally {
