@@ -61,7 +61,15 @@ export function extractJsonCandidate(rawText) {
   return JSON.parse(body.slice(start, end + 1));
 }
 
-export function buildChatCompositionPrompt({ command, prompt, guide, state, editorContext = null }) {
+export function buildChatCompositionPrompt({
+  command,
+  prompt,
+  guide,
+  state,
+  editorContext = null,
+  chatHistory = [],
+  references = [],
+}) {
   const topic = String(prompt ?? '').trim();
   const commandDirective = command === 'brief'
     ? 'Build a 4-5 stop guided Story Beat walkthrough (`beats`) ready for Play mode, with curved `links` and concise `caption` + optional spoken `narration` lines for each stop.'
@@ -69,7 +77,7 @@ export function buildChatCompositionPrompt({ command, prompt, guide, state, edit
       ? 'Build an interactive `.ct-sheet` simulation panel with native sliders, step/run controls, and live readouts so the user can test trade-offs hands-on directly in the canvas.'
       : command === 'compare'
         ? 'Build a side-by-side spatial contrast using clickable `links` to highlight tensions, trade-offs, and shared boundaries between the compared options.'
-        : 'Compose or revise the spatial workspace to satisfy the user request cleanly.';
+        : 'Compose or revise the spatial workspace to satisfy the user request cleanly. When the user asks to visualize a completely new topic, file, or conversation session unrelated to existing panels, remove the unrelated previous panels (via `remove`) unless they appear in `presentation.pinnedIds`.';
 
   const userGoal = topic || (command === 'brief'
     ? (editorContext?.file ? `Explain ${editorContext.file}` : 'Give a brief overview of this workspace')
@@ -98,6 +106,22 @@ export function buildChatCompositionPrompt({ command, prompt, guide, state, edit
     `Directive: ${commandDirective}`,
     `User request: ${userGoal}`,
   ];
+
+  if (Array.isArray(chatHistory) && chatHistory.length > 0) {
+    sections.push(
+      '',
+      'Recent Copilot Chat history from this session (use this when the user refers to "above", "this session", or prior discussion):',
+      JSON.stringify(chatHistory),
+    );
+  }
+
+  if (Array.isArray(references) && references.length > 0) {
+    sections.push(
+      '',
+      'Explicitly attached files/references from the chat prompt:',
+      JSON.stringify(references),
+    );
+  }
 
   if (editorContext && editorContext.file) {
     sections.push(

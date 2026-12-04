@@ -1,5 +1,6 @@
 'use strict';
 
+const fs = require('node:fs');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 
@@ -75,6 +76,85 @@ function collectActiveEditorContext(vscode, { maxLines = 160, maxChars = 8000, m
     ...(excerpt ? { excerpt } : {}),
     ...(diagnostics.length ? { diagnostics } : {}),
   };
+}
+
+function collectChatHistory(chatContext, { maxTurns = 8, maxCharsPerTurn = 1600 } = {}) {
+  const history = Array.isArray(chatContext?.history) ? chatContext.history : [];
+  if (!history.length) return [];
+  const out = [];
+  for (const turn of history.slice(-maxTurns)) {
+    if (!turn || typeof turn !== 'object') continue;
+    if (typeof turn.prompt === 'string') {
+      const text = turn.prompt.trim().slice(0, maxCharsPerTurn);
+      if (text) {
+        out.push({
+          role: 'user',
+          ...(turn.command ? { command: String(turn.command) } : {}),
+          text,
+        });
+      }
+      continue;
+    }
+    if (Array.isArray(turn.response)) {
+      const pieces = [];
+      for (const part of turn.response) {
+        if (!part) continue;
+        const val = typeof part.value === 'string'
+          ? part.value
+          : (typeof part.value?.value === 'string' ? part.value.value : '');
+        if (val.trim()) pieces.push(val.trim());
+      }
+      const text = pieces.join('\n').trim().slice(0, maxCharsPerTurn);
+      if (text) {
+        out.push({
+          role: 'assistant',
+          ...(turn.participant ? { participant: String(turn.participant) } : {}),
+          text,
+        });
+      }
+    }
+  }
+  return out;
+}
+
+async function collectRequestReferences(request, vscode, { maxRefs = 6, maxCharsPerRef = 4000 } = {}) {
+  const refs = Array.isArray(request?.references) ? request.references : [];
+  if (!refs.length) return [];
+  const out = [];
+  for (const ref of refs) {
+    if (out.length >= maxRefs) break;
+    if (!ref || typeof ref !== 'object') continue;
+    const val = ref.value;
+    if (typeof val === 'string' && val.trim()) {
+      out.push({
+        name: String(ref.name || ref.id || 'reference'),
+        text: val.trim().slice(0, maxCharsPerRef),
+      });
+      continue;
+    }
+    const uri = val?.uri ?? (val?.fsPath || val?.scheme ? val : null);
+    const range = val?.range ?? null;
+    if (!uri) continue;
+    const label = (typeof vscode?.workspace?.asRelativePath === 'function')
+      ? vscode.workspace.asRelativePath(uri, false)
+      : (uri.fsPath || String(ref.name || ref.id || 'file'));
+    let text = '';
+    try {
+      if (typeof vscode?.workspace?.openTextDocument === 'function') {
+        const doc = await vscode.workspace.openTextDocument(uri);
+        text = range ? doc.getText(range) : doc.getText();
+      } else if (typeof uri.fsPath === 'string' && fs.existsSync(uri.fsPath)) {
+        text = fs.readFileSync(uri.fsPath, 'utf8');
+      }
+    } catch {}
+    out.push({
+      name: String(ref.name || label),
+      file: label,
+      ...(range ? { startLine: (range.start?.line ?? 0) + 1, endLine: (range.end?.line ?? range.start?.line ?? 0) + 1 } : {}),
+      ...(text ? { text: text.slice(0, maxCharsPerRef), truncated: text.length > maxCharsPerRef } : {}),
+    });
+  }
+  return out;
 }
 
 function mapColorThemeKind(kind) {
@@ -371,7 +451,7 @@ async function activate(context, vscodeOverride, controllerOptions = {}) {
   }
 
   if (vscode.chat && typeof vscode.chat.createChatParticipant === 'function') {
-    const participant = vscode.chat.createChatParticipant('contextarium.chat', async (request, _chatContext, stream, token) => {
+    const participant = vscode.chat.createChatParticipant('contextarium.chat', async (request, chatContext, stream, token) => {
       const cmd = request.command || '';
       const promptText = String(request.prompt ?? '').trim();
 
@@ -510,12 +590,16 @@ async function activate(context, vscodeOverride, controllerOptions = {}) {
 
       const state = await controller.inspectWorkspace();
       const editorContext = collectActiveEditorContext(vscode);
+      const chatHistory = collectChatHistory(chatContext);
+      const references = await collectRequestReferences(request, vscode);
       const composedPrompt = buildChatCompositionPrompt({
         command: cmd,
         prompt: promptText,
         guide: state.guide,
         state,
         editorContext,
+        chatHistory,
+        references,
       });
 
       stream.progress('Composing Contextarium workspace...');
@@ -527,10 +611,18 @@ async function activate(context, vscodeOverride, controllerOptions = {}) {
         for await (const chunk of response.text) raw += chunk;
         const candidate = extractJsonCandidate(raw);
         const committed = await controller.commitWorkspace({ ...candidate, ignoreMissingRemovals: true });
-        const summary = typeof candidate.summary === 'string' && candidate.summary.trim()
-          ? candidate.summary.trim()
-          : `Updated Contextarium (${committed.compositions.length} panel${committed.compositions.length === 1 ? '' : 's'}, ${committed.beats} beat${committed.beats === 1 ? '' : 's'}).`;
-        stream.markdown(summary);
+        if (committed.unchanged) {
+          stream.markdown(
+            typeof candidate.summary === 'string' && candidate.summary.trim()
+              ? candidate.summary.trim()
+              : `No changes were made to the canvas (still ${committed.compositions.length} panel${committed.compositions.length === 1 ? '' : 's'}). Try naming the topic or file you want mapped, or run \`@contextarium /clear\` to start fresh.`,
+          );
+        } else {
+          const summary = typeof candidate.summary === 'string' && candidate.summary.trim()
+            ? candidate.summary.trim()
+            : `Updated Contextarium (${committed.compositions.length} panel${committed.compositions.length === 1 ? '' : 's'}, ${committed.beats} beat${committed.beats === 1 ? '' : 's'}).`;
+          stream.markdown(summary);
+        }
         if (typeof stream.button === 'function') {
           stream.button({ command: 'contextarium.openCanvas', title: 'Reveal Contextarium Canvas' });
         }
@@ -563,4 +655,13 @@ function deactivate() {
   controller = null;
 }
 
-module.exports = { activate, deactivate, buildWebviewHtml, collectActiveEditorContext, mapColorThemeKind, STORAGE_KEY };
+module.exports = {
+  activate,
+  deactivate,
+  buildWebviewHtml,
+  collectActiveEditorContext,
+  collectChatHistory,
+  collectRequestReferences,
+  mapColorThemeKind,
+  STORAGE_KEY,
+};

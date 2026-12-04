@@ -32,6 +32,8 @@
           <button id="import" type="button" title="Open a trusted executable workspace">Import workspace…</button>
           <button id="export-html" type="button" title="Export a self-contained offline playable HTML file">Export playable HTML…</button>
           <button id="export" type="button">Export JSON</button>
+          <hr id="menu-clear-sep">
+          <button id="clear-canvas" type="button" title="Remove all panels from the canvas">Clear canvas…</button>
           <input id="file" type="file" accept=".json,application/json" hidden>
           <div id="demo" class="menu-demo" hidden>
             <hr>
@@ -83,6 +85,13 @@
       <h2>Open executable workspace?</h2>
       <p>Workspace files can run JavaScript here. Open a file only when you trust its author and contents.</p>
       <div class="dialog-actions"><button value="cancel">Cancel</button><button value="open">Open workspace</button></div>
+    </form>
+  </dialog>
+  <dialog id="clear-dialog">
+    <form method="dialog">
+      <h2>Clear canvas?</h2>
+      <p>Remove all panels, links, and Story Beats from this workspace. You can export JSON or save a named board first if you want to keep it.</p>
+      <div class="dialog-actions"><button value="cancel">Cancel</button><button value="clear">Clear canvas</button></div>
     </form>
   </dialog>
   <dialog id="export-dialog">

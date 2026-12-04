@@ -1323,6 +1323,8 @@ if (standaloneDoc) {
   byId('menu-follow-sep').hidden = true;
   byId('import').hidden = true;
   byId('export-html').hidden = true;
+  if (byId('menu-clear-sep')) byId('menu-clear-sep').hidden = true;
+  if (byId('clear-canvas')) byId('clear-canvas').hidden = true;
   byId('demo').hidden = true;
   showActivity('', 'idle');
   reconcile({ generation: 0, revision: 0, ...standaloneDoc });
@@ -1882,6 +1884,22 @@ byId('export').onclick = async () => {
   } catch (error) { showActivity(error.message, 'error'); }
 };
 byId('import').onclick = () => { closeMenu(); byId('file').click(); };
+if (byId('clear-canvas') && byId('clear-dialog')) {
+  byId('clear-canvas').onclick = () => {
+    closeMenu();
+    const dialog = byId('clear-dialog');
+    dialog.returnValue = 'cancel';
+    dialog.addEventListener('close', async () => {
+      if (dialog.returnValue !== 'clear') return;
+      try {
+        const base = { generation, revision };
+        await post('import', { document: { format: 'contextarium-workspace', version: 1, compositions: [] }, base });
+        showActivity('Canvas cleared', 'notice');
+      } catch (error) { showActivity(error.message, 'error'); }
+    }, { once: true });
+    dialog.showModal();
+  };
+}
 byId('file').onchange = () => {
   const file = byId('file').files[0];
   byId('file').value = '';

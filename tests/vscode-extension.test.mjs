@@ -342,6 +342,11 @@ test('VS Code @contextarium Chat Participant handles /brief, /pr, /bridge, /clea
     workspace: {
       workspaceFolders: [{ uri: { fsPath: regDir } }],
       asRelativePath: uri => uri?.relative || 'src/auth.ts',
+      openTextDocument: async uri => ({
+        getText: () => (uri?.relative === 'PresetEditor.java'
+          ? 'public class PresetEditor { void updatePreset() {} }'
+          : 'export function verifyPkce() {}'),
+      }),
     },
     languages: {
       getDiagnostics: () => [
@@ -443,6 +448,9 @@ test('VS Code @contextarium Chat Participant handles /brief, /pr, /bridge, /clea
       {
         command: 'brief',
         prompt: 'OAuth PKCE flow',
+        references: [
+          { name: 'PresetEditor.java', value: { uri: { relative: 'PresetEditor.java' } } },
+        ],
         model: {
           async sendRequest(messages) {
             assert.match(messages[0].content, /OAuth PKCE flow/);
@@ -452,6 +460,11 @@ test('VS Code @contextarium Chat Participant handles /brief, /pr, /bridge, /clea
             assert.match(messages[0].content, /verifyPkce/);
             assert.match(messages[0].content, /Missing PKCE verifier check/);
             assert.doesNotMatch(messages[0].content, /Info hint ignored/);
+            assert.match(messages[0].content, /Recent Copilot Chat history/);
+            assert.match(messages[0].content, /CaptureOneMetadataPresetCreator/);
+            assert.match(messages[0].content, /Explicitly attached files\/references/);
+            assert.match(messages[0].content, /PresetEditor\.java/);
+            assert.match(messages[0].content, /updatePreset/);
             return {
               text: (async function* () {
                 yield '```json\n';
@@ -472,7 +485,12 @@ test('VS Code @contextarium Chat Participant handles /brief, /pr, /bridge, /clea
           },
         },
       },
-      {},
+      {
+        history: [
+          { prompt: 'Explain CaptureOneMetadataPresetCreator preset XML flow' },
+          { participant: 'copilot', response: [{ value: { value: 'PresetEditor reads XML nodes and writes preset keys.' } }] },
+        ],
+      },
       briefStream,
       {},
     );
