@@ -1,6 +1,6 @@
 # Contextarium Canvas for VS Code
 
-[![Contextarium: A living planetarium for your GitHub Copilot sessions.](https://raw.githubusercontent.com/ericslandry/contextarium/main/docs/social-preview.jpg)](https://ericslandry.github.io/contextarium/docs/explainer.html)
+[![Contextarium: A living spatial planetarium for your AI coding sessions.](https://raw.githubusercontent.com/ericslandry/contextarium/main/docs/social-preview.jpg)](https://ericslandry.github.io/contextarium/docs/explainer.html)
 
 Contextarium pairs **GitHub Copilot Chat** in VS Code with an infinite, zoomable HTML/CSS/SVG/JS spatial canvas. Chat scrolls away; Contextarium holds your evolving architecture maps, interactive labs, live PR dashboards, and guided Story Beats while *you* hold the camera. Your board persists automatically per VS Code workspace.
 
