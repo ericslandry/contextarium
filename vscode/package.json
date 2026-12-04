@@ -1,8 +1,8 @@
 {
   "name": "contextarium",
   "displayName": "Contextarium Canvas",
-  "description": "A living planetarium for your GitHub Copilot sessions: an infinite, zoomable HTML/CSS/SVG/JS spatial canvas beside Copilot Chat.",
-  "version": "0.5.36",
+  "description": "A living planetarium for your AI sessions: a zoomable HTML/CSS/SVG/JS spatial canvas for VS Code, Open VSX IDEs, and MCP agents.",
+  "version": "0.5.37",
   "publisher": "ericslandry",
   "license": "MIT",
   "icon": "icon.png",
@@ -20,14 +20,14 @@
     "url": "https://github.com/ericslandry/contextarium/issues"
   },
   "keywords": [
-    "copilot",
-    "github-copilot",
+    "ai",
+    "agents",
+    "mcp",
     "canvas",
     "spatial",
-    "diagrams",
     "visualization",
-    "whiteboard",
-    "ai"
+    "copilot",
+    "github-copilot"
   ],
   "engines": {
     "vscode": "^1.95.0"
@@ -268,7 +268,7 @@
       {
         "id": "contextarium.gettingStarted",
         "title": "Get Started with Contextarium Canvas",
-        "description": "Pair GitHub Copilot Chat with an infinite, zoomable HTML/CSS/SVG/JS spatial canvas.",
+        "description": "Add a zoomable HTML/CSS/SVG/JS spatial canvas beside chat and MCP agents.",
         "steps": [
           {
             "id": "contextarium.walkthrough.example",
@@ -284,17 +284,17 @@
           },
           {
             "id": "contextarium.walkthrough.chat",
-            "title": "Compose a walkthrough with @contextarium",
-            "description": "Open Copilot Chat and type `@contextarium /brief how OAuth PKCE works` (or ask about your active file) to generate interactive panels and guided Story Beats.\n[Open Copilot Chat](command:workbench.action.chat.open)",
+            "title": "Drive the canvas from Chat or MCP",
+            "description": "In VS Code Copilot Chat, type `@contextarium /brief how OAuth PKCE works`. In Antigravity, Cursor, Windsurf, or other Open VSX IDEs, toggle the Loopback Bridge and connect via stdio MCP.\n[Toggle Loopback Bridge](command:contextarium.toggleBridge)",
             "media": {
               "image": "icon.png",
-              "altText": "Contextarium Chat Participant"
+              "altText": "Contextarium Chat & MCP"
             }
           },
           {
             "id": "contextarium.walkthrough.canvas",
             "title": "Reopen anytime with automatic workspace persistence",
-            "description": "Your panels, links, and Story Beats save automatically per VS Code workspace. Reopen the canvas anytime without losing your map.\n[Open Canvas](command:contextarium.openCanvas)",
+            "description": "Your panels, links, and Story Beats save automatically per workspace. Reopen the canvas anytime without losing your map.\n[Open Canvas](command:contextarium.openCanvas)",
             "media": {
               "image": "icon.png",
               "altText": "Contextarium persistent workspace"

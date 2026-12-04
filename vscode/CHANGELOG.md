@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.37
+
+- Updated extension description, keywords, Getting Started walkthrough, and README for accuracy across both Visual Studio Code and Open VSX IDEs (Antigravity, Cursor, Windsurf, VSCodium) with stdio MCP setup steps.
+
 ## 0.5.36
 
 - Added per-panel narration (`narration`) and explicit choose-your-own-adventure branching (`choices`) across the workspace runtime, MCP server, and standalone HTML exports, plus a hover **`▶ Listen`** button on narrated panels.

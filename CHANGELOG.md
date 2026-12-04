@@ -2,6 +2,10 @@
 
 All notable changes to Contextarium (both the GitHub Copilot app plugin and the Visual Studio Code extension) are documented here. Each `v*` release automatically publishes its matching section to [GitHub Releases](https://github.com/ericslandry/contextarium/releases).
 
+## 0.5.37
+
+- **Accurate Open VSX & VS Marketplace listing:** Updated `vscode/package.json` description, keywords, Getting Started walkthrough, and `vscode/README.md` so Open VSX IDEs (Antigravity, Cursor, Windsurf, VSCodium) and MCP workflows are documented alongside VS Code Copilot Chat.
+
 ## 0.5.36
 
 - **Per-panel narration & choose-your-own-adventure branching:** Compositions and Story Beats now support optional `narration` and explicit `choices: [{ id, label }]`. Linear tours stay linear by default; when explicit choices are authored, playback pauses after narrating that panel, highlights target panels, in-panel `[data-focus]` triggers, and outgoing spatial links in gold, and opens a `CHOOSE NEXT` bar (`1`-`8` keys or click to fly to and narrate the chosen branch). `runtime/narrate.py` emits a `panels` audio map alongside `beats`, and individual narrated panels expose a hover **`▶ Listen`** button.
