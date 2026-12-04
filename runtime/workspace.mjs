@@ -1,6 +1,7 @@
 
 const maxCompositions = 150;
 const maxBeats = 24;
+const maxChoices = 8;
 const maxLinks = 120;
 const maxSource = 600_000;
 const maxCoordinate = 1_000_000;
@@ -15,6 +16,32 @@ function text(value, field, limit = maxSource) {
 function number(value, field, min = -maxCoordinate, max = maxCoordinate) {
   if (!Number.isFinite(value) || value < min || value > max) throw new Error('Invalid ' + field);
   return value;
+}
+
+function normalizeRawChoices(rawChoices) {
+  if (rawChoices == null) return null;
+  if (!Array.isArray(rawChoices) || rawChoices.length > maxChoices) throw new Error('Expected bounded choices array');
+  return rawChoices.map(entry => {
+    if (!entry || typeof entry !== 'object') throw new Error('Invalid choice');
+    const id = entry.id !== undefined ? entry.id : (entry.targetId ?? null);
+    if (id !== null && (typeof id !== 'string' || !idPattern.test(id))) {
+      throw new Error('Invalid choice target ID');
+    }
+    const label = entry.label == null ? '' : text(entry.label, 'choice label', 80).trim();
+    return label ? { id, label } : { id };
+  });
+}
+
+function validateChoices(rawChoices, compositions) {
+  const normalized = normalizeRawChoices(rawChoices);
+  if (!normalized || !normalized.length) return null;
+  return normalized.map(entry => {
+    if (entry.id !== null && !compositions.has(entry.id)) {
+      throw new Error(`Unknown choice target "${entry.id}": choice.id must match an existing or upserted composition ID (or null for overview)`);
+    }
+    const label = entry.label || (entry.id ? compositions.get(entry.id).title : 'Overview');
+    return { id: entry.id, label };
+  });
 }
 
 export function composition(value) {
@@ -37,6 +64,10 @@ export function composition(value) {
     throw new Error('Invalid breadcrumb parent');
   }
   for (const field of textFields) result[field] = text(value[field] ?? '', field);
+  const narration = value.narration == null ? '' : text(value.narration, 'composition narration', 600).trim();
+  if (narration) result.narration = narration;
+  const rawChoices = normalizeRawChoices(value.choices);
+  if (rawChoices && rawChoices.length) result.choices = rawChoices;
   return result;
 }
 
@@ -49,6 +80,11 @@ function validateScene(compositions) {
     for (let parent = item.parent; parent; parent = compositions.get(parent).parent) {
       if (ancestors.has(parent) || !compositions.has(parent)) throw new Error('Invalid breadcrumb ancestry for ' + item.id);
       ancestors.add(parent);
+    }
+    if (item.choices) {
+      const validated = validateChoices(item.choices, compositions);
+      if (validated) item.choices = validated;
+      else delete item.choices;
     }
   }
   if (totalSource > 2_000_000) throw new Error('Workspace source exceeds the document size limit');
@@ -65,7 +101,13 @@ function validateBeats(beats, compositions) {
     const caption = text(entry.caption, 'beat caption', 220).trim();
     if (!caption) throw new Error('Beat caption cannot be empty');
     const narration = entry.narration == null ? '' : text(entry.narration, 'beat narration', 600).trim();
-    return narration ? { id, caption, narration } : { id, caption };
+    const choices = validateChoices(entry.choices, compositions);
+    return {
+      id,
+      caption,
+      ...(narration ? { narration } : {}),
+      ...(choices ? { choices } : {}),
+    };
   });
 }
 
@@ -208,9 +250,33 @@ export class Workspace {
       updates.set(item.id, item);
       next.set(item.id, item);
     }
+    if (removals.size) {
+      for (const [id, item] of next) {
+        if (!updates.has(id) && item.choices) {
+          const kept = item.choices.filter(choice => choice.id === null || next.has(choice.id));
+          if (kept.length !== item.choices.length) {
+            const cloned = structuredClone(item);
+            if (kept.length) cloned.choices = kept;
+            else delete cloned.choices;
+            next.set(id, cloned);
+            updates.set(id, cloned);
+          }
+        }
+      }
+    }
     validateScene(next);
     const nextBeats = candidate.beats == null
-      ? this.#beats.filter(beat => beat.id === null || next.has(beat.id))
+      ? this.#beats
+        .filter(beat => beat.id === null || next.has(beat.id))
+        .map(beat => {
+          if (!beat.choices) return beat;
+          const kept = beat.choices.filter(choice => choice.id === null || next.has(choice.id));
+          if (kept.length === beat.choices.length) return beat;
+          const copy = { ...beat };
+          if (kept.length) copy.choices = kept;
+          else delete copy.choices;
+          return copy;
+        })
       : validateBeats(candidate.beats, next);
     const beatsChanged = JSON.stringify(nextBeats) !== JSON.stringify(this.#beats);
     const nextLinks = candidate.links == null

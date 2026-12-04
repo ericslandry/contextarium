@@ -29,16 +29,46 @@ export function sanitizeCandidate(candidate, snapshot, { pinnedIds = null } = {}
     next.focusId = null;
     dropped.focusId = candidate.focusId;
   }
+  const filterChoices = choices => {
+    if (!Array.isArray(choices)) return choices;
+    const valid = choices.filter(entry => {
+      if (!entry || typeof entry !== 'object') return false;
+      const target = entry.id !== undefined ? entry.id : (entry.targetId ?? null);
+      return target == null || (typeof target === 'string' && nextIds.has(target));
+    });
+    return valid.length ? valid : undefined;
+  };
+  next.upsert = next.upsert.map(item => {
+    if (!item || typeof item !== 'object' || !Array.isArray(item.choices)) return item;
+    const validChoices = filterChoices(item.choices);
+    if (validChoices?.length === item.choices.length) return item;
+    dropped.choices = (dropped.choices ?? 0) + (item.choices.length - (validChoices?.length ?? 0));
+    const copy = { ...item };
+    if (validChoices) copy.choices = validChoices;
+    else delete copy.choices;
+    return copy;
+  });
   if (Array.isArray(next.beats)) {
     const validBeats = next.beats.filter(entry =>
       entry && typeof entry === 'object' &&
       (entry.id == null || (typeof entry.id === 'string' && nextIds.has(entry.id))) &&
       typeof entry.caption === 'string' && entry.caption.trim()
-    );
+    ).map(entry => {
+      if (!Array.isArray(entry.choices)) return entry;
+      const validChoices = filterChoices(entry.choices);
+      if (validChoices?.length === entry.choices.length) return entry;
+      dropped.choices = (dropped.choices ?? 0) + (entry.choices.length - (validChoices?.length ?? 0));
+      const copy = { ...entry };
+      if (validChoices) copy.choices = validChoices;
+      else delete copy.choices;
+      return copy;
+    });
     const droppedCount = next.beats.length - validBeats.length;
     if (droppedCount > 0) {
       dropped.beats = droppedCount;
       next.beats = validBeats.length > 0 ? validBeats : null;
+    } else if (dropped.choices) {
+      next.beats = validBeats;
     }
   }
   if (Array.isArray(next.links)) {

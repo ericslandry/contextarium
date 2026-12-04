@@ -616,6 +616,8 @@ test('exportStandaloneHtml supports narration slot and embedded audio timeline',
   });
   assert.match(narratedHtml, /id="contextarium-narration"/);
   assert.match(narratedHtml, /window\.__CONTEXTARIUM_NARRATION__/);
+  assert.match(narratedHtml, /#beat-play\[data-attract="true"\]/);
+  assert.match(narratedHtml, /function dismissPlayAttract\(\)/);
 });
 
 test('coordinator sanitizes dangling beat/link/focus targets on seed and preserves enrich flow', async () => {
@@ -895,4 +897,79 @@ test('sanitizeCandidate protects pinned panels from automatic removal', () => {
   );
   assert.deepEqual(sanitizedWithPins.remove, ['normal-b']);
   assert.deepEqual(pinMeta.pinnedRemoved, ['pinned-a']);
+});
+
+test('per-panel narration and explicit branching choices validate, sanitize, and prune dangling targets', async () => {
+  const ws = new Workspace('branch-test');
+  const commit = ws.commit(ws.ticket(), {
+    upsert: [
+      {
+        ...card('hub'),
+        title: 'Decision Hub',
+        narration: 'Choose which subsystem to explore next.',
+        choices: [{ id: 'branch-a', label: 'Explore A' }, { targetId: 'branch-b' }, { id: null }],
+      },
+      { ...card('branch-a'), title: 'Branch Alpha', narration: 'Welcome to Branch Alpha.' },
+      { ...card('branch-b'), title: 'Branch Beta', narration: 'Welcome to Branch Beta.' },
+    ],
+    remove: [],
+    beats: [
+      { id: 'hub', caption: 'Pick a path', choices: [{ id: 'branch-a', label: 'Go Alpha' }, { id: 'branch-b' }] },
+      { id: 'branch-a', caption: 'Alpha deep dive' },
+    ],
+  });
+  assert.equal(commit.status, 'committed');
+  const exported = ws.export();
+  const hub = exported.compositions.find(c => c.id === 'hub');
+  assert.equal(hub.narration, 'Choose which subsystem to explore next.');
+  assert.deepEqual(hub.choices, [
+    { id: 'branch-a', label: 'Explore A' },
+    { id: 'branch-b', label: 'Branch Beta' },
+    { id: null, label: 'Overview' },
+  ]);
+  assert.deepEqual(exported.beats[0].choices, [
+    { id: 'branch-a', label: 'Go Alpha' },
+    { id: 'branch-b', label: 'Branch Beta' },
+  ]);
+
+  // Unknown choice targets are rejected by Workspace.
+  assert.throws(() => ws.commit(ws.ticket(), {
+    upsert: [{ ...card('branch-a'), choices: [{ id: 'missing-panel', label: 'Bad' }] }],
+    remove: [],
+  }), /Unknown choice target/);
+
+  // Removing a target panel prunes dangling choice entries on both compositions and beats.
+  const pruned = ws.commit(ws.ticket(), { upsert: [], remove: ['branch-b'] });
+  assert.equal(pruned.status, 'committed');
+  const afterRemove = ws.export();
+  assert.deepEqual(afterRemove.compositions.find(c => c.id === 'hub').choices, [
+    { id: 'branch-a', label: 'Explore A' },
+    { id: null, label: 'Overview' },
+  ]);
+  assert.deepEqual(afterRemove.beats[0].choices, [{ id: 'branch-a', label: 'Go Alpha' }]);
+
+  // sanitizeCandidate strips dangling choice targets without failing the commit.
+  const { candidate: sanitized, sanitized: meta } = sanitizeCandidate(
+    {
+      upsert: [{ ...card('hub'), choices: [{ id: 'branch-a', label: 'Keep' }, { id: 'ghost', label: 'Drop' }] }],
+      remove: [],
+      beats: [{ id: 'hub', caption: 'Hub', choices: [{ id: 'branch-a', label: 'Keep' }, { targetId: 'ghost' }] }],
+    },
+    ws.snapshot(),
+  );
+  assert.equal(meta.choices, 2);
+  assert.deepEqual(sanitized.upsert[0].choices, [{ id: 'branch-a', label: 'Keep' }]);
+  assert.deepEqual(sanitized.beats[0].choices, [{ id: 'branch-a', label: 'Keep' }]);
+
+  // Standalone narrated HTML includes per-panel narration map and choice UI hooks.
+  const html = await exportStandaloneHtml(afterRemove, {
+    src: 'data:audio/mpeg;base64,//uQxAAAA',
+    total: 4,
+    beats: [{ start: 0, end: 2 }, { start: 2, end: 4 }],
+    panels: { hub: { start: 0, end: 2 }, 'branch-a': { start: 2, end: 4 } },
+  });
+  assert.match(html, /id="story-choices"/);
+  assert.match(html, /function presentChoices\(/);
+  assert.match(html, /function playPanel\(/);
+  assert.match(html, /"panels":\{"hub":\{"start":0,"end":2\}/);
 });

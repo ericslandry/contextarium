@@ -11,6 +11,7 @@ const emptyBody = byId('empty-body');
 const beacon = byId('offscreen-beacon');
 const beaconArrow = byId('beacon-arrow');
 const beaconLabel = byId('beacon-label');
+const storyChoices = byId('story-choices');
 const story = byId('story');
 const beatPlay = byId('beat-play');
 const beatMute = byId('beat-mute');
@@ -78,7 +79,13 @@ let narrationMuted = false;
 let speechToken = 0;
 let activeUtterance = null;
 let speechKeepAlive = 0;
-const narrationAudio = narrationConfig?.src && Array.isArray(narrationConfig.beats) && narrationConfig.beats.length
+let activeChoices = null;
+let activePanelPlayback = null;
+const hasAudioSlots = Boolean(
+  (Array.isArray(narrationConfig?.beats) && narrationConfig.beats.length) ||
+  (narrationConfig?.panels && Object.keys(narrationConfig.panels).length)
+);
+const narrationAudio = narrationConfig?.src && hasAudioSlots
   ? Object.assign(new Audio(narrationConfig.src), { preload: 'auto' })
   : null;
 const speechNarration = !narrationAudio && narrationConfig?.mode === 'speech' &&
@@ -88,6 +95,21 @@ if (narrationAudio) {
   narrationAudio.addEventListener('ended', () => { if (playing) stopPlayback(); });
 } else if (speechNarration) {
   beatMute.hidden = false;
+}
+let playAttractDismissed = false;
+function dismissPlayAttract() {
+  if (playAttractDismissed) return;
+  playAttractDismissed = true;
+  delete beatPlay.dataset.attract;
+  delete story.dataset.attract;
+  for (const type of ['pointerdown', 'keydown', 'wheel', 'touchstart']) {
+    window.removeEventListener(type, dismissPlayAttract, true);
+  }
+}
+if (standaloneDoc && (narrationAudio || speechNarration)) {
+  for (const type of ['pointerdown', 'keydown', 'wheel', 'touchstart']) {
+    window.addEventListener(type, dismissPlayAttract, { capture: true, passive: true, once: true });
+  }
 }
 let history = [];
 let historyIndex = -1;
@@ -393,6 +415,166 @@ function syncFollowButton() {
   if (state) state.textContent = follow ? 'On' : 'Off';
 }
 
+function panelNarrationSlot(panelId) {
+  if (!panelId || !narrationConfig) return null;
+  const direct = narrationConfig.panels?.[panelId];
+  if (direct && Number.isFinite(direct.start) && Number.isFinite(direct.end) && direct.end > direct.start) return direct;
+  const beatIdx = beats.findIndex(b => b.id === panelId);
+  if (beatIdx >= 0) {
+    const slot = narrationConfig.beats?.[beatIdx];
+    if (slot && Number.isFinite(slot.start) && Number.isFinite(slot.end) && slot.end > slot.start) return slot;
+  }
+  return null;
+}
+
+function panelNarrationText(panelId) {
+  if (!panelId) return '';
+  const item = items.get(panelId);
+  if (item?.narration) return item.narration.trim();
+  const beat = beats.find(b => b.id === panelId);
+  return (beat?.narration || beat?.caption || '').trim();
+}
+
+function panelHasNarration(panelId) {
+  if (!panelId) return false;
+  if (narrationAudio && panelNarrationSlot(panelId)) return true;
+  if (speechNarration && panelNarrationText(panelId)) return true;
+  return false;
+}
+
+function explicitChoicesFor(index, panelId) {
+  const beatChoices = index >= 0 && beats[index]?.choices?.length ? beats[index].choices : null;
+  const targetId = panelId ?? (index >= 0 ? beats[index]?.id ?? null : null);
+  const panelChoices = targetId && items.get(targetId)?.choices?.length ? items.get(targetId).choices : null;
+  const raw = beatChoices || panelChoices;
+  if (!raw || !raw.length) return null;
+  const valid = raw.filter(choice => choice && (choice.id === null || items.has(choice.id)));
+  return valid.length ? valid : null;
+}
+
+function clearChoiceHighlights() {
+  for (const entry of mounted.values()) {
+    delete entry.node.dataset.choiceTarget;
+    for (const el of entry.root.querySelectorAll('[data-choice-option]')) {
+      delete el.dataset.choiceOption;
+    }
+  }
+  for (const group of worldLinks.querySelectorAll('.world-link[data-choice-link]')) {
+    delete group.dataset.choiceLink;
+  }
+}
+
+function clearChoices() {
+  activeChoices = null;
+  clearChoiceHighlights();
+  if (storyChoices) {
+    storyChoices.hidden = true;
+    storyChoices.replaceChildren();
+  }
+}
+
+function applyChoiceHighlights() {
+  clearChoiceHighlights();
+  if (!activeChoices) return;
+  const { sourceId, choices } = activeChoices;
+  const targetIds = new Set(choices.map(c => c.id).filter(Boolean));
+  const includesOverview = choices.some(c => c.id === null);
+  for (const id of targetIds) {
+    const entry = mounted.get(id);
+    if (entry) entry.node.dataset.choiceTarget = 'true';
+  }
+  const sourceEntries = sourceId && mounted.has(sourceId) ? [mounted.get(sourceId)] : [...mounted.values()];
+  for (const entry of sourceEntries) {
+    for (const el of entry.root.querySelectorAll('[data-focus]')) {
+      const target = el.getAttribute('data-focus');
+      if ((target && targetIds.has(target)) || (!target && includesOverview)) {
+        el.dataset.choiceOption = 'true';
+      }
+    }
+  }
+  for (const group of worldLinks.querySelectorAll('.world-link')) {
+    const fromMatch = !sourceId || group.dataset.from === sourceId;
+    if (fromMatch && targetIds.has(group.dataset.to)) {
+      group.dataset.choiceLink = 'true';
+    }
+  }
+}
+
+function presentChoices(choices, sourceId = null) {
+  if (!choices || !choices.length) return;
+  dismissPlayAttract();
+  activeChoices = { sourceId, choices };
+  if (storyChoices) {
+    storyChoices.replaceChildren();
+    const heading = document.createElement('span');
+    heading.className = 'story-choices-label';
+    heading.textContent = 'Choose next';
+    storyChoices.append(heading);
+    choices.forEach((choice, idx) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'story-choice-btn';
+      btn.dataset.choiceId = choice.id ?? '';
+      const key = document.createElement('span');
+      key.className = 'story-choice-key';
+      key.textContent = String(idx + 1);
+      const label = document.createElement('span');
+      label.textContent = choice.label || (choice.id ? items.get(choice.id)?.title ?? choice.id : 'Overview');
+      btn.append(key, label);
+      btn.addEventListener('click', () => chooseBranch(choice.id));
+      storyChoices.append(btn);
+    });
+    const closeBtn = document.createElement('button');
+    closeBtn.type = 'button';
+    closeBtn.className = 'story-choices-close';
+    closeBtn.setAttribute('aria-label', 'Dismiss choices');
+    closeBtn.textContent = '×';
+    closeBtn.addEventListener('click', () => clearChoices());
+    storyChoices.append(closeBtn);
+    storyChoices.hidden = false;
+  }
+  applyChoiceHighlights();
+}
+
+function syncPanelNarratingBadge() {
+  const narratingId = playing
+    ? (activePanelPlayback?.panelId ?? (beatIndex >= 0 ? beats[beatIndex]?.id ?? null : null))
+    : null;
+  for (const [id, entry] of mounted) {
+    const active = Boolean(narratingId && id === narratingId);
+    if (active) entry.node.dataset.narrating = 'true';
+    else delete entry.node.dataset.narrating;
+    if (entry.narrationBtn) {
+      entry.narrationBtn.textContent = active ? '❚❚ Stop' : '▶ Listen';
+      entry.narrationBtn.setAttribute('aria-pressed', String(active));
+    }
+  }
+}
+
+function chooseBranch(targetId) {
+  clearChoices();
+  dismissPlayAttract();
+  const findBeat = () => {
+    for (let i = Math.max(0, beatIndex + 1); i < beats.length; i++) {
+      if (beats[i].id === targetId) return i;
+    }
+    for (let i = 0; i <= Math.min(beatIndex, beats.length - 1); i++) {
+      if (beats[i].id === targetId) return i;
+    }
+    return -1;
+  };
+  const matchIdx = findBeat();
+  if (matchIdx >= 0) {
+    goToBeat(matchIdx, { keepPlaying: true });
+    return;
+  }
+  if (targetId && items.has(targetId)) {
+    playPanel(targetId);
+    return;
+  }
+  if (targetId === null) overview(true, true);
+}
+
 function stopSpeech() {
   speechToken++;
   clearInterval(speechKeepAlive);
@@ -401,7 +583,7 @@ function stopSpeech() {
   if (speechNarration) window.speechSynthesis.cancel();
 }
 
-function stopPlayback() {
+function stopPlayback({ keepChoices = false } = {}) {
   clearTimeout(playTimer);
   playTimer = 0;
   cancelAnimationFrame(audioSyncFrame);
@@ -409,12 +591,28 @@ function stopPlayback() {
   stopSpeech();
   if (narrationAudio && !narrationAudio.paused) narrationAudio.pause();
   playing = false;
+  activePanelPlayback = null;
+  if (!keepChoices) clearChoices();
   story.classList.remove('playing', 'audio-clock');
   story.style.removeProperty('--beat-dwell');
   story.style.removeProperty('--beat-progress');
   beatPlay.setAttribute('aria-pressed', 'false');
   beatPlay.setAttribute('aria-label', 'Play walkthrough');
   beatPlay.textContent = '▶';
+  syncPanelNarratingBadge();
+}
+
+function finishSegmentOrAdvance(nextChoices, sourceId, canAdvanceLinear) {
+  if (nextChoices && nextChoices.length) {
+    stopPlayback({ keepChoices: true });
+    presentChoices(nextChoices, sourceId);
+    return;
+  }
+  if (canAdvanceLinear && beatIndex < beats.length - 1) {
+    goToBeat(beatIndex + 1, { keepPlaying: true });
+  } else {
+    stopPlayback();
+  }
 }
 
 function beatDurationMs(index, beat) {
@@ -437,8 +635,8 @@ function scheduleBeatAdvance(beat) {
   playTimer = setTimeout(() => {
     playTimer = 0;
     if (!playing) return;
-    if (beatIndex < beats.length - 1) goToBeat(beatIndex + 1, { keepPlaying: true });
-    else stopPlayback();
+    const choices = explicitChoicesFor(beatIndex, beat?.id ?? null);
+    finishSegmentOrAdvance(choices, beat?.id ?? null, true);
   }, dwell);
 }
 
@@ -448,7 +646,27 @@ function syncAudioClock() {
     return;
   }
   const t = narrationAudio.currentTime;
-  const timedBeats = narrationConfig.beats;
+  if (activePanelPlayback) {
+    const { panelId, slot } = activePanelPlayback;
+    if (slot && slot.end > slot.start) {
+      story.style.setProperty('--beat-progress', String(clamp((t - slot.start) / (slot.end - slot.start), 0, 1)));
+      if (t >= slot.end - 0.04) {
+        const choices = explicitChoicesFor(-1, panelId);
+        finishSegmentOrAdvance(choices, panelId, false);
+        return;
+      }
+    }
+    audioSyncFrame = requestAnimationFrame(syncAudioClock);
+    return;
+  }
+  const timedBeats = narrationConfig.beats || [];
+  const currentSlot = timedBeats[beatIndex];
+  const currentBeat = beats[beatIndex];
+  const currentChoices = explicitChoicesFor(beatIndex, currentBeat?.id ?? null);
+  if (currentSlot && currentChoices && t >= currentSlot.end - 0.04) {
+    finishSegmentOrAdvance(currentChoices, currentBeat?.id ?? null, false);
+    return;
+  }
   let active = 0;
   for (let i = 0; i < timedBeats.length && i < beats.length; i++) {
     if (t >= timedBeats[i].start - 0.05) active = i;
@@ -460,19 +678,85 @@ function syncAudioClock() {
     else focus(targetBeat.id, false);
     beatDetached = false;
     updateStory();
+    syncPanelNarratingBadge();
   }
   const slot = timedBeats[active];
   if (slot && slot.end > slot.start) {
     story.style.setProperty('--beat-progress', String(clamp((t - slot.start) / (slot.end - slot.start), 0, 1)));
+    if (active === beats.length - 1 && t >= slot.end - 0.04) {
+      const endChoices = explicitChoicesFor(active, beats[active]?.id ?? null);
+      finishSegmentOrAdvance(endChoices, beats[active]?.id ?? null, false);
+      return;
+    }
   }
   audioSyncFrame = requestAnimationFrame(syncAudioClock);
 }
 
+function playPanel(panelId) {
+  if (!panelId || !items.has(panelId)) return;
+  dismissPlayAttract();
+  clearChoices();
+  stopPlayback();
+  focus(panelId, true);
+  const slot = narrationAudio && !narrationMuted ? panelNarrationSlot(panelId) : null;
+  if (slot) {
+    activePanelPlayback = { panelId, slot };
+    playing = true;
+    beatPlay.setAttribute('aria-pressed', 'true');
+    beatPlay.setAttribute('aria-label', 'Pause narration');
+    beatPlay.textContent = '❚❚';
+    story.classList.add('playing', 'audio-clock');
+    story.style.setProperty('--beat-progress', '0');
+    syncPanelNarratingBadge();
+    narrationAudio.muted = false;
+    narrationAudio.currentTime = Math.max(0, slot.start);
+    const promise = narrationAudio.play();
+    if (promise && typeof promise.catch === 'function') {
+      promise.catch(() => {
+        if (!playing) return;
+        const choices = explicitChoicesFor(-1, panelId);
+        finishSegmentOrAdvance(choices, panelId, false);
+      });
+    }
+    cancelAnimationFrame(audioSyncFrame);
+    audioSyncFrame = requestAnimationFrame(syncAudioClock);
+    return;
+  }
+  const spoken = panelNarrationText(panelId);
+  if (speechNarration && !narrationMuted && spoken) {
+    activePanelPlayback = { panelId, slot: null };
+    const token = ++speechToken;
+    playing = true;
+    beatPlay.setAttribute('aria-pressed', 'true');
+    beatPlay.setAttribute('aria-label', 'Pause narration');
+    beatPlay.textContent = '❚❚';
+    syncPanelNarratingBadge();
+    const utterance = new SpeechSynthesisUtterance(spoken);
+    activeUtterance = utterance;
+    let finished = false;
+    const finish = () => {
+      if (finished || token !== speechToken || !playing) return;
+      finished = true;
+      if (activeUtterance === utterance) activeUtterance = null;
+      const choices = explicitChoicesFor(-1, panelId);
+      finishSegmentOrAdvance(choices, panelId, false);
+    };
+    utterance.onend = finish;
+    utterance.onerror = finish;
+    window.speechSynthesis.speak(utterance);
+    return;
+  }
+  const choices = explicitChoicesFor(-1, panelId);
+  if (choices) presentChoices(choices, panelId);
+}
+
 function startNarratedPlayback(startIndex) {
   if (!narrationAudio || narrationMuted) return false;
-  const slot = narrationConfig.beats[startIndex];
+  const slot = narrationConfig.beats?.[startIndex];
   const targetBeat = beats[startIndex];
   if (!slot || !targetBeat) return false;
+  clearChoices();
+  activePanelPlayback = null;
   beatIndex = startIndex;
   if (targetBeat.id === null) overview(true, true);
   else focus(targetBeat.id, true);
@@ -484,6 +768,7 @@ function startNarratedPlayback(startIndex) {
   story.classList.add('playing', 'audio-clock');
   story.style.setProperty('--beat-progress', '0');
   updateStory();
+  syncPanelNarratingBadge();
   narrationAudio.muted = false;
   narrationAudio.currentTime = Math.max(0, slot.start);
   const promise = narrationAudio.play();
@@ -500,7 +785,7 @@ function startNarratedPlayback(startIndex) {
 }
 
 function takeControl() {
-  stopPlayback();
+  stopPlayback({ keepChoices: Boolean(activeChoices) });
   stopAnimation();
   overviewMode = false;
   follow = false;
@@ -527,6 +812,14 @@ function updateStory() {
   beatCaption.textContent = beats[active].caption;
   story.dataset.detached = String(beatDetached || beatIndex < 0);
   beatPlay.disabled = beats.length < 2;
+  const attract = Boolean(standaloneDoc && (narrationAudio || speechNarration) && !playAttractDismissed && !playing && beats.length >= 2);
+  if (attract) {
+    beatPlay.dataset.attract = 'true';
+    story.dataset.attract = 'true';
+  } else {
+    delete beatPlay.dataset.attract;
+    delete story.dataset.attract;
+  }
   beatPrev.disabled = beatIndex <= 0;
   beatNext.disabled = beatIndex >= beats.length - 1;
 }
@@ -544,13 +837,19 @@ function setBeats(nextBeats, reset = false) {
     }
   }
   updateStory();
+  for (const [id, entry] of mounted) {
+    if (entry.narrationBtn) entry.narrationBtn.hidden = !panelHasNarration(id);
+  }
 }
 
 function startSpeechBeat(index) {
   if (!speechNarration || narrationMuted) return false;
   const beat = beats[index];
-  const spoken = (beat?.narration || beat?.caption || '').trim();
+  const panelText = beat?.id ? items.get(beat.id)?.narration : '';
+  const spoken = (beat?.narration || panelText || beat?.caption || '').trim();
   if (!beat || !spoken) return false;
+  clearChoices();
+  activePanelPlayback = null;
   const wasSpeaking = Boolean(activeUtterance || window.speechSynthesis.speaking || window.speechSynthesis.pending);
   beatIndex = index;
   if (beat.id === null) overview(true, true);
@@ -570,6 +869,7 @@ function startSpeechBeat(index) {
   void story.offsetWidth;
   story.classList.add('playing');
   updateStory();
+  syncPanelNarratingBadge();
   const utterance = new SpeechSynthesisUtterance(spoken);
   activeUtterance = utterance;
   let started = false;
@@ -582,6 +882,11 @@ function startSpeechBeat(index) {
     clearInterval(speechKeepAlive);
     speechKeepAlive = 0;
     if (activeUtterance === utterance) activeUtterance = null;
+    const choices = explicitChoicesFor(beatIndex, beat?.id ?? null);
+    if (choices) {
+      finishSegmentOrAdvance(choices, beat?.id ?? null, false);
+      return;
+    }
     if (beatIndex < beats.length - 1) {
       playTimer = setTimeout(() => {
         playTimer = 0;
@@ -625,6 +930,8 @@ function startSpeechBeat(index) {
 
 function goToBeat(index, { keepPlaying = false } = {}) {
   if (index < 0 || index >= beats.length) return;
+  clearChoices();
+  activePanelPlayback = null;
   if (keepPlaying && narrationAudio && !narrationMuted) {
     if (startNarratedPlayback(index)) return;
   }
@@ -637,17 +944,19 @@ function goToBeat(index, { keepPlaying = false } = {}) {
   if (narrationAudio && narrationConfig?.beats?.[index]) {
     narrationAudio.currentTime = Math.max(0, narrationConfig.beats[index].start);
   }
-  const onArrive = keepPlaying ? () => { if (playing) scheduleBeatAdvance(beat); } : null;
-  if (beat.id === null) overview(true, true, onArrive);
-  else focus(beat.id, true, onArrive);
-  beatDetached = false;
+  takeControl();
   if (keepPlaying) {
     playing = true;
     beatPlay.setAttribute('aria-pressed', 'true');
     beatPlay.setAttribute('aria-label', 'Pause walkthrough');
     beatPlay.textContent = '❚❚';
   }
+  const onArrive = keepPlaying ? () => { if (playing) scheduleBeatAdvance(beat); } : null;
+  if (beat.id === null) overview(false, true, onArrive);
+  else focus(beat.id, false, onArrive);
+  beatDetached = false;
   updateStory();
+  syncPanelNarratingBadge();
 }
 
 function record() {
@@ -1068,6 +1377,25 @@ function applyMount(item, { animate = false } = {}) {
     const curation = buildCurationBar(item.id);
     node.append(root);
     if (curation) node.append(curation.bar);
+    let narrationBtn = null;
+    if (standaloneDoc && (narrationAudio || speechNarration)) {
+      narrationBtn = document.createElement('button');
+      narrationBtn.type = 'button';
+      narrationBtn.className = 'composition-narration-btn';
+      narrationBtn.setAttribute('data-no-pan', '');
+      narrationBtn.setAttribute('aria-pressed', 'false');
+      narrationBtn.textContent = '▶ Listen';
+      narrationBtn.hidden = true;
+      narrationBtn.addEventListener('click', event => {
+        event.stopPropagation();
+        if (playing && (activePanelPlayback?.panelId === item.id || (beatIndex >= 0 && beats[beatIndex]?.id === item.id))) {
+          stopPlayback();
+        } else {
+          playPanel(item.id);
+        }
+      });
+      node.append(narrationBtn);
+    }
     world.append(node);
     entry = {
       node,
@@ -1075,6 +1403,7 @@ function applyMount(item, { animate = false } = {}) {
       curationBar: curation?.bar ?? null,
       pinBtn: curation?.pinBtn ?? null,
       dismissBtn: curation?.dismissBtn ?? null,
+      narrationBtn,
       source: null,
       lod: null,
       fittedHeight: item.height,
@@ -1085,6 +1414,7 @@ function applyMount(item, { animate = false } = {}) {
   }
   const { node, root } = entry;
   syncCurationState(item.id, entry);
+  if (entry.narrationBtn) entry.narrationBtn.hidden = !panelHasNarration(item.id);
   const sourceChanged = !(entry.source?.html === item.html && entry.source.css === item.css && entry.source.js === item.js);
   const heightChanged = entry.source?.height !== item.height || entry.source?.width !== item.width;
   if (created || sourceChanged || heightChanged) entry.fittedHeight = item.height;
@@ -1457,12 +1787,21 @@ viewport.addEventListener('click', event => {
   if (getSelection()?.type === 'Range') return;
   const linkGroup = event.target instanceof Element ? event.target.closest('.world-link') : null;
   if (linkGroup && worldLinks.contains(linkGroup)) {
+    if (activeChoices && linkGroup.dataset.choiceLink === 'true' && linkGroup.dataset.to) {
+      chooseBranch(linkGroup.dataset.to);
+      return;
+    }
     followWorldLink(event.target, linkGroup);
     return;
   }
   const focusTrigger = event.target instanceof Element ? event.target.closest('[data-focus]') : null;
   if (focusTrigger && viewport.contains(focusTrigger)) {
     const targetId = focusTrigger.getAttribute('data-focus');
+    const normalizedTarget = targetId || null;
+    if (activeChoices && activeChoices.choices.some(c => c.id === normalizedTarget)) {
+      chooseBranch(normalizedTarget);
+      return;
+    }
     if (targetId) focus(targetId, true);
     else overview(true, true);
     const selectKey = focusTrigger.getAttribute('data-select');
@@ -1483,6 +1822,10 @@ viewport.addEventListener('click', event => {
   }
   if (isInteractive(event.target)) return;
   const node = event.target.closest('.composition');
+  if (node && activeChoices && node.dataset.choiceTarget === 'true') {
+    chooseBranch(node.id.slice(8));
+    return;
+  }
   if (node && node.id.slice(8) !== selected) {
     select(node.id.slice(8));
     record();
@@ -1523,6 +1866,19 @@ window.addEventListener('keydown', event => {
       const sourceNode = event.target.closest('.composition');
       const sourceId = sourceNode ? sourceNode.id.slice(8) : null;
       emitBus('select', { key: selectKey || null, targetId: null, sourceId }, sourceId);
+      return;
+    }
+  }
+  if (event.key === 'Escape' && activeChoices) {
+    clearChoices();
+    event.preventDefault();
+    return;
+  }
+  if (activeChoices && !event.ctrlKey && !event.metaKey && !event.altKey && !isInteractive(event.target) && /^[1-8]$/.test(event.key)) {
+    const choice = activeChoices.choices[Number(event.key) - 1];
+    if (choice) {
+      event.preventDefault();
+      chooseBranch(choice.id);
       return;
     }
   }
@@ -1937,6 +2293,7 @@ activity.addEventListener('focusin', pinActivity);
 activity.addEventListener('mouseleave', unpinActivity);
 activity.addEventListener('focusout', unpinActivity);
 beatPlay.onclick = () => {
+  dismissPlayAttract();
   if (playing) return stopPlayback();
   if (!beats.length) return;
   const voiced = Boolean((narrationAudio || speechNarration) && !narrationMuted);

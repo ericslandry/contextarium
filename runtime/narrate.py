@@ -156,30 +156,67 @@ async def synthesize_beat_mp3(text: str, voice: str, rate: str) -> bytes:
     raise RuntimeError(f"Failed to synthesize narration after {MAX_RETRIES} attempts: {last_error}")
 
 
-async def stitch_beats(beats: list[dict], voice: str, rate: str, gap: float, synth_fn=synthesize_beat_mp3):
-    combined = bytearray()
-    timeline = []
-    cursor = 0.0
-    stream_spec = None
+async def stitch_beats(
+    beats: list[dict],
+    voice: str,
+    rate: str,
+    gap: float,
+    synth_fn=synthesize_beat_mp3,
+    compositions: list[dict] | None = None,
+):
+    comp_by_id = {
+        comp["id"]: comp
+        for comp in (compositions or [])
+        if isinstance(comp, dict) and isinstance(comp.get("id"), str)
+    }
+    segments: list[tuple[str, str | None, str]] = []
+    covered_panels: set[str] = set()
     for idx, beat in enumerate(beats):
-        spoken = (beat.get("narration") or beat.get("caption") or "").strip()
+        target_id = beat.get("id") if isinstance(beat.get("id"), str) else None
+        panel_narration = (comp_by_id.get(target_id) or {}).get("narration") if target_id else None
+        spoken = (beat.get("narration") or panel_narration or beat.get("caption") or "").strip()
         if not spoken:
             raise ValueError(f"Beat {idx} has neither narration nor caption text.")
+        segments.append(("beat", target_id, spoken))
+        if target_id:
+            covered_panels.add(target_id)
+    for comp in (compositions or []):
+        if not isinstance(comp, dict):
+            continue
+        cid = comp.get("id")
+        spoken = (comp.get("narration") or "").strip()
+        if isinstance(cid, str) and spoken and cid not in covered_panels:
+            segments.append(("panel", cid, spoken))
+            covered_panels.add(cid)
+
+    combined = bytearray()
+    timeline = []
+    panels: dict[str, dict[str, float]] = {}
+    cursor = 0.0
+    stream_spec = None
+    for idx, (kind, target_id, spoken) in enumerate(segments):
         raw = await synth_fn(spoken, voice, rate)
         frames, duration, spec = extract_mp3_frames(raw)
         if not frames or spec is None:
-            raise RuntimeError(f"No valid MP3 frames decoded for beat {idx}.")
+            raise RuntimeError(f"No valid MP3 frames decoded for {kind} {idx}.")
         stream_spec = stream_spec or spec
         start = round(cursor, 3)
         end = round(cursor + duration, 3)
         combined.extend(frames)
-        timeline.append({"start": start, "end": end})
+        slot = {"start": start, "end": end}
+        if kind == "beat":
+            timeline.append(slot)
+        if target_id and target_id not in panels:
+            panels[target_id] = slot
         cursor += duration
-        if gap > 0 and idx < len(beats) - 1:
+        if gap > 0 and idx < len(segments) - 1:
             pad_bytes, pad_sec = synthesize_silence_frames(stream_spec, gap)
             combined.extend(pad_bytes)
             cursor += pad_sec
-    return bytes(combined), {"total": round(cursor, 3), "beats": timeline}
+    result = {"total": round(cursor, 3), "beats": timeline}
+    if panels:
+        result["panels"] = panels
+    return bytes(combined), result
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -204,11 +241,18 @@ def main(argv: list[str] | None = None) -> int:
         raise ValueError("Expected a .html or .json Contextarium export.")
 
     beats = doc.get("beats") or []
-    if not beats:
-        raise ValueError("Workspace has no Story Beats to narrate.")
+    compositions = doc.get("compositions") or []
+    extra_panel_count = sum(
+        1 for c in compositions
+        if isinstance(c, dict) and (c.get("narration") or "").strip()
+        and c.get("id") not in {b.get("id") for b in beats if isinstance(b, dict)}
+    )
+    total_segments = len(beats) + extra_panel_count
+    if total_segments == 0:
+        raise ValueError("Workspace has no Story Beats or panel narrations to narrate.")
 
-    print(f"Synthesizing {len(beats)} beats with {args.voice} ({args.rate})...", file=sys.stderr)
-    mp3_bytes, timeline = asyncio.run(stitch_beats(beats, args.voice, args.rate, args.gap))
+    print(f"Synthesizing {total_segments} segments with {args.voice} ({args.rate})...", file=sys.stderr)
+    mp3_bytes, timeline = asyncio.run(stitch_beats(beats, args.voice, args.rate, args.gap, compositions=compositions))
 
     if html is not None:
         out_html = (args.out or args.input.with_name(args.input.stem + "-narrated.html")).resolve()

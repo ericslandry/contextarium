@@ -87,6 +87,18 @@ export const MCP_TOOLS = [
               html: { type: 'string' },
               css: { type: 'string' },
               js: { type: 'string' },
+              narration: { type: ['string', 'null'] },
+              choices: {
+                type: ['array', 'null'],
+                items: {
+                  type: 'object',
+                  properties: {
+                    id: { type: ['string', 'null'] },
+                    targetId: { type: ['string', 'null'] },
+                    label: { type: ['string', 'null'] },
+                  },
+                },
+              },
             },
           },
         },
@@ -103,6 +115,17 @@ export const MCP_TOOLS = [
               targetId: { type: ['string', 'null'] },
               caption: { type: 'string' },
               narration: { type: ['string', 'null'] },
+              choices: {
+                type: ['array', 'null'],
+                items: {
+                  type: 'object',
+                  properties: {
+                    id: { type: ['string', 'null'] },
+                    targetId: { type: ['string', 'null'] },
+                    label: { type: ['string', 'null'] },
+                  },
+                },
+              },
             },
           },
         },
