@@ -152,7 +152,7 @@ class NarrateTests(unittest.TestCase):
     def test_main_html_embedded_external_and_json_modes(self):
         frame = make_mp3_frame(version=3, bitrate_idx=9, rate_idx=0) * 5
 
-        async def fake_stitch(beats, voice, rate, gap, synth_fn=None):
+        async def fake_stitch(beats, voice, rate, gap, synth_fn=None, compositions=None):
             return frame, {"total": 0.131, "beats": [{"start": 0.0, "end": 0.131} for _ in beats]}
 
         doc = {
@@ -205,6 +205,32 @@ class NarrateTests(unittest.TestCase):
                 bad_ext.write_text("hi", encoding="utf-8")
                 with self.assertRaises(ValueError):
                     narrate.main([str(bad_ext)])
+
+    def test_stitch_beats_with_per_panel_narration_and_extra_branch_panels(self):
+        frame = make_mp3_frame(version=3, bitrate_idx=9, rate_idx=0) * 4
+        spoken_calls = []
+
+        async def fake_synth(text, _voice, _rate):
+            spoken_calls.append(text)
+            return frame
+
+        beats = [
+            {"id": "hub", "caption": "Hub"},
+            {"id": "branch-a", "caption": "Alpha", "narration": "Beat alpha narration"},
+        ]
+        compositions = [
+            {"id": "hub", "title": "Hub", "narration": "Panel hub narration"},
+            {"id": "branch-a", "title": "Alpha"},
+            {"id": "branch-b", "title": "Beta", "narration": "Extra branch beta narration"},
+        ]
+        mp3, timeline = asyncio.run(
+            narrate.stitch_beats(beats, "V", "+0%", 0.2, synth_fn=fake_synth, compositions=compositions)
+        )
+        self.assertTrue(len(mp3) > 0)
+        self.assertEqual(spoken_calls, ["Panel hub narration", "Beat alpha narration", "Extra branch beta narration"])
+        self.assertEqual(len(timeline["beats"]), 2)
+        self.assertEqual(set(timeline["panels"].keys()), {"hub", "branch-a", "branch-b"})
+        self.assertGreater(timeline["panels"]["branch-b"]["start"], timeline["panels"]["branch-a"]["end"])
 
 
 if __name__ == "__main__":
