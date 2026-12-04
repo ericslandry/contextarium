@@ -175,13 +175,15 @@ async function activate(context, vscodeOverride, controllerOptions = {}) {
     }
   }
 
-  async function ensurePanel(loadExample = false) {
+  async function ensurePanel(loadExample = false, { reveal = false } = {}) {
     if (panel) {
       if (loadExample) {
         const opened = await controller.openExample('vscode-main');
         panel.webview.html = buildWebviewHtml({ ...opened, theme: currentTheme() });
       }
-      panel.reveal(vscode.ViewColumn.Beside, true);
+      if (reveal || !panel.visible) {
+        panel.reveal(panel.viewColumn, true);
+      }
       await maybeAutoEnableBridge();
       return;
     }
@@ -228,8 +230,8 @@ async function activate(context, vscodeOverride, controllerOptions = {}) {
   }
 
   const disposables = [
-    vscode.commands.registerCommand('contextarium.openCanvas', () => ensurePanel(false)),
-    vscode.commands.registerCommand('contextarium.openExample', () => ensurePanel(true)),
+    vscode.commands.registerCommand('contextarium.openCanvas', () => ensurePanel(false, { reveal: true })),
+    vscode.commands.registerCommand('contextarium.openExample', () => ensurePanel(true, { reveal: true })),
     vscode.commands.registerCommand('contextarium.clearCanvas', async () => {
       await controller.controlCanvas({ action: 'clear' });
       syncPrStatusBar({ watching: false });

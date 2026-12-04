@@ -177,10 +177,16 @@ test('VS Code extension.cjs exposes Marketplace metadata, 4 Language Model Tools
         let onDispose = null;
         const p = {
           viewType, title, column, options,
+          viewColumn: column,
+          visible: true,
           webview: { html: '' },
           revealed: 0,
+          revealCalls: [],
           disposed: false,
-          reveal() { this.revealed++; },
+          reveal(targetCol, preserveFocus) {
+            this.revealed++;
+            this.revealCalls.push({ targetCol, preserveFocus });
+          },
           onDidDispose(cb) { onDispose = cb; },
           dispose() {
             if (this.disposed) return;
@@ -225,6 +231,17 @@ test('VS Code extension.cjs exposes Marketplace metadata, 4 Language Model Tools
     assert.equal(panels.length, 1);
     const port = panels[0].options.portMapping[0].extensionHostPort;
     assert.match(panels[0].webview.html, new RegExp(`frame-src http://127\\.0\\.0\\.1:${port};`));
+
+    // Repeating an identical commit succeeds as unchanged without throwing, and never calls panel.reveal(ViewColumn.Beside) on a visible panel.
+    const repeated = await callTool('contextarium_commit_workspace', { upsert: [], remove: [] });
+    assert.equal(repeated.ok, true);
+    assert.equal(repeated.unchanged, true);
+    assert.equal(panels[0].revealed, 0, 'visible panel must not be re-revealed or moved to ViewColumn.Beside on updates');
+
+    // Explicit openCanvas reveals in place using panel.viewColumn (never resetting layout via ViewColumn.Beside).
+    panels[0].viewColumn = 1;
+    await commands.get('contextarium.openCanvas')();
+    assert.equal(panels[0].revealCalls.at(-1).targetCol, 1);
 
     // Control tool focuses and plays Story Beats cleanly.
     const focused = await callTool('contextarium_control_canvas', { action: 'focus', targetId: 'Hello VS Code' });

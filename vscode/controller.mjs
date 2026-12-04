@@ -13,9 +13,10 @@ function resolveAsset(bundledRel, repoRel) {
   return existsSync(bundled) ? bundled : new URL(repoRel, import.meta.url);
 }
 
-const [{ Workspace }, { startWorkspaceServer }, boardsApi] = await Promise.all([
+const [{ Workspace }, { startWorkspaceServer }, { sanitizeCandidate }, boardsApi] = await Promise.all([
   import(resolveAsset('./bundled/runtime/workspace.mjs', '../runtime/workspace.mjs').href),
   import(resolveAsset('./bundled/runtime/server.mjs', '../runtime/server.mjs').href),
+  import(resolveAsset('./bundled/runtime/coordinator.mjs', '../runtime/coordinator.mjs').href),
   import(resolveAsset('./bundled/runtime/boards.mjs', '../runtime/boards.mjs').href),
 ]);
 
@@ -298,7 +299,7 @@ export function createVscodeController({
         };
       });
 
-      const candidate = {
+      const rawCandidate = {
         upsert,
         remove: Array.isArray(input.remove) ? input.remove : [],
         ...(Array.isArray(input.removeIfPresent) ? { removeIfPresent: input.removeIfPresent } : {}),
@@ -306,11 +307,26 @@ export function createVscodeController({
         ...(input.beats !== undefined ? { beats: input.beats } : {}),
         ...(input.links !== undefined ? { links: input.links } : {}),
       };
+      const { candidate } = sanitizeCandidate(rawCandidate, snap);
       const result = workspace.commit(workspace.ticket(), candidate, presentation, {
         ignoreMissingRemovals: Boolean(input.ignoreMissingRemovals),
       });
-      if (result.status !== 'committed') {
+      if (result.status === 'stale') {
         throw new Error('Workspace changed concurrently; inspect and retry.');
+      }
+      if (result.status === 'unchanged') {
+        const currentSnap = workspace.snapshot();
+        return {
+          ok: true,
+          unchanged: true,
+          revision: currentSnap.revision,
+          compositions: listPanels(),
+          beats: (currentSnap.beats ?? []).length,
+          links: (currentSnap.links ?? []).length,
+        };
+      }
+      if (result.status !== 'committed') {
+        throw new Error('Workspace update was rejected (' + result.status + ').');
       }
       activity = { text: 'Workspace updated', kind: 'notice' };
       server.broadcastStatus(activity);
