@@ -2,6 +2,13 @@
 
 All notable changes to Contextarium (both the GitHub Copilot app plugin and the Visual Studio Code extension) are documented here. Each `v*` release automatically publishes its matching section to [GitHub Releases](https://github.com/ericslandry/contextarium/releases).
 
+## 0.5.36
+
+- **Per-panel narration & choose-your-own-adventure branching:** Compositions and Story Beats now support optional `narration` and explicit `choices: [{ id, label }]`. Linear tours stay linear by default; when explicit choices are authored, playback pauses after narrating that panel, highlights target panels, in-panel `[data-focus]` triggers, and outgoing spatial links in gold, and opens a `CHOOSE NEXT` bar (`1`-`8` keys or click to fly to and narrate the chosen branch). `runtime/narrate.py` emits a `panels` audio map alongside `beats`, and individual narrated panels expose a hover **`▶ Listen`** button.
+- **Narrated Play button highlight:** Narrated standalone HTML exports gently pulse the Play button (`▶`) and Story Beat bar in warm gold until the user's first interaction with the page (respecting `prefers-reduced-motion`).
+- **Updated branding, icons & live explainer:** Replaced `vscode/icon.png` and `docs/logo.svg` with the faceted glass Planetarium Dome logo, updated `docs/social-preview.jpg` (`SPATIAL CANVAS FOR AI AGENTS`), rebranded `examples/about-contextarium.json` and `docs/explainer.html` with fresh synced neural voiceover, and streamlined `README.md` with dedicated platform guides (`vscode/README.md`, `docs/MCP.md`, `docs/CLI.md`, `docs/COPILOT-PLUGIN.md`).
+- **Zero-secret Open VSX OIDC Trusted Publishing:** Verified `ericslandry` namespace on Open VSX and switched Open VSX publishing to pure OIDC (`ovsx publish --trusted-publishing`) alongside Visual Studio Marketplace OIDC.
+
 ## 0.5.35
 
 - **Light & High-Contrast chrome fix:** Replaced remaining hardcoded dark colors on `.menu-panel`, `.capsule`, `#activity`, `.world-link`, and export dialogs with semantic `--ct-*` tokens so menus and controls stay crisp in Light Mode.

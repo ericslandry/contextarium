@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.5.36
+
+- Added per-panel narration (`narration`) and explicit choose-your-own-adventure branching (`choices`) across the workspace runtime, MCP server, and standalone HTML exports, plus a hover **`▶ Listen`** button on narrated panels.
+- Added a warm golden Play button highlight on narrated standalone HTML exports until the user's first interaction (respecting `prefers-reduced-motion`).
+- Replaced the extension icon (`icon.png`) with the faceted glass Planetarium Dome emblem and rebranded the bundled Example Canvas (`about-contextarium.json`) for AI agents across IDEs.
+- Switched Open VSX Registry publishing to pure OIDC Trusted Publishing with verified `ericslandry` namespace.
+
 ## 0.5.35
 
 - Fixed Light Mode and High-Contrast chrome colors for the `⋯` menu, toolbar capsules, activity bar, and export dialog (no more dark-on-dark menu text).

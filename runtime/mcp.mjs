@@ -14,9 +14,9 @@ const guideUrl = new URL('./AUTHORING.md', import.meta.url);
 const pushScriptPath = fileURLToPath(new URL('./push.mjs', import.meta.url));
 const pkgVersion = await (async () => {
   try {
-    return JSON.parse(await readFile(new URL('../plugin.json', import.meta.url), 'utf8')).version ?? '0.5.35';
+    return JSON.parse(await readFile(new URL('../plugin.json', import.meta.url), 'utf8')).version ?? '0.5.36';
   } catch {
-    return '0.5.35';
+    return '0.5.36';
   }
 })();
 
