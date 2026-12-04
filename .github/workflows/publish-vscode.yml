@@ -53,19 +53,14 @@ jobs:
             npx --yes @vscode/vsce publish --packagePath contextarium.vsix --oidc
           fi
 
-      - name: Publish to Open VSX Registry (PAT bootstrap or OIDC Trusted Publishing)
+      - name: Publish to Open VSX Registry (OIDC Trusted Publishing)
         if: github.event_name == 'push' || inputs.dry_run == false
         working-directory: vscode
-        env:
-          OVSX_PAT: ${{ secrets.OVSX_PAT }}
         run: |
           VERSION=$(node -p "require('./package.json').version")
           PUBLISHED=$(curl -fsSL "https://open-vsx.org/api/ericslandry/contextarium/${VERSION}" 2>/dev/null | node -e "const d = JSON.parse(require('fs').readFileSync(0,'utf8') || '{}'); console.log(d.version === process.argv[1] ? 'yes' : 'no')" "$VERSION" 2>/dev/null || echo "no")
           if [ "$PUBLISHED" = "yes" ]; then
             echo "Version $VERSION is already published on Open VSX; skipping ovsx publish."
-          elif [ -n "$OVSX_PAT" ]; then
-            npx --yes ovsx create-namespace ericslandry -p "$OVSX_PAT" || true
-            npx --yes ovsx publish contextarium.vsix -p "$OVSX_PAT"
           else
             npx --yes ovsx publish contextarium.vsix --trusted-publishing
           fi
