@@ -1,6 +1,6 @@
 # Contextarium roadmap
 
-## Current baseline (0.5.34)
+## Current baseline (0.5.35)
 
 - Native GitHub Copilot Canvas plugin (`contextarium@contextarium`, Canvas ID `contextarium-experiment`) with standalone browser demo, Planetarium Dome SVG emblem & favicon, single-file **Export playable HTML** (Silent or built-in Browser Voice), and `/cx-narrate` auto-export + OS-agnostic neural MP3 narration (`runtime/narrate.py` via `edge-tts`).
 - Visual Studio Code extension (`ericslandry.contextarium`, Contextarium Canvas) published to Visual Studio Marketplace via OIDC Trusted Publishing with unified `v*` GitHub Releases (`CHANGELOG.md` auto-extraction), CSP-locked Webview with loopback `portMapping`, `@contextarium` Copilot Chat participant (`/brief`, `/lab`, `/compare`, `/pr`, `/bridge`, `/boards`, `/clear`), automatic active-editor context (file, selection/excerpt, diagnostics), live-polling `/pr` watch mode with status-bar toggle, Light/Dark/High-Contrast theme sync, Getting Started walkthrough, 4 Language Model Tools, and per-workspace `workspaceState` persistence.

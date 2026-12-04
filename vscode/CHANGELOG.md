@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.5.35
+
+- Fixed Light Mode and High-Contrast chrome colors for the `⋯` menu, toolbar capsules, activity bar, and export dialog (no more dark-on-dark menu text).
+- Forwarded Copilot Chat history (`chatContext.history`) and explicitly attached files/references (`request.references`) into `@contextarium` prompts so requests like `"show the above session"` work reliably.
+- Preserved your custom editor group width and split layout across `@contextarium` updates instead of moving/re-revealing already-visible panels to `ViewColumn.Beside`.
+- Handled unchanged revisions cleanly (and sanitized dangling beat/link/focus IDs) instead of throwing `"Workspace changed concurrently; inspect and retry."`.
+- Added a confirmed **`Clear canvas…`** button directly inside the `⋯` canvas menu.
+- Added **`Contextarium: Toggle Loopback Bridge`** (with clickable status-bar indicator) and the opt-in `contextarium.autoEnableBridge` setting so local MCP clients (Antigravity, Cursor, Windsurf, Claude Code, Codex) can attach automatically.
+
 ## 0.5.34
 
 - Added automatic active-editor context (file path, language, selection or cursor-centered excerpt, and error/warning diagnostics) to `@contextarium` prompts.

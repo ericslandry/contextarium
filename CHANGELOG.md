@@ -2,6 +2,14 @@
 
 All notable changes to Contextarium (both the GitHub Copilot app plugin and the Visual Studio Code extension) are documented here. Each `v*` release automatically publishes its matching section to [GitHub Releases](https://github.com/ericslandry/contextarium/releases).
 
+## 0.5.35
+
+- **Light & High-Contrast chrome fix:** Replaced remaining hardcoded dark colors on `.menu-panel`, `.capsule`, `#activity`, `.world-link`, and export dialogs with semantic `--ct-*` tokens so menus and controls stay crisp in Light Mode.
+- **VS Code chat history, attached files & layout preservation:** `@contextarium` now forwards `chatContext.history` and attached `request.references` (so prompts like `"show the above session"` and attached files work reliably), replaces unrelated panels when switching topics (while protecting pinned panels), preserves your custom pane width instead of re-splitting on every update, and handles unchanged revisions cleanly without spurious concurrency errors.
+- **Discoverable `Clear canvas…` in the `⋯` menu:** Added a confirmed `Clear canvas…` button inside the canvas menu alongside `@contextarium /clear`.
+- **Cross-IDE MCP server (`runtime/mcp.mjs`) & bridge toggle:** Added a zero-dependency stdio MCP server (`inspect_workspace`, `commit_workspace`, `control_canvas`, `manage_boards`, `sync_pr`), a Command Palette **`Contextarium: Toggle Loopback Bridge`** command + opt-in `contextarium.autoEnableBridge` setting, and `.agents/skills/cx*` skills for Antigravity, Cursor, Windsurf, Claude Code, and Codex.
+- **Copilot app plugin fixes:** Prevented duplicate Canvas tabs by exposing `canvasOpen` / `openInstanceIds` / `recommendedInstanceId` in `inspect_workspace` and reusing a stable `instanceId` across all `/cx*` skills; updated `/cx-narrate`, `runtime/narrate.py`, and `push.mjs export-html` to always report the full absolute output path.
+
 ## 0.5.34
 
 - **Spatial quick jump (`/` and `Ctrl+K`):** Added an accessible, keyboard-filterable quick-jump palette for Overview, panels, and Story Beats across live sessions and offline HTML exports.
