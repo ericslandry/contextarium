@@ -8,3 +8,4 @@ test-results/
 vscode/bundled/
 vscode/*.vsix
 vscode/LICENSE
+vscode/CHANGELOG.md

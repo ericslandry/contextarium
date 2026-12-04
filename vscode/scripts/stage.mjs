@@ -6,10 +6,12 @@ const vscodeDir = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const repoRoot = resolve(vscodeDir, '..');
 const bundledDir = join(vscodeDir, 'bundled');
 const stagedLicense = join(vscodeDir, 'LICENSE');
+const stagedChangelog = join(vscodeDir, 'CHANGELOG.md');
 
 if (process.argv.includes('--clean')) {
   await rm(bundledDir, { recursive: true, force: true });
   await rm(stagedLicense, { force: true });
+  await rm(stagedChangelog, { force: true });
   console.log('Cleaned staged VS Code package files.');
   process.exit(0);
 }
@@ -26,5 +28,6 @@ await cp(
   join(bundledDir, 'examples', 'about-contextarium.json'),
 );
 await cp(join(repoRoot, 'LICENSE'), stagedLicense);
+await cp(join(repoRoot, 'CHANGELOG.md'), stagedChangelog);
 
-console.log('Staged runtime (including AUTHORING.md), example, and LICENSE into vscode/bundled/.');
+console.log('Staged runtime (including AUTHORING.md), example, LICENSE, and CHANGELOG.md into vscode/.');

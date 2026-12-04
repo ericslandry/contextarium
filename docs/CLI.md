@@ -25,15 +25,7 @@ Register Contextarium's zero-dependency stdio MCP server (`runtime/mcp.mjs`) in 
 claude mcp add contextarium -- node /absolute/path/to/contextarium/runtime/mcp.mjs
 ```
 
-### Exposed MCP tools
-
-| Tool | What it does |
-| :--- | :--- |
-| `inspect_workspace` | Reads current panels, Story Beats, links, camera state, render diagnostics, saved named boards, and `runtime/AUTHORING.md`. |
-| `commit_workspace` | Creates, updates, or removes HTML/CSS/SVG/JS panels, Story Beats, and curved spatial links in place. |
-| `control_canvas` | Focuses a panel, zooms to overview, plays/pauses/steps Story Beats, or clears the canvas. |
-| `manage_boards` | Lists, saves, loads, or deletes named board snapshots under `~/.contextarium/boards/` with zero AI calls. |
-| `sync_pr` | Syncs the current branch's GitHub PR (or a target PR number/URL) via `gh` with zero AI calls. |
+See [Open VSX & MCP Guide](MCP.md#exposed-mcp-tools) for the full list of exposed MCP tools (`inspect_workspace`, `commit_workspace`, `control_canvas`, `manage_boards`, `sync_pr`).
 
 ## 2. GitHub Copilot CLI
 

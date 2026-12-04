@@ -1,0 +1,21 @@
+name: Sync copilot-plugin Branch
+
+on:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Fast-forward copilot-plugin to main
+        run: git push origin HEAD:refs/heads/copilot-plugin

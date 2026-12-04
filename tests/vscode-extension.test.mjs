@@ -110,6 +110,8 @@ test('VS Code controller updates panels live over SSE without stealing manual ca
 
 test('VS Code extension.cjs exposes Marketplace metadata, 4 Language Model Tools, CSP-locked Webview, and self-contained staging', async () => {
   const manifest = JSON.parse(await readFile(new URL('../vscode/package.json', import.meta.url), 'utf8'));
+  const pluginManifest = JSON.parse(await readFile(new URL('../plugin.json', import.meta.url), 'utf8'));
+  assert.equal(manifest.version, pluginManifest.version, 'vscode/package.json and plugin.json versions must stay in sync');
   assert.notEqual(manifest.private, true, 'Marketplace extension must not be marked private');
   assert.equal(manifest.icon, 'icon.png');
   assert.ok(existsSync(new URL('../vscode/icon.png', import.meta.url)), 'PNG icon must exist for VS Marketplace');
@@ -280,8 +282,10 @@ test('VS Code extension.cjs exposes Marketplace metadata, 4 Language Model Tools
     assert.ok(existsSync(new URL('../vscode/bundled/examples/about-contextarium.json', import.meta.url)));
     assert.ok(existsSync(new URL('../vscode/bundled/runtime/AUTHORING.md', import.meta.url)));
     assert.ok(existsSync(new URL('../vscode/LICENSE', import.meta.url)));
+    assert.ok(existsSync(new URL('../vscode/CHANGELOG.md', import.meta.url)));
     await execFileAsync(process.execPath, [stageScript, '--clean'], { env });
     assert.equal(existsSync(new URL('../vscode/bundled', import.meta.url)), false);
+    assert.equal(existsSync(new URL('../vscode/CHANGELOG.md', import.meta.url)), false);
   } finally {
     if (prevReg === undefined) delete process.env.CONTEXTARIUM_BRIDGE_REGISTRY;
     else process.env.CONTEXTARIUM_BRIDGE_REGISTRY = prevReg;
