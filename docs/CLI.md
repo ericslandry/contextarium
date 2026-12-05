@@ -8,14 +8,19 @@ Contextarium ships as a zero-dependency npm package (`contextarium`) with a buil
 
 ### Antigravity CLI (`agy`)
 
-- **Using Antigravity IDE too?** Install **Contextarium Canvas** (`ericslandry.contextarium`) from Open VSX in Antigravity IDE and run **`Contextarium: Setup Antigravity (MCP & /cx* Skills)`**. Because `~/.gemini/config/` is shared across Antigravity IDE, App, and `agy` CLI, that one step configures MCP, all `/cx*` skills, and auto-bridge for all three.
-- **Standalone CLI (no IDE extension):**
+Install the Contextarium plugin (MCP server + all 7 `/cx*` skills) in one command:
+
+```sh
+npx -y contextarium setup-agy
+```
+
+This writes `~/.gemini/config/plugins/contextarium/` (shared automatically across `agy` CLI, Antigravity IDE, and Antigravity App). If you only want the 5 MCP tools without `/cx*` skills, run:
 
 ```sh
 agy mcp add contextarium npx -y contextarium
 ```
 
-Verify with `agy mcp list`.
+*(If you also install the [Open VSX extension](MCP.md) in Antigravity IDE, you can run **`Contextarium: Setup Antigravity (MCP & /cx* Skills)`** from the Command Palette instead, which also enables `contextarium.autoEnableBridge`.)*
 
 ### Claude Code
 

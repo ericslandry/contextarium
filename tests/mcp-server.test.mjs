@@ -122,3 +122,24 @@ test('MCP server falls back cleanly to local loopback browser mode when no IDE b
     await rm(dir, { recursive: true, force: true }).catch(() => {});
   }
 });
+
+test('contextarium setup-agy installs plugin manifest, npx MCP config, logo, and all /cx* skills', async () => {
+  const { installAgyPlugin } = await import('../bin/contextarium.mjs');
+  const { existsSync } = await import('node:fs');
+  const { readFile } = await import('node:fs/promises');
+  const dir = await mkdtemp(join(tmpdir(), 'contextarium-setup-agy-'));
+  try {
+    const res = installAgyPlugin({ pluginDir: dir });
+    assert.deepEqual(res.mcpServer, { command: 'npx', args: ['-y', 'contextarium'] });
+    assert.ok(res.skills.includes('cx') && res.skills.includes('cx-brief') && res.skills.includes('cx-narrate'));
+    const manifest = JSON.parse(await readFile(join(dir, 'plugin.json'), 'utf8'));
+    assert.equal(manifest.name, 'contextarium');
+    assert.equal(manifest.managedBy, 'contextarium-cli');
+    const mcpCfg = JSON.parse(await readFile(join(dir, 'mcp_config.json'), 'utf8'));
+    assert.deepEqual(mcpCfg.mcpServers.contextarium, { command: 'npx', args: ['-y', 'contextarium'] });
+    assert.ok(existsSync(join(dir, 'assets', 'logo.svg')));
+    assert.ok(existsSync(join(dir, 'skills', 'cx', 'SKILL.md')));
+  } finally {
+    await rm(dir, { recursive: true, force: true }).catch(() => {});
+  }
+});

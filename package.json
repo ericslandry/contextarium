@@ -1,6 +1,6 @@
 {
   "name": "contextarium",
-  "version": "0.5.38",
+  "version": "0.5.39",
   "description": "A living planetarium for your AI sessions: zero-dependency stdio MCP server and terminal CLI for Contextarium.",
   "type": "module",
   "license": "MIT",
@@ -34,6 +34,7 @@
     "runtime/",
     "!runtime/__pycache__/**",
     "!**/*.pyc",
+    ".agents/skills/",
     "examples/about-contextarium.json",
     "docs/logo.svg",
     "README.md",

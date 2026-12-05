@@ -2,6 +2,10 @@
 
 All notable changes to Contextarium (both the GitHub Copilot app plugin and the Visual Studio Code extension) are documented here. Each `v*` release automatically publishes its matching section to [GitHub Releases](https://github.com/ericslandry/contextarium/releases).
 
+## 0.5.39
+
+- **One-command Antigravity CLI setup (`npx -y contextarium setup-agy`):** Bundled all 7 `/cx*` skills into the `contextarium` npm package and added `setup-agy`, which installs `~/.gemini/config/plugins/contextarium/` (MCP server + `/cx*` skills + Planetarium Dome logo) for `agy` CLI, Antigravity IDE, and Antigravity App in one command with zero repo clone.
+
 ## 0.5.38
 
 - **One-click Antigravity setup (`Contextarium: Setup Antigravity (MCP & /cx* Skills)`):** The VS Code / Open VSX extension now bundles all 7 `/cx*` skills and `logo.svg` alongside `runtime/mcp.mjs`, installs a managed Antigravity plugin into `~/.gemini/config/plugins/contextarium/` (shared across Antigravity IDE, App, and `agy` CLI), enables `contextarium.autoEnableBridge`, and silently refreshes the bundled path on extension updates.
