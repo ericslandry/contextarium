@@ -61,14 +61,19 @@ function installAntigravityPlugin({
   fs.mkdirSync(targetDir, { recursive: true });
   const pluginManifest = {
     name: 'contextarium',
-    description: 'Spatial canvas MCP server and /cx* skills for Contextarium (managed by ericslandry.contextarium).',
+    version,
+    description: 'Spatial canvas MCP server and /cx* skills for Contextarium.',
     author: 'ericslandry',
+    ...(logoSrc ? { logo: 'assets/logo.svg' } : {}),
     homepage: 'https://github.com/ericslandry/contextarium',
     repository: 'https://github.com/ericslandry/contextarium',
-    managedBy: 'ericslandry.contextarium',
-    extensionVersion: version,
   };
   fs.writeFileSync(path.join(targetDir, 'plugin.json'), JSON.stringify(pluginManifest, null, 2) + '\n', 'utf8');
+  fs.writeFileSync(
+    path.join(targetDir, '.contextarium-managed.json'),
+    JSON.stringify({ managedBy: 'ericslandry.contextarium', extensionVersion: version }, null, 2) + '\n',
+    'utf8',
+  );
 
   const launcher = resolveMcpLauncher(mcpPath, { nodeCommand, nodeEnv });
   const mcpConfig = { mcpServers: { contextarium: launcher } };
@@ -98,10 +103,10 @@ function installAntigravityPlugin({
 
 function refreshManagedAntigravityPlugin({ extensionPath, pluginDir = defaultAntigravityPluginDir() } = {}) {
   try {
-    const manifestPath = path.join(pluginDir, 'plugin.json');
-    if (!fs.existsSync(manifestPath)) return null;
-    const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
-    if (manifest?.managedBy !== 'ericslandry.contextarium') return null;
+    const markerPath = path.join(pluginDir, '.contextarium-managed.json');
+    if (!fs.existsSync(markerPath)) return null;
+    const marker = JSON.parse(fs.readFileSync(markerPath, 'utf8'));
+    if (marker?.managedBy !== 'ericslandry.contextarium') return null;
     const root = path.resolve(extensionPath || __dirname);
     const mcpPath = resolveBundledAsset(root, path.join('bundled', 'runtime', 'mcp.mjs'), path.join('..', 'runtime', 'mcp.mjs'));
     if (!mcpPath) return null;
@@ -114,7 +119,7 @@ function refreshManagedAntigravityPlugin({ extensionPath, pluginDir = defaultAnt
     try {
       pkgVer = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')).version ?? null;
     } catch {}
-    if (currentArg === mcpPath && manifest.extensionVersion === pkgVer) return null;
+    if (currentArg === mcpPath && marker.extensionVersion === pkgVer) return null;
     return installAntigravityPlugin({ extensionPath: root, pluginDir });
   } catch {
     return null;

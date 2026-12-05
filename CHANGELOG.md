@@ -2,6 +2,11 @@
 
 All notable changes to Contextarium (both the GitHub Copilot app plugin and the Visual Studio Code extension) are documented here. Each `v*` release automatically publishes its matching section to [GitHub Releases](https://github.com/ericslandry/contextarium/releases).
 
+## 0.5.40
+
+- **Fix `npx` symlink/Windows entrypoint detection:** Replaced raw `import.meta.url === pathToFileURL(process.argv[1]).href` checks in `bin/contextarium.mjs`, `runtime/mcp.mjs`, and `runtime/push.mjs` with symlink- and Windows-case-safe `realpathSync` matching so `npx -y contextarium setup-agy` (and all CLI/MCP commands) execute reliably on Windows, macOS, and Linux.
+- **Strict Antigravity plugin validation:** Added `"logo": "assets/logo.svg"` to generated Antigravity `plugin.json` manifests and moved internal extension/CLI tracking metadata to `.contextarium-managed.json` so `agy plugin validate --strict` passes with zero warnings.
+
 ## 0.5.39
 
 - **One-command Antigravity CLI setup (`npx -y contextarium setup-agy`):** Bundled all 7 `/cx*` skills into the `contextarium` npm package and added `setup-agy`, which installs `~/.gemini/config/plugins/contextarium/` (MCP server + `/cx*` skills + Planetarium Dome logo) for `agy` CLI, Antigravity IDE, and Antigravity App in one command with zero repo clone.

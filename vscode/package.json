@@ -2,7 +2,7 @@
   "name": "contextarium",
   "displayName": "Contextarium Canvas",
   "description": "A living planetarium for your AI sessions: a zoomable HTML/CSS/SVG/JS spatial canvas for VS Code, Open VSX IDEs, and MCP agents.",
-  "version": "0.5.39",
+  "version": "0.5.40",
   "publisher": "ericslandry",
   "license": "MIT",
   "icon": "icon.png",

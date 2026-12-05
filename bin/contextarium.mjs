@@ -1,12 +1,23 @@
 #!/usr/bin/env node
-import { copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 import { startStdioServer } from '../runtime/mcp.mjs';
 import { runPushCli } from '../runtime/push.mjs';
 
 const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+
+function isEntrypoint(metaUrl) {
+  if (!process.argv[1]) return false;
+  try {
+    const a = realpathSync(fileURLToPath(metaUrl));
+    const b = realpathSync(process.argv[1]);
+    return process.platform === 'win32' ? a.toLowerCase() === b.toLowerCase() : a === b;
+  } catch {
+    return false;
+  }
+}
 
 export function installAgyPlugin({
   pluginDir = join(homedir(), '.gemini', 'config', 'plugins', 'contextarium'),
@@ -16,24 +27,30 @@ export function installAgyPlugin({
   const targetDir = resolve(pluginDir);
   mkdirSync(targetDir, { recursive: true });
 
+  const logoSrc = join(packageRoot, 'docs', 'logo.svg');
+  const hasLogo = existsSync(logoSrc);
   const pluginManifest = {
     name: 'contextarium',
+    version: pkg.version || '0.0.0-dev',
     description: 'Spatial canvas MCP server and /cx* skills for Contextarium.',
     author: 'ericslandry',
+    ...(hasLogo ? { logo: 'assets/logo.svg' } : {}),
     homepage: 'https://github.com/ericslandry/contextarium',
     repository: 'https://github.com/ericslandry/contextarium',
-    managedBy: 'contextarium-cli',
-    version: pkg.version || '0.0.0-dev',
   };
   writeFileSync(join(targetDir, 'plugin.json'), JSON.stringify(pluginManifest, null, 2) + '\n', 'utf8');
+  writeFileSync(
+    join(targetDir, '.contextarium-managed.json'),
+    JSON.stringify({ managedBy: 'contextarium-cli', version: pluginManifest.version }, null, 2) + '\n',
+    'utf8',
+  );
 
   const mcpServer = local
     ? { command: 'node', args: [join(packageRoot, 'runtime', 'mcp.mjs')] }
     : { command: 'npx', args: ['-y', 'contextarium'] };
   writeFileSync(join(targetDir, 'mcp_config.json'), JSON.stringify({ mcpServers: { contextarium: mcpServer } }, null, 2) + '\n', 'utf8');
 
-  const logoSrc = join(packageRoot, 'docs', 'logo.svg');
-  if (existsSync(logoSrc)) {
+  if (hasLogo) {
     const assetsDir = join(targetDir, 'assets');
     mkdirSync(assetsDir, { recursive: true });
     copyFileSync(logoSrc, join(assetsDir, 'logo.svg'));
@@ -104,6 +121,6 @@ Usage:
   });
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (isEntrypoint(import.meta.url)) {
   main();
 }

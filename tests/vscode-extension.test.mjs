@@ -300,7 +300,9 @@ test('VS Code extension.cjs exposes Marketplace metadata, 4 Language Model Tools
       assert.ok(installed.mcpPath.endsWith(join('bundled', 'runtime', 'mcp.mjs')));
       assert.ok(installed.skills.includes('cx') && installed.skills.includes('cx-brief'));
       const agyManifest = JSON.parse(await readFile(join(agyPluginDir, 'plugin.json'), 'utf8'));
-      assert.equal(agyManifest.managedBy, 'ericslandry.contextarium');
+      assert.equal(agyManifest.logo, 'assets/logo.svg');
+      const agyMarker = JSON.parse(await readFile(join(agyPluginDir, '.contextarium-managed.json'), 'utf8'));
+      assert.equal(agyMarker.managedBy, 'ericslandry.contextarium');
       const agyMcp = JSON.parse(await readFile(join(agyPluginDir, 'mcp_config.json'), 'utf8'));
       assert.equal(agyMcp.mcpServers.contextarium.args[0], installed.mcpPath);
       assert.ok(existsSync(join(agyPluginDir, 'assets', 'logo.svg')));

@@ -134,7 +134,9 @@ test('contextarium setup-agy installs plugin manifest, npx MCP config, logo, and
     assert.ok(res.skills.includes('cx') && res.skills.includes('cx-brief') && res.skills.includes('cx-narrate'));
     const manifest = JSON.parse(await readFile(join(dir, 'plugin.json'), 'utf8'));
     assert.equal(manifest.name, 'contextarium');
-    assert.equal(manifest.managedBy, 'contextarium-cli');
+    assert.equal(manifest.logo, 'assets/logo.svg');
+    const marker = JSON.parse(await readFile(join(dir, '.contextarium-managed.json'), 'utf8'));
+    assert.equal(marker.managedBy, 'contextarium-cli');
     const mcpCfg = JSON.parse(await readFile(join(dir, 'mcp_config.json'), 'utf8'));
     assert.deepEqual(mcpCfg.mcpServers.contextarium, { command: 'npx', args: ['-y', 'contextarium'] });
     assert.ok(existsSync(join(dir, 'assets', 'logo.svg')));
