@@ -2,6 +2,12 @@
 
 All notable changes to Contextarium (both the GitHub Copilot app plugin and the Visual Studio Code extension) are documented here. Each `v*` release automatically publishes its matching section to [GitHub Releases](https://github.com/ericslandry/contextarium/releases).
 
+## 0.5.38
+
+- **One-click Antigravity setup (`Contextarium: Setup Antigravity (MCP & /cx* Skills)`):** The VS Code / Open VSX extension now bundles all 7 `/cx*` skills and `logo.svg` alongside `runtime/mcp.mjs`, installs a managed Antigravity plugin into `~/.gemini/config/plugins/contextarium/` (shared across Antigravity IDE, App, and `agy` CLI), enables `contextarium.autoEnableBridge`, and silently refreshes the bundled path on extension updates.
+- **Zero-dependency `contextarium` npm package (`npx -y contextarium`):** Published the `contextarium` CLI & stdio MCP package to npm via OIDC Trusted Publishing so `agy`, Claude Code, Codex, Gemini CLI, Cursor, and Windsurf can connect with `npx -y contextarium` (plus `npx -y contextarium pr|diff|bridge|export-html`) with zero repo checkout.
+- **Maintenance cleanup:** Consolidated to a single `CHANGELOG.md` (staged into `.vsix` automatically), added automatic `main` -> `copilot-plugin` branch mirroring, removed redundant docs/HTML duplicates, and expanded Python + Node test coverage.
+
 ## 0.5.37
 
 - **Accurate Open VSX & VS Marketplace listing:** Updated `vscode/package.json` description, keywords, Getting Started walkthrough, and `vscode/README.md` so Open VSX IDEs (Antigravity, Cursor, Windsurf, VSCodium) and MCP workflows are documented alongside VS Code Copilot Chat.

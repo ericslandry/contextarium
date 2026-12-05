@@ -134,7 +134,6 @@ jobs:
         uses: actions/setup-node@v7
         with:
           node-version: '24'
-          registry-url: 'https://registry.npmjs.org'
 
       - name: Publish contextarium to npm (OIDC Trusted Publishing)
         run: |

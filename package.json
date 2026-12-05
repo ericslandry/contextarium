@@ -1,6 +1,6 @@
 {
   "name": "contextarium",
-  "version": "0.5.37",
+  "version": "0.5.38",
   "description": "A living planetarium for your AI sessions: zero-dependency stdio MCP server and terminal CLI for Contextarium.",
   "type": "module",
   "license": "MIT",
@@ -8,7 +8,7 @@
   "homepage": "https://github.com/ericslandry/contextarium#readme",
   "repository": {
     "type": "git",
-    "url": "https://github.com/ericslandry/contextarium.git"
+    "url": "git+https://github.com/ericslandry/contextarium.git"
   },
   "bugs": {
     "url": "https://github.com/ericslandry/contextarium/issues"
@@ -26,12 +26,14 @@
     "copilot"
   ],
   "bin": {
-    "contextarium": "./bin/contextarium.mjs",
-    "contextarium-mcp": "./runtime/mcp.mjs"
+    "contextarium": "bin/contextarium.mjs",
+    "contextarium-mcp": "runtime/mcp.mjs"
   },
   "files": [
     "bin/",
     "runtime/",
+    "!runtime/__pycache__/**",
+    "!**/*.pyc",
     "examples/about-contextarium.json",
     "docs/logo.svg",
     "README.md",
