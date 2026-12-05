@@ -100,6 +100,24 @@ npx -y contextarium export-html explainer.html
 python runtime/narrate.py explainer.html
 ```
 
+## Uninstall
+
+- **Antigravity (`agy` CLI, IDE, and App):**
+  ```sh
+  agy plugin uninstall contextarium       # removes ~/.gemini/config/plugins/contextarium/
+  agy mcp remove contextarium             # if added via `agy mcp add`
+  ```
+- **Claude Code:**
+  ```sh
+  claude mcp remove contextarium
+  ```
+- **GitHub Copilot CLI:**
+  ```sh
+  copilot plugin uninstall contextarium@contextarium
+  ```
+- **Other MCP clients:** Remove the `"contextarium"` entry from your client's `mcpServers` JSON config.
+- **Saved local data (optional):** Delete `~/.contextarium/` to remove saved named boards and bridge manifests.
+
 ## Security & Trust Model
 
 - All traffic stays on `127.0.0.1` with strict `Host` (`421`) and `Origin` (`403`) checks.
