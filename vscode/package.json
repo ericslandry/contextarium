@@ -76,6 +76,10 @@
       {
         "command": "contextarium.toggleBridge",
         "title": "Contextarium: Toggle Loopback Bridge"
+      },
+      {
+        "command": "contextarium.setupAntigravity",
+        "title": "Contextarium: Setup Antigravity (MCP & /cx* Skills)"
       }
     ],
     "configuration": {
@@ -285,7 +289,7 @@
           {
             "id": "contextarium.walkthrough.chat",
             "title": "Drive the canvas from Chat or MCP",
-            "description": "In VS Code Copilot Chat, type `@contextarium /brief how OAuth PKCE works`. In Antigravity, Cursor, Windsurf, or other Open VSX IDEs, toggle the Loopback Bridge and connect via stdio MCP.\n[Toggle Loopback Bridge](command:contextarium.toggleBridge)",
+            "description": "In Antigravity IDE/App/CLI, run one-click setup to install the bundled MCP server and /cx* skills and auto-enable the bridge. In VS Code Copilot Chat, type `@contextarium /brief how OAuth PKCE works`.\n[Setup Antigravity (MCP & /cx* Skills)](command:contextarium.setupAntigravity)\n[Toggle Loopback Bridge](command:contextarium.toggleBridge)",
             "media": {
               "image": "icon.png",
               "altText": "Contextarium Chat & MCP"

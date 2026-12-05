@@ -1,3 +1,4 @@
+#!/usr/bin/env node
 import { execFile } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import { createInterface } from 'node:readline';
@@ -13,11 +14,13 @@ const execFileAsync = promisify(execFile);
 const guideUrl = new URL('./AUTHORING.md', import.meta.url);
 const pushScriptPath = fileURLToPath(new URL('./push.mjs', import.meta.url));
 const pkgVersion = await (async () => {
-  try {
-    return JSON.parse(await readFile(new URL('../plugin.json', import.meta.url), 'utf8')).version ?? '0.0.0-dev';
-  } catch {
-    return '0.0.0-dev';
+  for (const rel of ['../package.json', '../plugin.json', '../../package.json']) {
+    try {
+      const ver = JSON.parse(await readFile(new URL(rel, import.meta.url), 'utf8')).version;
+      if (ver) return ver;
+    } catch {}
   }
+  return '0.0.0-dev';
 })();
 
 let cachedGuide = null;

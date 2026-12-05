@@ -10,11 +10,16 @@
 
 Install **Contextarium Canvas** (`ericslandry.contextarium`) from the [Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=ericslandry.contextarium) or the [Open VSX Registry](https://open-vsx.org/extension/ericslandry/contextarium).
 
-### In Antigravity, Cursor, Windsurf, or VSCodium (via MCP)
+### In Antigravity IDE (one-click setup)
 
-1. Open the Command Palette (`Ctrl+Shift+P` / `Cmd+Shift+P`) and run **`Contextarium: Open Canvas`** (or **`Contextarium: Open Example Canvas`** to explore the built-in self-explainer).
-2. Run **`Contextarium: Toggle Loopback Bridge`** (or set `contextarium.autoEnableBridge` to `true` in Settings) so local MCP agents can stream updates directly into your open tab.
-3. Register Contextarium's zero-dependency stdio MCP server (`runtime/mcp.mjs`) in your IDE or CLI agent (see the [Open VSX & MCP section](#use-via-mcp-antigravity-cursor-windsurf-claude-code-codex) below).
+1. Open the Command Palette (`Ctrl+Shift+P` / `Cmd+Shift+P`) and run **`Contextarium: Setup Antigravity (MCP & /cx* Skills)`**.
+   - Installs the bundled MCP server and `/cx*` skills into `~/.gemini/config/plugins/contextarium/` (shared across Antigravity IDE, App, and `agy` CLI) and turns on `contextarium.autoEnableBridge`.
+2. Run **`Contextarium: Open Canvas`** (or **`Contextarium: Open Example Canvas`**) and try `/cx-brief how OAuth PKCE works` in chat.
+
+### In Cursor, Windsurf, or VSCodium (via MCP)
+
+1. Run **`Contextarium: Open Canvas`** and **`Contextarium: Toggle Loopback Bridge`** (or enable `contextarium.autoEnableBridge` in Settings).
+2. Register Contextarium's stdio MCP server (`npx -y contextarium`) in your IDE (see the [MCP section](#use-via-mcp-cursor-windsurf-claude-code-codex-agy) below).
 
 ### In VS Code (with GitHub Copilot Chat)
 
@@ -38,20 +43,21 @@ Install **Contextarium Canvas** (`ericslandry.contextarium`) from the [Visual St
 - **`Contextarium: Open Canvas`**: Open the workspace canvas beside your editor or chat (automatically restores your saved board for this workspace).
 - **`Contextarium: Open Example Canvas`**: Load the interactive self-explainer workspace (`about-contextarium.json`).
 - **`Contextarium: Clear Canvas`**: Clear all panels from the active workspace.
+- **`Contextarium: Setup Antigravity (MCP & /cx* Skills)`**: One-click setup installing the bundled MCP server and `/cx*` skills into `~/.gemini/config/plugins/contextarium/` and enabling `contextarium.autoEnableBridge` (shared across Antigravity IDE, App, and `agy` CLI).
 - **`Contextarium: Toggle Loopback Bridge`**: Enable or disable the opt-in loopback `/api` bridge (`~/.contextarium/active-bridge.json`) so local MCP servers (Antigravity, Cursor, Windsurf, Claude Code, Codex, Gemini CLI) and CLI watchers can drive your open Contextarium tab. Set `contextarium.autoEnableBridge` to `true` in Settings to enable it automatically whenever the canvas opens.
 - **`Contextarium: Save Named Board` / `Switch Named Board` / `Delete Named Board`**: Manage persistent named boards under `~/.contextarium/boards/`.
 - **`Contextarium: Stop Live PR Watcher`**: Stop an active `@contextarium /pr` live polling session.
 
-## Use via MCP (Antigravity, Cursor, Windsurf, Claude Code, Codex)
+## Use via MCP (Cursor, Windsurf, Claude Code, Codex, agy)
 
-Point any MCP-capable client at Contextarium's zero-dependency stdio MCP server (`runtime/mcp.mjs` from the [Contextarium repository](https://github.com/ericslandry/contextarium)):
+Point any MCP-capable client at the zero-dependency `contextarium` npm package:
 
 ```json
 {
   "mcpServers": {
     "contextarium": {
-      "command": "node",
-      "args": ["/path/to/contextarium/runtime/mcp.mjs"]
+      "command": "npx",
+      "args": ["-y", "contextarium"]
     }
   }
 }

@@ -1,11 +1,125 @@
 'use strict';
 
+const { execFileSync } = require('node:child_process');
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 
 const STORAGE_KEY = 'contextarium.workspace.v1';
 const DIAGNOSTIC_SEVERITIES = ['error', 'warning', 'info', 'hint'];
+
+function resolveMcpLauncher(mcpPath, { nodeCommand = null, nodeEnv = null } = {}) {
+  if (nodeCommand) {
+    return {
+      command: nodeCommand,
+      args: [mcpPath],
+      ...(nodeEnv && Object.keys(nodeEnv).length ? { env: nodeEnv } : {}),
+    };
+  }
+  try {
+    execFileSync('node', ['-v'], { stdio: 'ignore', timeout: 2500 });
+    return { command: 'node', args: [mcpPath] };
+  } catch {
+    return {
+      command: process.execPath,
+      args: [mcpPath],
+      env: { ELECTRON_RUN_AS_NODE: '1' },
+    };
+  }
+}
+
+function defaultAntigravityPluginDir() {
+  return path.join(os.homedir(), '.gemini', 'config', 'plugins', 'contextarium');
+}
+
+function resolveBundledAsset(extensionPath, bundledRel, devRel) {
+  const bundled = path.join(extensionPath, bundledRel);
+  if (fs.existsSync(bundled)) return bundled;
+  const dev = path.join(extensionPath, devRel);
+  if (fs.existsSync(dev)) return dev;
+  return null;
+}
+
+function installAntigravityPlugin({
+  extensionPath,
+  pluginDir = defaultAntigravityPluginDir(),
+  nodeCommand = null,
+  nodeEnv = null,
+} = {}) {
+  const root = path.resolve(extensionPath || __dirname);
+  const mcpPath = resolveBundledAsset(root, path.join('bundled', 'runtime', 'mcp.mjs'), path.join('..', 'runtime', 'mcp.mjs'));
+  if (!mcpPath) throw new Error('Could not locate bundled Contextarium MCP server (runtime/mcp.mjs).');
+  const skillsSrc = resolveBundledAsset(root, path.join('bundled', 'skills'), path.join('..', '.agents', 'skills'));
+  const logoSrc = resolveBundledAsset(root, path.join('bundled', 'logo.svg'), path.join('..', 'docs', 'logo.svg'));
+  let version = '0.0.0-dev';
+  try {
+    version = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')).version || version;
+  } catch {}
+
+  const targetDir = path.resolve(pluginDir);
+  fs.mkdirSync(targetDir, { recursive: true });
+  const pluginManifest = {
+    name: 'contextarium',
+    description: 'Spatial canvas MCP server and /cx* skills for Contextarium (managed by ericslandry.contextarium).',
+    author: 'ericslandry',
+    homepage: 'https://github.com/ericslandry/contextarium',
+    repository: 'https://github.com/ericslandry/contextarium',
+    managedBy: 'ericslandry.contextarium',
+    extensionVersion: version,
+  };
+  fs.writeFileSync(path.join(targetDir, 'plugin.json'), JSON.stringify(pluginManifest, null, 2) + '\n', 'utf8');
+
+  const launcher = resolveMcpLauncher(mcpPath, { nodeCommand, nodeEnv });
+  const mcpConfig = { mcpServers: { contextarium: launcher } };
+  fs.writeFileSync(path.join(targetDir, 'mcp_config.json'), JSON.stringify(mcpConfig, null, 2) + '\n', 'utf8');
+
+  if (logoSrc) {
+    const assetsDir = path.join(targetDir, 'assets');
+    fs.mkdirSync(assetsDir, { recursive: true });
+    fs.copyFileSync(logoSrc, path.join(assetsDir, 'logo.svg'));
+  }
+
+  const installedSkills = [];
+  if (skillsSrc) {
+    const skillsDest = path.join(targetDir, 'skills');
+    fs.rmSync(skillsDest, { recursive: true, force: true });
+    fs.cpSync(skillsSrc, skillsDest, { recursive: true });
+    for (const entry of fs.readdirSync(skillsDest, { withFileTypes: true })) {
+      if (entry.isDirectory() && fs.existsSync(path.join(skillsDest, entry.name, 'SKILL.md'))) {
+        installedSkills.push(entry.name);
+      }
+    }
+    installedSkills.sort();
+  }
+
+  return { pluginDir: targetDir, mcpPath, command: launcher.command, skills: installedSkills, version };
+}
+
+function refreshManagedAntigravityPlugin({ extensionPath, pluginDir = defaultAntigravityPluginDir() } = {}) {
+  try {
+    const manifestPath = path.join(pluginDir, 'plugin.json');
+    if (!fs.existsSync(manifestPath)) return null;
+    const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+    if (manifest?.managedBy !== 'ericslandry.contextarium') return null;
+    const root = path.resolve(extensionPath || __dirname);
+    const mcpPath = resolveBundledAsset(root, path.join('bundled', 'runtime', 'mcp.mjs'), path.join('..', 'runtime', 'mcp.mjs'));
+    if (!mcpPath) return null;
+    const mcpConfigPath = path.join(pluginDir, 'mcp_config.json');
+    let currentArg = null;
+    try {
+      currentArg = JSON.parse(fs.readFileSync(mcpConfigPath, 'utf8'))?.mcpServers?.contextarium?.args?.[0] ?? null;
+    } catch {}
+    let pkgVer = null;
+    try {
+      pkgVer = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')).version ?? null;
+    } catch {}
+    if (currentArg === mcpPath && manifest.extensionVersion === pkgVer) return null;
+    return installAntigravityPlugin({ extensionPath: root, pluginDir });
+  } catch {
+    return null;
+  }
+}
 
 function collectActiveEditorContext(vscode, { maxLines = 160, maxChars = 8000, maxDiagnostics = 12 } = {}) {
   const editor = vscode?.window?.activeTextEditor;
@@ -387,7 +501,32 @@ async function activate(context, vscodeOverride, controllerOptions = {}) {
       vscode.window?.showInformationMessage?.(`Contextarium loopback bridge enabled at ${on.url}.`);
       return on;
     }),
+    vscode.commands.registerCommand('contextarium.setupAntigravity', async options => {
+      const extensionPath = context.extensionPath || context.extensionUri?.fsPath || __dirname;
+      const result = installAntigravityPlugin({
+        extensionPath,
+        ...(options?.pluginDir ? { pluginDir: options.pluginDir } : {}),
+        ...(options?.nodeCommand ? { nodeCommand: options.nodeCommand } : {}),
+      });
+      try {
+        const cfg = vscode.workspace?.getConfiguration?.('contextarium');
+        if (cfg && typeof cfg.update === 'function') {
+          await cfg.update('autoEnableBridge', true, vscode.ConfigurationTarget?.Global ?? true);
+        }
+      } catch {}
+      if (panel) {
+        const on = await controller.configureBridge({ enabled: true });
+        syncBridgeStatusBar(on);
+      }
+      vscode.window?.showInformationMessage?.(
+        `Contextarium Antigravity plugin installed (${result.skills.length} /cx* skills + MCP server) and auto-bridge enabled. Ready in Antigravity IDE, App, and agy CLI.`,
+      );
+      return result;
+    }),
   ];
+  refreshManagedAntigravityPlugin({
+    extensionPath: context.extensionPath || context.extensionUri?.fsPath || __dirname,
+  });
   if (prStatusItem) disposables.push(prStatusItem);
   if (bridgeStatusItem) disposables.push(bridgeStatusItem);
   if (typeof vscode.window?.onDidChangeActiveColorTheme === 'function') {
@@ -662,6 +801,8 @@ module.exports = {
   collectActiveEditorContext,
   collectChatHistory,
   collectRequestReferences,
+  installAntigravityPlugin,
+  refreshManagedAntigravityPlugin,
   mapColorThemeKind,
   STORAGE_KEY,
 };

@@ -1,26 +1,30 @@
 # Contextarium for Open VSX IDEs & MCP
 
-Use Contextarium natively inside **Antigravity**, **Cursor**, **Windsurf**, and **VSCodium** by pairing the Open VSX Canvas extension with Contextarium's zero-dependency stdio MCP server (`runtime/mcp.mjs`).
+Use Contextarium natively inside **Antigravity**, **Cursor**, **Windsurf**, and **VSCodium** by pairing the Open VSX Canvas extension with Contextarium's zero-dependency stdio MCP server.
 
-For terminal-only CLI agents (Claude Code, Codex, Gemini CLI, Copilot CLI) and standalone `push.mjs` workflows, see the [CLI Guide](CLI.md).
+For terminal-only CLI agents (Antigravity `agy` CLI, Claude Code, Codex, Gemini CLI, Copilot CLI) and standalone zero-AI scripts, see the [CLI Guide](CLI.md).
 
 ## 1. Install the Open VSX extension
 
-1. Install **[Contextarium Canvas](https://open-vsx.org/extension/ericslandry/contextarium)** (`ericslandry.contextarium`) from the Open VSX Registry (search `ericslandry.contextarium` in your IDE's Extensions panel).
-2. Open the Command Palette (`Ctrl+Shift+P` / `Cmd+Shift+P`) and run **`Contextarium: Open Canvas`**.
-3. Run **`Contextarium: Toggle Loopback Bridge`** so your IDE's AI agent can stream updates into the open tab (writes `~/.contextarium/active-bridge.json` with a per-session 256-bit bearer token).
-   - Tip: Enable **`contextarium.autoEnableBridge`** in Settings so the bridge starts automatically whenever you open the canvas.
+Install **[Contextarium Canvas](https://open-vsx.org/extension/ericslandry/contextarium)** (`ericslandry.contextarium`) from the Open VSX Registry (search `ericslandry.contextarium` in your IDE's Extensions panel).
 
-## 2. Register the MCP server
+### In Antigravity IDE (one-click setup)
 
-Add Contextarium to your IDE's MCP configuration:
+1. Open the Command Palette (`Ctrl+Shift+P` / `Cmd+Shift+P`) and run **`Contextarium: Setup Antigravity (MCP & /cx* Skills)`**.
+2. That installs the bundled MCP server and all 7 `/cx*` skills into `~/.gemini/config/plugins/contextarium/` (shared automatically across **Antigravity IDE**, **Antigravity App**, and **`agy` CLI**), enables `contextarium.autoEnableBridge`, and refreshes automatically when the extension updates.
+3. Run **`Contextarium: Open Canvas`** (or **`Contextarium: Open Example Canvas`**) and try `/cx-brief how OAuth PKCE works` in chat.
+
+### In Cursor, Windsurf, or VSCodium
+
+1. Run **`Contextarium: Open Canvas`** and **`Contextarium: Toggle Loopback Bridge`** (or enable `contextarium.autoEnableBridge` in Settings).
+2. Add Contextarium to your IDE's MCP configuration:
 
 ```json
 {
   "mcpServers": {
     "contextarium": {
-      "command": "node",
-      "args": ["/absolute/path/to/contextarium/runtime/mcp.mjs"]
+      "command": "npx",
+      "args": ["-y", "contextarium"]
     }
   }
 }
@@ -28,19 +32,17 @@ Add Contextarium to your IDE's MCP configuration:
 
 When the loopback bridge is active, MCP calls stream straight into your open IDE tab. If no IDE canvas is open, the MCP server launches a local `127.0.0.1` browser canvas automatically.
 
-### Exposed MCP tools
+## Exposed MCP tools
 
 | Tool | What it does |
 | :--- | :--- |
 | `inspect_workspace` | Reads current panels, Story Beats, links, camera state, render diagnostics, saved named boards, and the authoring guide (`runtime/AUTHORING.md`). |
-| `commit_workspace` | Creates, updates, or removes HTML/CSS/SVG/JS panels, Story Beats, and curved spatial links in place. |
+| `commit_workspace` | Creates, updates, or removes HTML/CSS/SVG/JS panels, Story Beats, branching choices, and curved spatial links in place. |
 | `control_canvas` | Focuses a panel, zooms to overview, plays/pauses/steps Story Beats, or clears the canvas. |
 | `manage_boards` | Lists, saves, loads, or deletes named board snapshots under `~/.contextarium/boards/` with zero AI calls. |
 | `sync_pr` | Syncs the current branch's GitHub PR (or a target PR number/URL) via `gh` with zero AI calls. |
 
-## 3. Drive with `/cx*` skills
-
-This repository bundles agent skills under [`.agents/skills/`](../.agents/skills) for Antigravity and compatible skill hosts:
+## Bundled `/cx*` skills
 
 | Skill | Cost | What it does |
 | :--- | :--- | :--- |

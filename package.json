@@ -1,0 +1,47 @@
+{
+  "name": "contextarium",
+  "version": "0.5.37",
+  "description": "A living planetarium for your AI sessions: zero-dependency stdio MCP server and terminal CLI for Contextarium.",
+  "type": "module",
+  "license": "MIT",
+  "author": "Eric S. Landry",
+  "homepage": "https://github.com/ericslandry/contextarium#readme",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/ericslandry/contextarium.git"
+  },
+  "bugs": {
+    "url": "https://github.com/ericslandry/contextarium/issues"
+  },
+  "keywords": [
+    "ai",
+    "agents",
+    "mcp",
+    "mcp-server",
+    "canvas",
+    "spatial",
+    "visualization",
+    "antigravity",
+    "claude-code",
+    "copilot"
+  ],
+  "bin": {
+    "contextarium": "./bin/contextarium.mjs",
+    "contextarium-mcp": "./runtime/mcp.mjs"
+  },
+  "files": [
+    "bin/",
+    "runtime/",
+    "examples/about-contextarium.json",
+    "docs/logo.svg",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "node --test tests/*.test.mjs"
+  }
+}

@@ -24,10 +24,19 @@ await cp(join(repoRoot, 'runtime'), join(bundledDir, 'runtime'), {
   filter: src => !src.includes('__pycache__') && !src.endsWith('.pyc'),
 });
 await cp(
+  join(repoRoot, '.agents', 'skills'),
+  join(bundledDir, 'skills'),
+  { recursive: true },
+);
+await cp(
+  join(repoRoot, 'docs', 'logo.svg'),
+  join(bundledDir, 'logo.svg'),
+);
+await cp(
   join(repoRoot, 'examples', 'about-contextarium.json'),
   join(bundledDir, 'examples', 'about-contextarium.json'),
 );
 await cp(join(repoRoot, 'LICENSE'), stagedLicense);
 await cp(join(repoRoot, 'CHANGELOG.md'), stagedChangelog);
 
-console.log('Staged runtime (including AUTHORING.md), example, LICENSE, and CHANGELOG.md into vscode/.');
+console.log('Staged runtime (including AUTHORING.md), skills, logo, example, LICENSE, and CHANGELOG.md into vscode/.');

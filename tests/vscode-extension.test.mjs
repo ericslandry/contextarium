@@ -111,7 +111,9 @@ test('VS Code controller updates panels live over SSE without stealing manual ca
 test('VS Code extension.cjs exposes Marketplace metadata, 4 Language Model Tools, CSP-locked Webview, and self-contained staging', async () => {
   const manifest = JSON.parse(await readFile(new URL('../vscode/package.json', import.meta.url), 'utf8'));
   const pluginManifest = JSON.parse(await readFile(new URL('../plugin.json', import.meta.url), 'utf8'));
+  const rootPkg = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'));
   assert.equal(manifest.version, pluginManifest.version, 'vscode/package.json and plugin.json versions must stay in sync');
+  assert.equal(manifest.version, rootPkg.version, 'vscode/package.json and root package.json versions must stay in sync');
   assert.notEqual(manifest.private, true, 'Marketplace extension must not be marked private');
   assert.equal(manifest.icon, 'icon.png');
   assert.ok(existsSync(new URL('../vscode/icon.png', import.meta.url)), 'PNG icon must exist for VS Marketplace');
@@ -124,6 +126,7 @@ test('VS Code extension.cjs exposes Marketplace metadata, 4 Language Model Tools
     'contextarium.switchBoard',
     'contextarium.deleteBoard',
     'contextarium.toggleBridge',
+    'contextarium.setupAntigravity',
   ]);
   assert.equal(manifest.contributes.configuration.properties['contextarium.autoEnableBridge'].default, false);
   assert.deepEqual(manifest.contributes.languageModelTools.map(t => t.name), [
@@ -215,7 +218,7 @@ test('VS Code extension.cjs exposes Marketplace metadata, 4 Language Model Tools
 
   try {
     await vscodeExt.activate({ subscriptions }, fakeVscode);
-    assert.equal(commands.size, 8);
+    assert.equal(commands.size, 9);
     assert.equal(tools.size, 4);
 
     // Inspect returns version + shared authoring guide even before opening a panel.
@@ -281,8 +284,38 @@ test('VS Code extension.cjs exposes Marketplace metadata, 4 Language Model Tools
     assert.ok(existsSync(new URL('../vscode/bundled/runtime/spatial.mjs', import.meta.url)));
     assert.ok(existsSync(new URL('../vscode/bundled/examples/about-contextarium.json', import.meta.url)));
     assert.ok(existsSync(new URL('../vscode/bundled/runtime/AUTHORING.md', import.meta.url)));
+    assert.ok(existsSync(new URL('../vscode/bundled/skills/cx/SKILL.md', import.meta.url)));
+    assert.ok(existsSync(new URL('../vscode/bundled/logo.svg', import.meta.url)));
     assert.ok(existsSync(new URL('../vscode/LICENSE', import.meta.url)));
     assert.ok(existsSync(new URL('../vscode/CHANGELOG.md', import.meta.url)));
+
+    // Verify one-click Antigravity plugin install & refresh using staged assets into a temp dir.
+    const agyPluginDir = await mkdtemp(join(tmpdir(), 'contextarium-agy-plugin-'));
+    try {
+      const installed = await commands.get('contextarium.setupAntigravity')({
+        pluginDir: agyPluginDir,
+        nodeCommand: 'node',
+      });
+      assert.equal(installed.command, 'node');
+      assert.ok(installed.mcpPath.endsWith(join('bundled', 'runtime', 'mcp.mjs')));
+      assert.ok(installed.skills.includes('cx') && installed.skills.includes('cx-brief'));
+      const agyManifest = JSON.parse(await readFile(join(agyPluginDir, 'plugin.json'), 'utf8'));
+      assert.equal(agyManifest.managedBy, 'ericslandry.contextarium');
+      const agyMcp = JSON.parse(await readFile(join(agyPluginDir, 'mcp_config.json'), 'utf8'));
+      assert.equal(agyMcp.mcpServers.contextarium.args[0], installed.mcpPath);
+      assert.ok(existsSync(join(agyPluginDir, 'assets', 'logo.svg')));
+      assert.ok(existsSync(join(agyPluginDir, 'skills', 'cx-narrate', 'SKILL.md')));
+      // Refresh returns null when already up to date, and refreshes when mcp path goes stale.
+      assert.equal(vscodeExt.refreshManagedAntigravityPlugin({ extensionPath: new URL('../vscode', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1'), pluginDir: agyPluginDir }), null);
+      const staleConfig = { mcpServers: { contextarium: { command: 'node', args: ['/old/v0.5.0/mcp.mjs'] } } };
+      const { writeFileSync } = await import('node:fs');
+      writeFileSync(join(agyPluginDir, 'mcp_config.json'), JSON.stringify(staleConfig), 'utf8');
+      const refreshed = vscodeExt.refreshManagedAntigravityPlugin({ extensionPath: new URL('../vscode', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1'), pluginDir: agyPluginDir });
+      assert.ok(refreshed && refreshed.mcpPath === installed.mcpPath);
+    } finally {
+      await rm(agyPluginDir, { recursive: true, force: true }).catch(() => {});
+    }
+
     await execFileAsync(process.execPath, [stageScript, '--clean'], { env });
     assert.equal(existsSync(new URL('../vscode/bundled', import.meta.url)), false);
     assert.equal(existsSync(new URL('../vscode/CHANGELOG.md', import.meta.url)), false);

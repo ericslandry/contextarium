@@ -4,34 +4,39 @@ Use Contextarium from terminal AI agents (**Antigravity CLI (`agy`)**, **Claude 
 
 ## 1. Terminal AI agents via MCP
 
-Register Contextarium's zero-dependency stdio MCP server (`runtime/mcp.mjs`) in your CLI agent. When an IDE canvas has its loopback bridge active, updates stream straight into that IDE tab. Otherwise, the MCP server opens a local `127.0.0.1` browser canvas automatically and returns the URL.
+Contextarium ships as a zero-dependency npm package (`contextarium`) with a built-in stdio MCP server. When an IDE canvas has its loopback bridge active, updates stream straight into that IDE tab. Otherwise, the MCP server opens a local `127.0.0.1` browser canvas automatically and returns the URL.
 
 ### Antigravity CLI (`agy`)
 
+- **Using Antigravity IDE too?** Install **Contextarium Canvas** (`ericslandry.contextarium`) from Open VSX in Antigravity IDE and run **`Contextarium: Setup Antigravity (MCP & /cx* Skills)`**. Because `~/.gemini/config/` is shared across Antigravity IDE, App, and `agy` CLI, that one step configures MCP, all `/cx*` skills, and auto-bridge for all three.
+- **Standalone CLI (no IDE extension):**
+
 ```sh
-agy mcp add contextarium node /absolute/path/to/contextarium/runtime/mcp.mjs
+agy mcp add contextarium npx -y contextarium
 ```
 
-This writes to `~/.gemini/config/mcp_config.json` (shared with Antigravity IDE). Verify with `agy mcp list`. When running `agy` inside this repository, the bundled `/cx*` skills under `.agents/skills/` are auto-discovered (copy or link them into `~/.gemini/config/skills/` to use `/cx*` in any project).
+Verify with `agy mcp list`.
 
 ### Claude Code
 
 ```sh
-claude mcp add contextarium -- node /absolute/path/to/contextarium/runtime/mcp.mjs
+claude mcp add contextarium -- npx -y contextarium
 ```
 
-### Standard MCP JSON config
+### Standard MCP JSON config (Codex, Gemini CLI, etc.)
 
 ```json
 {
   "mcpServers": {
     "contextarium": {
-      "command": "node",
-      "args": ["/absolute/path/to/contextarium/runtime/mcp.mjs"]
+      "command": "npx",
+      "args": ["-y", "contextarium"]
     }
   }
 }
 ```
+
+*(Running from a local checkout instead of npm? Use `"command": "node"` with `"args": ["/absolute/path/to/contextarium/runtime/mcp.mjs"]`.)*
 
 See [Open VSX & MCP Guide](MCP.md#exposed-mcp-tools) for the full list of exposed MCP tools (`inspect_workspace`, `commit_workspace`, `control_canvas`, `manage_boards`, `sync_pr`).
 
@@ -48,37 +53,37 @@ See the [GitHub Copilot App Guide](COPILOT-PLUGIN.md) for `/cx*` skills and upda
 
 ## 3. Standalone terminal workflows (`0 AI`)
 
-When any Contextarium canvas has its loopback bridge enabled (`~/.contextarium/active-bridge.json`), `runtime/push.mjs` discovers the bridge automatically (or you can pass `--url` / `--token` or `CONTEXTARIUM_URL` / `CONTEXTARIUM_TOKEN`).
+When any Contextarium canvas has its loopback bridge enabled (`~/.contextarium/active-bridge.json`), the CLI discovers the bridge automatically (or you can pass `--url` / `--token` or `CONTEXTARIUM_URL` / `CONTEXTARIUM_TOKEN`).
 
 ### Watch a GitHub PR live
 
 ```sh
-node runtime/push.mjs pr                  # auto-detect current branch PR and poll every 15s
-node runtime/push.mjs pr 42 --once        # one-shot sync for PR #42
+npx -y contextarium pr                  # auto-detect current branch PR and poll every 15s
+npx -y contextarium pr 42 --once        # one-shot sync for PR #42
 ```
 
 ### Map your local git diff
 
 ```sh
-node runtime/push.mjs diff                # map uncommitted changes against HEAD
-node runtime/push.mjs diff main           # map changes against main
+npx -y contextarium diff                # map uncommitted changes against HEAD
+npx -y contextarium diff main           # map changes against main
 ```
 
 ### Run persistent `.bridge.json` CLI watchers
 
 ```sh
-node runtime/push.mjs bridge list
-node runtime/push.mjs bridge save my-watcher.bridge.json
-node runtime/push.mjs bridge run my-watcher
+npx -y contextarium bridge list
+npx -y contextarium bridge save my-watcher.bridge.json
+npx -y contextarium bridge run my-watcher
 ```
 
 ### Push panels, graphs, or camera commands
 
 ```sh
-node runtime/push.mjs inspect
-node runtime/push.mjs card --id notes --title "Status" --text "All checks green"
-node runtime/push.mjs graph data.json
-node runtime/push.mjs control focus notes
+npx -y contextarium inspect
+npx -y contextarium card --id notes --title "Status" --text "All checks green"
+npx -y contextarium graph data.json
+npx -y contextarium control focus notes
 ```
 
 ### Export & narrate playable HTML
@@ -86,7 +91,7 @@ node runtime/push.mjs control focus notes
 Export the live canvas to a standalone HTML file, then optionally embed synced neural MP3 voice narration (Python 3.10+ and `pip install edge-tts`, no `ffmpeg` required):
 
 ```sh
-node runtime/push.mjs export-html explainer.html
+npx -y contextarium export-html explainer.html
 python runtime/narrate.py explainer.html
 ```
 
