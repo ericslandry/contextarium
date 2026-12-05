@@ -1,6 +1,6 @@
 # Contextarium for CLI Agents & Terminal Tools
 
-Use Contextarium from terminal AI agents (**Antigravity CLI (`agy`)**, **Claude Code**, **Codex**, **Gemini CLI**, **GitHub Copilot CLI**) or drive a live canvas directly from shell scripts with zero AI calls.
+Use Contextarium from **Antigravity CLI (`agy`)**, **Claude Code**, **OpenAI Codex CLI**, **Gemini CLI**, **GitHub Copilot CLI**, or drive a live canvas directly from shell scripts with zero AI calls.
 
 ## 1. Terminal AI agents via MCP
 
@@ -14,7 +14,7 @@ Install the Contextarium plugin (MCP server + all 7 `/cx*` skills) in one comman
 npx -y contextarium setup-agy
 ```
 
-This writes `~/.gemini/config/plugins/contextarium/` (shared automatically across `agy` CLI, Antigravity IDE, and Antigravity App). If you only want the 5 MCP tools without `/cx*` skills, run:
+This writes `~/.gemini/config/plugins/contextarium/` (shared across `agy` CLI, Antigravity IDE, and Antigravity App). If you only want the 5 MCP tools without `/cx*` skills:
 
 ```sh
 agy mcp add contextarium npx -y contextarium
@@ -28,7 +28,23 @@ agy mcp add contextarium npx -y contextarium
 claude mcp add contextarium -- npx -y contextarium
 ```
 
-### Standard MCP JSON config (Codex, Gemini CLI, etc.)
+### OpenAI Codex CLI
+
+```sh
+codex mcp add contextarium -- npx -y contextarium
+```
+
+Verify with `codex mcp list` (stored in `~/.codex/config.toml`).
+
+### Google Gemini CLI
+
+```sh
+gemini mcp add -s user contextarium npx -y contextarium
+```
+
+*(Omit `-s user` for project-only `.gemini/settings.json` scope. Verify with `gemini mcp list`.)*
+
+### Any other MCP CLI (standard JSON config)
 
 ```json
 {
@@ -102,21 +118,16 @@ python runtime/narrate.py explainer.html
 
 ## Uninstall
 
-- **Antigravity (`agy` CLI, IDE, and App):**
-  ```sh
-  agy plugin uninstall contextarium       # removes ~/.gemini/config/plugins/contextarium/
-  agy mcp remove contextarium             # if added via `agy mcp add`
-  ```
-- **Claude Code:**
-  ```sh
-  claude mcp remove contextarium
-  ```
-- **GitHub Copilot CLI:**
-  ```sh
-  copilot plugin uninstall contextarium@contextarium
-  ```
-- **Other MCP clients:** Remove the `"contextarium"` entry from your client's `mcpServers` JSON config.
-- **Saved local data (optional):** Delete `~/.contextarium/` to remove saved named boards and bridge manifests.
+| CLI | Command |
+| :--- | :--- |
+| **Antigravity (`agy` CLI / IDE / App)** | `agy plugin uninstall contextarium` *(or `agy mcp remove contextarium` if added via `mcp add`)* |
+| **Claude Code** | `claude mcp remove contextarium` |
+| **OpenAI Codex CLI** | `codex mcp remove contextarium` |
+| **Google Gemini CLI** | `gemini mcp remove contextarium` |
+| **GitHub Copilot CLI** | `copilot plugin uninstall contextarium@contextarium` |
+| **Other MCP clients** | Remove `"contextarium"` from your client's `mcpServers` JSON config. |
+
+*(Optional: delete `~/.contextarium/` to remove saved named boards and bridge manifests.)*
 
 ## Security & Trust Model
 
