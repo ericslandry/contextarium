@@ -1,10 +1,24 @@
 # Contextarium for CLI Agents & Terminal Tools
 
-Use Contextarium from terminal AI agents (**Claude Code**, **Codex**, **Gemini CLI**, **GitHub Copilot CLI**) or drive a live canvas directly from shell scripts with zero AI calls.
+Use Contextarium from terminal AI agents (**Antigravity CLI (`agy`)**, **Claude Code**, **Codex**, **Gemini CLI**, **GitHub Copilot CLI**) or drive a live canvas directly from shell scripts with zero AI calls.
 
 ## 1. Terminal AI agents via MCP
 
 Register Contextarium's zero-dependency stdio MCP server (`runtime/mcp.mjs`) in your CLI agent. When an IDE canvas has its loopback bridge active, updates stream straight into that IDE tab. Otherwise, the MCP server opens a local `127.0.0.1` browser canvas automatically and returns the URL.
+
+### Antigravity CLI (`agy`)
+
+```sh
+agy mcp add contextarium node /absolute/path/to/contextarium/runtime/mcp.mjs
+```
+
+This writes to `~/.gemini/config/mcp_config.json` (shared with Antigravity IDE). Verify with `agy mcp list`. When running `agy` inside this repository, the bundled `/cx*` skills under `.agents/skills/` are auto-discovered (copy or link them into `~/.gemini/config/skills/` to use `/cx*` in any project).
+
+### Claude Code
+
+```sh
+claude mcp add contextarium -- node /absolute/path/to/contextarium/runtime/mcp.mjs
+```
 
 ### Standard MCP JSON config
 
@@ -17,12 +31,6 @@ Register Contextarium's zero-dependency stdio MCP server (`runtime/mcp.mjs`) in 
     }
   }
 }
-```
-
-### Claude Code
-
-```sh
-claude mcp add contextarium -- node /absolute/path/to/contextarium/runtime/mcp.mjs
 ```
 
 See [Open VSX & MCP Guide](MCP.md#exposed-mcp-tools) for the full list of exposed MCP tools (`inspect_workspace`, `commit_workspace`, `control_canvas`, `manage_boards`, `sync_pr`).

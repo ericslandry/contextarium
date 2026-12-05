@@ -14,7 +14,7 @@
 
 - [**Visual Studio Code**](vscode/README.md): Visual Studio Marketplace extension with `@contextarium` Copilot Chat commands and Agent Mode tools.
 - [**Open VSX IDEs**](docs/MCP.md): Antigravity, Cursor, Windsurf, and VSCodium via Open VSX and stdio MCP.
-- [**CLI Agents & Terminal Tools**](docs/CLI.md): Claude Code, Codex, Gemini CLI, Copilot CLI, and standalone zero-AI scripts.
+- [**CLI Agents & Terminal Tools**](docs/CLI.md): Antigravity CLI (`agy`), Claude Code, Codex, Gemini CLI, Copilot CLI, and standalone zero-AI scripts.
 - [**GitHub Copilot app**](docs/COPILOT-PLUGIN.md): Native Canvas plugin with one-click install links and `/cx*` skills.
 
 ## See it in action
