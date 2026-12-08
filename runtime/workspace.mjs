@@ -90,6 +90,22 @@ function validateScene(compositions) {
   if (totalSource > 2_000_000) throw new Error('Workspace source exceeds the document size limit');
 }
 
+function validateRegion(raw) {
+  if (raw == null) return null;
+  if (typeof raw !== 'object' || Array.isArray(raw)) throw new Error('Invalid beat region');
+  const x = number(raw.x, 'beat region x', 0, 0.95);
+  const y = number(raw.y, 'beat region y', 0, 0.95);
+  const width = number(raw.width, 'beat region width', 0.05, 1);
+  const height = number(raw.height, 'beat region height', 0.05, 1);
+  if (x + width > 1.001 || y + height > 1.001) throw new Error('Beat region exceeds panel bounds');
+  return {
+    x,
+    y,
+    width: Math.min(width, 1 - x),
+    height: Math.min(height, 1 - y),
+  };
+}
+
 function validateBeats(beats, compositions) {
   if (!Array.isArray(beats) || beats.length > maxBeats) throw new Error('Expected bounded beats array');
   return beats.map(entry => {
@@ -102,11 +118,20 @@ function validateBeats(beats, compositions) {
     if (!caption) throw new Error('Beat caption cannot be empty');
     const narration = entry.narration == null ? '' : text(entry.narration, 'beat narration', 600).trim();
     const choices = validateChoices(entry.choices, compositions);
+    const reveal = entry.reveal == null ? null : entry.reveal;
+    if (reveal !== null && (!Number.isInteger(reveal) || reveal < 1 || reveal > 24)) {
+      throw new Error('Invalid beat reveal step');
+    }
+    const focusSelector = entry.focusSelector == null ? '' : text(entry.focusSelector, 'beat focusSelector', 120).trim();
+    const region = validateRegion(entry.region);
     return {
       id,
       caption,
       ...(narration ? { narration } : {}),
       ...(choices ? { choices } : {}),
+      ...(reveal !== null ? { reveal } : {}),
+      ...(id !== null && focusSelector ? { focusSelector } : {}),
+      ...(id !== null && region ? { region } : {}),
     };
   });
 }

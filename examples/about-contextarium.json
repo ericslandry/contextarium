@@ -20,7 +20,7 @@
     {
       "id": "toolkit",
       "title": "The /cx* toolkit",
-      "x": 935,
+      "x": 1030,
       "y": 14,
       "width": 470,
       "height": 460,
@@ -35,8 +35,8 @@
     {
       "id": "live-feeds",
       "title": "Live PRs & local CLI bridges",
-      "x": 410,
-      "y": 555,
+      "x": 420,
+      "y": 650,
       "width": 565,
       "height": 330,
       "scale": 1,
@@ -50,8 +50,8 @@
     {
       "id": "export-card",
       "title": "Offline playable HTML & voice",
-      "x": 1030,
-      "y": 555,
+      "x": 1120,
+      "y": 650,
       "width": 375,
       "height": 330,
       "scale": 1,
@@ -65,8 +65,8 @@
     {
       "id": "architecture",
       "title": "Inside the engine (zoom in)",
-      "x": 74,
-      "y": 585,
+      "x": 60,
+      "y": 660,
       "width": 660,
       "height": 420,
       "scale": 0.32,

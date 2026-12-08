@@ -8,12 +8,12 @@ For shipped capabilities and current architecture, see [CHANGELOG.md](../CHANGEL
 - [x] **Fix Story Beat start / include first panel in beats:** Always include panel #1 in Story Beats and stop playback from jumping straight from Overview to panel #2 (both in `runtime/spatial.mjs` and authored walkthrough guidelines).
 - [x] **Fix or rethink panel hover `Pin` and `×` affordances:** Make `×` directly remove unpinned panels via an Origin-validated loopback endpoint (`POST /<rendererId>/remove`) and enforce `pinnedIds` across all hosts (`Workspace.commit`, GHCA, VS Code, MCP, `/api/commit`) with clear UI feedback (`Pin` → `Pinned`, `×` disabled when pinned).
 
-## Phase 2: Spatial Craft (*Who Holds the Loop* feel)
+## Phase 2: Spatial Craft (*Who Holds the Loop* feel) (Completed)
 
-- **Generous spatial spacing, non-grid layouts & legible link labels:** Spread panels further apart across the infinite canvas so link labels are never obscured by neighboring panels, and adapt spatial topology to the subject (linear rail, radial/circular loop, tree/DAG, or organic clusters) rather than defaulting to dense grids.
-- **Cardless architectural drafting plates (`.ct-plate`):** Add a cardless primitive (corner registration marks + bottom-right mono title block on open terrain instead of heavy outer boxes) so every stop has a distinct silhouette even at full-map zoom.
-- **Canvas atmosphere & flight physics:** Upgrade the backdrop and camera with an adaptive powers-of-4 drafting grid (`+` crosshairs), optional concentric orbital rings, velocity-streaked parallax dust, and logarithmic/scale-weighted camera flights.
-- **Progressive within-panel reveals & sub-framing:** Support optional progressive element reveals and sub-region camera punches during Story Beat playback, while keeping Contextarium's strengths (live interactive widgets, discrete stop stepping, semantic zoom, and CYOA branching).
+- [x] **Generous spatial spacing, non-grid layouts & legible link labels:** Spread panels further apart across the infinite canvas, place clickable `.world-link-pill` link labels clear of neighboring panels and sibling labels, and document 140–240px spacing + subject-adapted spatial topologies in `runtime/AUTHORING.md`.
+- [x] **Cardless architectural drafting plates (`.ct-plate`):** Add a cardless primitive (`data-plate` / `.ct-plate-block` with corner L-bracket registration marks and cardless focus styling on open terrain) so landmarks keep distinct silhouettes even at full-map zoom.
+- [x] **Canvas atmosphere & flight physics:** Upgrade `runtime/environment.mjs` with an adaptive powers-of-4 drafting grid (`+` crosshairs), world-anchored toggleable concentric orbital rings (`#orbital-rings`), velocity-streaked parallax dust, and logarithmic/scale-weighted camera flights.
+- [x] **Progressive within-panel reveals & sub-framing:** Support optional `reveal` (`[data-reveal]` faint ghosting during Story Beats), `focusSelector`, and normalized `region` sub-region camera punches across `workspace.mjs`, `spatial.mjs`, `mcp.mjs`, `extension.mjs`, and `AUTHORING.md`.
 
 ## Phase 3: Reliability, Performance & Security
 

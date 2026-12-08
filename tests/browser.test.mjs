@@ -100,6 +100,15 @@ test('browser renders both scenes, publishes without stealing the camera, and cl
       await eventually(() => evaluate("document.querySelector('.relay-board').getBoundingClientRect().width > 400"), 'fit after initially hidden viewport');
       assert.equal(await evaluate("document.querySelectorAll('iframe').length"), 0);
       assert.equal(await evaluate("getComputedStyle(document.querySelector('.relay-board')).backgroundColor"), 'rgba(0, 0, 0, 0)');
+      assert.equal(await evaluate("document.querySelector('.relay-board').classList.contains('ct-plate')"), true);
+      assert.equal(await evaluate("document.querySelector('.relay-board').dataset.plate"), 'PLATE 01 · EXECUTION LOOP');
+      assert.notEqual(await evaluate("getComputedStyle(document.querySelector('.relay-board')).backgroundImage"), 'none');
+      assert.equal(await evaluate("document.querySelectorAll('#world-links .world-link-pill').length"), 3);
+      assert.equal(await evaluate("document.querySelector('#orbital-rings').getAttribute('aria-pressed')"), 'true');
+      await evaluate("document.querySelector('#orbital-rings').click()");
+      assert.equal(await evaluate("document.querySelector('#orbital-rings').getAttribute('aria-pressed')"), 'false');
+      await evaluate("document.querySelector('#orbital-rings').click()");
+      assert.equal(await evaluate("document.querySelector('#orbital-rings').getAttribute('aria-pressed')"), 'true');
       assert.equal(await evaluate("getComputedStyle(document.querySelector('.lab')).backgroundColor"), 'rgb(239, 231, 214)');
       assert.equal(await evaluate("document.querySelector('#surface-relay svg').ownerDocument === document"), true);
       assert.equal(await evaluate("document.querySelector('#viewport').getBoundingClientRect().bottom === innerHeight"), true);
@@ -123,6 +132,7 @@ test('browser renders both scenes, publishes without stealing the camera, and cl
       await evaluate("document.querySelector('#beat-next').click()");
       assert.equal(await evaluate("document.querySelector('#beat-index').textContent"), '2 / 6');
       assert.equal(await evaluate("document.querySelector('#jump').value"), 'relay');
+      assert.equal(await evaluate("getComputedStyle(document.querySelector('#surface-relay')).outlineStyle"), 'none');
       const navPos1 = await evaluate("['beat-prev','beat-play','beat-next'].map(id => document.getElementById(id).getBoundingClientRect().x)");
       await evaluate("document.querySelector('#beat-next').click()");
       assert.equal(await evaluate("document.querySelector('#beat-index').textContent"), '3 / 6');
@@ -252,6 +262,7 @@ test('browser renders both scenes, publishes without stealing the camera, and cl
       await evaluate("document.querySelector('#beat-next').click()");
       assert.equal(await evaluate("document.querySelector('#beat-index').textContent"), '2 / 6');
       assert.equal(await evaluate("document.querySelector('#jump').value"), 'relay');
+      assert.equal(await evaluate("getComputedStyle(document.querySelector('#surface-relay')).outlineStyle"), 'none');
       await evaluate("document.querySelector('#beat-next').click()");
       assert.equal(await evaluate("document.querySelector('#beat-index').textContent"), '3 / 6');
       assert.equal(await evaluate("document.querySelector('#jump').value"), 'sensor-detail');
@@ -264,7 +275,7 @@ test('browser renders both scenes, publishes without stealing the camera, and cl
       assert.equal(await evaluate("document.querySelector('#jump').value"), 'demo-update');
       await evaluate("document.querySelector('.inline-jump[data-focus=\"buffer\"]').click()");
       assert.equal(await evaluate("document.querySelector('#jump').value"), 'buffer');
-      await evaluate("document.querySelector('.world-link[data-to=\"verified\"] .world-link-label').dispatchEvent(new MouseEvent('click', { bubbles: true }))");
+      await evaluate("document.querySelector('.world-link[data-to=\"verified\"] .world-link-pill').dispatchEvent(new MouseEvent('click', { bubbles: true }))");
       assert.equal(await evaluate("document.querySelector('#jump').value"), 'verified');
       await evaluate("document.querySelector('.world-link[data-to=\"verified\"] .world-link-dot[data-endpoint=\"to\"]').dispatchEvent(new MouseEvent('click', { bubbles: true }))");
       assert.equal(await evaluate("document.querySelector('#jump').value"), 'relay');
@@ -277,10 +288,10 @@ test('browser renders both scenes, publishes without stealing the camera, and cl
 
       // Import trusted synthetic code and verify mount and teardown in the actual document.
       await evaluate("window.cleanupCount = 0");
-      const importDocument = async (compositions, generation, revision) => evaluate(`fetch('import', {
+      const importDocument = async (compositions, generation, revision, extra = {}) => evaluate(`fetch('import', {
         method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({
           base: {generation:${generation},revision:${revision}},
-          document:{format:'contextarium-workspace',version:1,compositions:${JSON.stringify(compositions)}}
+          document:{format:'contextarium-workspace',version:1,compositions:${JSON.stringify(compositions)},...${JSON.stringify(extra)}}
         })}).then(response=>response.status)`);
       const teardown = {
         id: 'teardown', title: 'Lifecycle', x: 0, y: 0, width: 340, height: 200, z: -10,
@@ -342,7 +353,34 @@ test('browser renders both scenes, publishes without stealing the camera, and cl
       })`);
       assert.equal(metrics.samples, 79);
       console.log('Narrow direct-rendering zoom sample:', metrics);
-      assert.equal(await importDocument([], 2, 0), 200);
+      // Verify progressive within-panel reveals and sub-region camera punches.
+      await resize(1280, 800);
+      const revealPanel = {
+        id: 'reveal-card', title: 'Staged Architecture', x: 0, y: 0, width: 900, height: 500,
+        html: '<section class="ct-plate" data-plate="PLATE 02"><div class="r1" data-reveal="1" style="width:260px;height:140px">Step 1</div><div class="r2" data-reveal="2" style="width:260px;height:140px">Step 2</div></section>',
+      };
+      assert.equal(await importDocument([revealPanel], 2, 0, {
+        beats: [
+          { id: 'reveal-card', caption: 'Full panel' },
+          { id: 'reveal-card', caption: 'Step 1 only', reveal: 1, focusSelector: '.r1' },
+          { id: 'reveal-card', caption: 'Step 2 region', reveal: 2, region: { x: 0.05, y: 0.3, width: 0.4, height: 0.35 } },
+        ],
+      }), 200);
+      await eventually(() => present('#surface-reveal-card'), 'reveal panel mounted');
+      await evaluate("document.querySelector('#beat-next').click()");
+      const fullZoom = await evaluate("new DOMMatrix(getComputedStyle(document.querySelector('#world')).transform).a");
+      await evaluate("document.querySelector('#beat-next').click()");
+      assert.equal(await evaluate("document.querySelector('#surface-reveal-card').dataset.revealActive"), 'true');
+      assert.equal(await evaluate("document.querySelector('#surface-reveal-card .r1').dataset.revealed"), 'true');
+      assert.equal(await evaluate("document.querySelector('#surface-reveal-card .r2').dataset.revealed"), 'false');
+      await eventually(() => evaluate("Math.abs(parseFloat(getComputedStyle(document.querySelector('#surface-reveal-card .r2')).opacity) - 0.12) < 0.05"), 'unrevealed element faintly ghosted');
+      await eventually(() => evaluate(`new DOMMatrix(getComputedStyle(document.querySelector('#world')).transform).a > ${fullZoom} * 1.15`), 'focusSelector zooms closer than full panel');
+      await evaluate("document.querySelector('#beat-next').click()");
+      assert.equal(await evaluate("document.querySelector('#surface-reveal-card .r2').dataset.revealed"), 'true');
+      await eventually(() => evaluate("parseFloat(getComputedStyle(document.querySelector('#surface-reveal-card .r2')).opacity) > 0.95"), 'step 2 revealed');
+      await evaluate("document.querySelector('#overview').click()");
+      assert.equal(await evaluate("Boolean(document.querySelector('#surface-reveal-card').dataset.revealActive)"), false);
+      assert.equal(await importDocument([], 3, 0), 200);
       await eventually(() => present('#empty:not([hidden])'), 'empty workspace guidance');
       await eventually(() => present('#activity[data-kind="idle"]'), 'import notice expires');
       await screenshot('empty-workspace');
@@ -354,7 +392,7 @@ test('browser renders both scenes, publishes without stealing the camera, and cl
         return first && Math.abs((first.left + first.right) / 2 - innerWidth / 2) < 1;
       })()`), 'first composition fits the untouched overview');
       assert.equal(await present('#empty[hidden]'), true);
-      assert.equal(await importDocument([], 3, 1), 200);
+      assert.equal(await importDocument([], 4, 1), 200);
       await eventually(() => present('#empty:not([hidden])'), 'reset to an empty workspace');
       const reset = await transform();
       await dragMouse({ x: 35, y: 500, end: 125 });

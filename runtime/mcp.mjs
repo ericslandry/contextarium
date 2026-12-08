@@ -119,6 +119,17 @@ export const MCP_TOOLS = [
               targetId: { type: ['string', 'null'] },
               caption: { type: 'string' },
               narration: { type: ['string', 'null'] },
+              reveal: { type: ['integer', 'null'] },
+              focusSelector: { type: ['string', 'null'] },
+              region: {
+                type: ['object', 'null'],
+                properties: {
+                  x: { type: 'number' },
+                  y: { type: 'number' },
+                  width: { type: 'number' },
+                  height: { type: 'number' },
+                },
+              },
               choices: {
                 type: ['array', 'null'],
                 items: {

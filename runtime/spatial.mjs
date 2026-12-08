@@ -63,6 +63,7 @@ let selected = null;
 let activeSelection = null;
 let lastReportedDiagCount = 0;
 let follow = true;
+let orbitalRings = true;
 let epoch = 0;
 let overviewMode = true;
 let camera = { x: 0, y: 0, zoom: 1 };
@@ -296,6 +297,19 @@ function updateOffscreenBeacon(width, height) {
   beacon.hidden = false;
 }
 
+function sceneAnchor() {
+  let sx = 0;
+  let sy = 0;
+  let count = 0;
+  for (const item of items.values()) {
+    if (item.opacity <= 0) continue;
+    sx += item.x + (item.width * item.scale) / 2;
+    sy += item.y + (effectiveHeight(item) * item.scale) / 2;
+    count++;
+  }
+  return count ? { x: sx / count, y: sy / count } : { x: 0, y: 0 };
+}
+
 function draw() {
   pendingDraw = 0;
   const { width, height } = viewport.getBoundingClientRect();
@@ -307,7 +321,10 @@ function draw() {
     if (item) updateLod(entry, item);
   }
   updateOffscreenBeacon(width, height);
-  drawBackdrop(camera, width, height, x, y, Boolean(animation), motion.matches, ambientPhase);
+  drawBackdrop(camera, width, height, x, y, Boolean(animation), motion.matches, ambientPhase, {
+    rings: orbitalRings,
+    anchor: sceneAnchor(),
+  });
 }
 
 function redraw() {
@@ -412,6 +429,14 @@ function syncFollowButton() {
   button.setAttribute('aria-pressed', String(follow));
   const state = button.querySelector('.toggle-state');
   if (state) state.textContent = follow ? 'On' : 'Off';
+}
+
+function syncOrbitalRingsButton() {
+  const button = byId('orbital-rings');
+  if (!button) return;
+  button.setAttribute('aria-pressed', String(orbitalRings));
+  const state = button.querySelector('.toggle-state');
+  if (state) state.textContent = orbitalRings ? 'On' : 'Off';
 }
 
 function panelNarrationSlot(panelId) {
@@ -674,7 +699,8 @@ function syncAudioClock() {
     const targetBeat = beats[active];
     beatIndex = active;
     if (targetBeat.id === null) overview(false, true);
-    else focus(targetBeat.id, false);
+    else focus(targetBeat.id, false, null, targetBeat);
+    applyBeatReveal(targetBeat);
     beatDetached = false;
     updateStory();
     syncPanelNarratingBadge();
@@ -758,7 +784,8 @@ function startNarratedPlayback(startIndex) {
   activePanelPlayback = null;
   beatIndex = startIndex;
   if (targetBeat.id === null) overview(true, true);
-  else focus(targetBeat.id, true);
+  else focus(targetBeat.id, true, null, targetBeat);
+  applyBeatReveal(targetBeat);
   beatDetached = false;
   playing = true;
   beatPlay.setAttribute('aria-pressed', 'true');
@@ -854,7 +881,8 @@ function startSpeechBeat(index) {
   const wasSpeaking = Boolean(activeUtterance || window.speechSynthesis.speaking || window.speechSynthesis.pending);
   beatIndex = index;
   if (beat.id === null) overview(true, true);
-  else focus(beat.id, true);
+  else focus(beat.id, true, null, beat);
+  applyBeatReveal(beat);
   clearTimeout(playTimer);
   playTimer = 0;
   stopSpeech();
@@ -954,7 +982,8 @@ function goToBeat(index, { keepPlaying = false } = {}) {
   }
   const onArrive = keepPlaying ? () => { if (playing) scheduleBeatAdvance(beat); } : null;
   if (beat.id === null) overview(false, true, onArrive);
-  else focus(beat.id, false, onArrive);
+  else focus(beat.id, false, onArrive, beat);
+  applyBeatReveal(beat);
   beatDetached = false;
   updateStory();
   syncPanelNarratingBadge();
@@ -1028,6 +1057,28 @@ const worldLinks = svgEl('svg', { id: 'world-links', 'aria-hidden': 'true' });
 
 function renderLinks() {
   const nodes = [];
+  const panelBoxes = [];
+  for (const item of items.values()) {
+    if (item.opacity <= 0) continue;
+    const s = item.scale || 1;
+    panelBoxes.push({
+      id: item.id,
+      left: item.x - 10,
+      top: item.y - 10,
+      right: item.x + item.width * s + 10,
+      bottom: item.y + effectiveHeight(item) * s + 10,
+    });
+  }
+  const boxesClear = (cx, cy, w, h) => {
+    const l = cx - w / 2;
+    const r = cx + w / 2;
+    const t = cy - h / 2;
+    const b = cy + h / 2;
+    for (const box of panelBoxes) {
+      if (r > box.left && l < box.right && b > box.top && t < box.bottom) return false;
+    }
+    return true;
+  };
   for (const link of links) {
     const a = items.get(link.from);
     const b = items.get(link.to);
@@ -1092,14 +1143,55 @@ function renderLinks() {
       toDot,
     );
     if (link.label) {
-      const mx = (x1 + 3 * cx1 + 3 * cx2 + x2) / 8;
-      const my = (y1 + 3 * cy1 + 3 * cy2 + y2) / 8;
+      const bezierPt = t => {
+        const u = 1 - t;
+        return {
+          x: u * u * u * x1 + 3 * u * u * t * cx1 + 3 * u * t * t * cx2 + t * t * t * x2,
+          y: u * u * u * y1 + 3 * u * u * t * cy1 + 3 * u * t * t * cy2 + t * t * t * y2,
+          tx: 3 * u * u * (cx1 - x1) + 6 * u * t * (cx2 - cx1) + 3 * t * t * (x2 - cx2),
+          ty: 3 * u * u * (cy1 - y1) + 6 * u * t * (cy2 - cy1) + 3 * t * t * (y2 - cy2),
+        };
+      };
+      const pillW = Math.max(48, link.label.length * 8 + 20);
+      const pillH = 24;
+      const mid = bezierPt(0.5);
+      let lx = mid.x;
+      let ly = mid.y;
+      if (!boxesClear(lx, ly, pillW, pillH)) {
+        outer: for (const t of [0.5, 0.36, 0.64, 0.25, 0.75]) {
+          const p = bezierPt(t);
+          const len = Math.max(1, Math.hypot(p.tx, p.ty));
+          const nx = -p.ty / len;
+          const ny = p.tx / len;
+          for (const offset of [0, 24, -24, 44, -44]) {
+            const cx = p.x + nx * offset;
+            const cy = p.y + ny * offset;
+            if (boxesClear(cx, cy, pillW, pillH)) {
+              lx = cx;
+              ly = cy;
+              break outer;
+            }
+          }
+        }
+      }
+      panelBoxes.push({
+        id: null,
+        left: lx - pillW / 2 - 6,
+        top: ly - pillH / 2 - 6,
+        right: lx + pillW / 2 + 6,
+        bottom: ly + pillH / 2 + 6,
+      });
+      const pill = svgEl('rect', {
+        class: 'world-link-pill',
+        x: lx - pillW / 2, y: ly - pillH / 2,
+        width: pillW, height: pillH, rx: 11,
+      });
       const label = svgEl('text', {
-        x: mx, y: my, class: 'world-link-label', role: 'button', tabindex: '0',
+        x: lx, y: ly, class: 'world-link-label', role: 'button', tabindex: '0',
         'aria-label': `Follow link "${link.label}" between ${a.title} and ${b.title}`,
       });
       label.textContent = link.label;
-      group.append(label);
+      group.append(pill, label);
     }
     nodes.push(group);
   }
@@ -1150,8 +1242,81 @@ function updateCompositionControls() {
   return firstContent;
 }
 
+function clearBeatReveals() {
+  for (const entry of mounted.values()) {
+    delete entry.node.dataset.revealActive;
+    for (const el of entry.root.querySelectorAll('[data-reveal]')) {
+      delete el.dataset.revealed;
+    }
+  }
+}
+
+function applyBeatReveal(beat) {
+  clearBeatReveals();
+  if (!beat || !beat.id || !Number.isInteger(beat.reveal)) return;
+  const entry = mounted.get(beat.id);
+  if (!entry) return;
+  const nodes = entry.root.querySelectorAll('[data-reveal]');
+  if (!nodes.length) return;
+  entry.node.dataset.revealActive = 'true';
+  for (const el of nodes) {
+    const step = Number(el.dataset.reveal);
+    el.dataset.revealed = String(!Number.isFinite(step) || step <= beat.reveal);
+  }
+}
+
+function fitSubregion(item, beat) {
+  const fullTarget = fit([item]);
+  const capTarget = subTarget => {
+    const cappedZoom = Math.min(subTarget.zoom, Math.max(fullTarget.zoom * 2.8, 2.5));
+    if (cappedZoom >= subTarget.zoom) return subTarget;
+    const centerY = subTarget.y + (chromeInset - storyInset) / (2 * subTarget.zoom);
+    return { x: subTarget.x, y: centerY - (chromeInset - storyInset) / (2 * cappedZoom), zoom: cappedZoom };
+  };
+  const entry = mounted.get(item.id);
+  if (beat?.focusSelector && entry) {
+    try {
+      const el = entry.root.querySelector(beat.focusSelector);
+      if (el) {
+        const totalScale = Math.max(0.001, (item.scale || 1) * camera.zoom);
+        const nodeRect = entry.node.getBoundingClientRect();
+        const elRect = el.getBoundingClientRect();
+        const localX = (elRect.left - nodeRect.left) / totalScale;
+        const localY = (elRect.top - nodeRect.top) / totalScale;
+        const localW = elRect.width / totalScale;
+        const localH = elRect.height / totalScale;
+        if (localW > 4 && localH > 4) {
+          return capTarget(fit([{
+            x: item.x + localX * item.scale,
+            y: item.y + localY * item.scale,
+            width: localW,
+            height: localH,
+            scale: item.scale,
+            opacity: item.opacity,
+          }]));
+        }
+      }
+    } catch {}
+  }
+  if (beat?.region) {
+    const h = effectiveHeight(item);
+    return capTarget(fit([{
+      x: item.x + beat.region.x * item.width * item.scale,
+      y: item.y + beat.region.y * h * item.scale,
+      width: beat.region.width * item.width,
+      height: beat.region.height * h,
+      scale: item.scale,
+      opacity: item.opacity,
+    }]));
+  }
+  return fullTarget;
+}
+
 function overview(manual = true, animate = true, onArrive = null) {
-  if (manual) takeControl();
+  if (manual) {
+    takeControl();
+    clearBeatReveals();
+  }
   overviewMode = true;
   select(null);
   if (viewport.clientWidth < 32 || viewport.clientHeight < 32) return;
@@ -1166,7 +1331,7 @@ function overview(manual = true, animate = true, onArrive = null) {
   }
 }
 
-function focus(id, manual, onArrive = null) {
+function focus(id, manual, onArrive = null, beat = null) {
   const item = items.get(id);
   if (!item || item.opacity === 0) return;
   if (id === activityTarget) {
@@ -1174,10 +1339,13 @@ function focus(id, manual, onArrive = null) {
     showActivity('', 'idle');
   }
   if (id === offscreenTarget) clearOffscreenBeacon();
-  if (manual) takeControl();
+  if (manual) {
+    takeControl();
+    clearBeatReveals();
+  }
   overviewMode = false;
   select(id);
-  fly(fit([item]), true, onArrive);
+  fly(beat ? fitSubregion(item, beat) : fit([item]), true, onArrive);
 }
 
 function unwrapRedundantScope(css, scopeId, itemId) {
@@ -1556,6 +1724,7 @@ function reconcile(snapshot) {
   for (const id of items.keys()) if (!incoming.has(id)) remove(id);
   if (changedGeneration) {
     stopAnimation();
+    clearBeatReveals();
     for (const id of [...items.keys()]) remove(id);
     activeSelection = null;
     bus.clear();
@@ -1707,7 +1876,7 @@ function travelHistory(step) {
 }
 
 const interactive = 'button,input,select,textarea,label,a[href],summary,[contenteditable]:not([contenteditable="false"]),' +
-  '[role="button"],[role="link"],[tabindex],[data-focus],[data-select],.world-link-dot,.world-link-hit,.world-link-label,[data-native-scroll],[data-no-pan]';
+  '[role="button"],[role="link"],[tabindex],[data-focus],[data-select],.world-link-dot,.world-link-hit,.world-link-pill,.world-link-label,[data-native-scroll],[data-no-pan]';
 const isInteractive = target => {
   const element = target instanceof Element ? target.closest(interactive) : null;
   return element && element !== viewport;
@@ -1787,6 +1956,7 @@ function endGesture(event) {
     drag = undefined;
     pinch = undefined;
     viewport.classList.remove('panning');
+    redraw();
     record();
     report();
   }
@@ -1971,6 +2141,14 @@ byId('follow').onclick = () => {
   syncFollowButton();
   report();
 };
+if (byId('orbital-rings')) {
+  byId('orbital-rings').onclick = () => {
+    orbitalRings = !orbitalRings;
+    syncOrbitalRingsButton();
+    redraw();
+  };
+  syncOrbitalRingsButton();
+}
 const menu = byId('menu');
 const closeMenu = () => { menu.open = false; };
 const quickJump = byId('quick-jump');

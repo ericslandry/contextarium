@@ -11,6 +11,7 @@ import { Coordinator, isVisualArtifact, sanitizeCandidate } from '../runtime/coo
 import { observeForeground } from '../runtime/foreground.mjs';
 import { startWorkspaceServer } from '../runtime/server.mjs';
 import { exportStandaloneHtml } from '../runtime/export-html.mjs';
+import { interpolateCamera, planFlight } from '../runtime/environment.mjs';
 import { apiRequest, assertLoopbackUrl, buildGitDiffCandidate, buildPrCandidate, ghApiGet, parsePrTarget, resolvePrTarget, watchPr } from '../runtime/push.mjs';
 
 const card = (id, props = {}) => ({ id, title: id, x: 0, y: 0, width: 200, height: 120, html: '<h1>' + id + '</h1>', ...props });
@@ -985,4 +986,49 @@ test('per-panel narration and explicit branching choices validate, sanitize, and
   assert.match(html, /function presentChoices\(/);
   assert.match(html, /function playPanel\(/);
   assert.match(html, /"panels":\{"hub":\{"start":0,"end":2\}/);
+});
+
+test('environment.mjs planFlight and interpolateCamera compute scale-weighted flights', () => {
+  const shortHop = planFlight({ x: 0, y: 0, zoom: 1 }, { x: 120, y: 40, zoom: 1 });
+  assert.equal(shortHop.arc, 0);
+  assert.ok(shortHop.duration >= 500 && shortHop.duration <= 900);
+
+  const deepZoom = planFlight({ x: 0, y: 0, zoom: 0.4 }, { x: 2400, y: 1200, zoom: 3.2 });
+  assert.ok(deepZoom.arc > 0.2);
+  assert.ok(deepZoom.duration > shortHop.duration);
+
+  const mid = interpolateCamera({ x: 0, y: 0, zoom: 0.5 }, { x: 1000, y: 0, zoom: 2.5 }, 0.5, deepZoom.arc, 0.002);
+  assert.ok(mid.x > 500 && mid.x < 1000, 'inverse-zoom weighting leads position smoothly toward zoomed-in target: ' + mid.x);
+  assert.ok(mid.zoom < Math.exp((Math.log(0.5) + Math.log(2.5)) / 2), 'arc dips zoom slightly at midpoint');
+
+  const end = interpolateCamera({ x: 0, y: 0, zoom: 0.5 }, { x: 1000, y: 0, zoom: 2.5 }, 1, deepZoom.arc, 0.002);
+  assert.equal(end.x, 1000);
+  assert.ok(Math.abs(end.zoom - 2.5) < 1e-6);
+});
+
+test('Workspace.commit validates optional beat reveal, focusSelector, and region fields', () => {
+  const ws = new Workspace('beat-subframe');
+  const ok = ws.commit(ws.ticket(), {
+    upsert: [card('diagram', { width: 800, height: 500 })],
+    remove: [],
+    beats: [
+      { id: 'diagram', caption: 'Step 1', reveal: 1, focusSelector: '.step-a' },
+      { id: 'diagram', caption: 'Step 2', reveal: 2, region: { x: 0.1, y: 0.2, width: 0.4, height: 0.5 } },
+    ],
+  });
+  assert.equal(ok.status, 'committed');
+  const exported = ws.export();
+  assert.equal(exported.beats[0].reveal, 1);
+  assert.equal(exported.beats[0].focusSelector, '.step-a');
+  assert.deepEqual(exported.beats[1].region, { x: 0.1, y: 0.2, width: 0.4, height: 0.5 });
+
+  assert.throws(() => ws.commit(ws.ticket(), {
+    upsert: [], remove: [],
+    beats: [{ id: 'diagram', caption: 'Bad reveal', reveal: 0 }],
+  }), /Invalid beat reveal/);
+
+  assert.throws(() => ws.commit(ws.ticket(), {
+    upsert: [], remove: [],
+    beats: [{ id: 'diagram', caption: 'Bad region', region: { x: 0.8, y: 0, width: 0.5, height: 0.5 } }],
+  }), /exceeds panel bounds/);
 });

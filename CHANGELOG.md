@@ -2,6 +2,13 @@
 
 All notable changes to Contextarium (both the GitHub Copilot app plugin and the Visual Studio Code extension) are documented here. Each `v*` release automatically publishes its matching section to [GitHub Releases](https://github.com/ericslandry/contextarium/releases).
 
+## 0.5.41
+
+- **Stable top-bar navigation & Story Beat start (`Phase 1`):** Moved `Prev / Play / Next / Mute` into fixed `#beat-controls` positions in `#canvas-controls` immediately before the unified `#jump` dropdown (`Overview`, `Panels`, `Story Beats`), kept a compact 2-line bottom caption pill (`#story`), stopped `Play` from skipping Beat `0`, and ensured panel #1 is always included in Story Beats and `/cx-brief` guidelines.
+- **Direct panel removal (`×`) & cross-host `Pin` (`Phase 1`):** Clicking `×` now removes unpinned panels immediately via Origin-validated `POST /<rendererId>/remove`, while `Pin` (`Pin` → `Pinned`, disabling `×`) is enforced uniformly in `Workspace.commit()` across GHCA, VS Code, MCP, and `/api/commit`.
+- **Spatial Craft & drafting atmosphere (`Phase 2`):** Upgraded `runtime/environment.mjs` with an adaptive powers-of-4 `+` crosshair drafting backdrop, world-anchored toggleable concentric orbital rings (`#orbital-rings`), velocity-streaked parallax dust, and scale-weighted inverse-zoom camera flights.
+- **Cardless plates, legible links & progressive beat reveals (`Phase 2`):** Added cardless `.ct-plate` architectural drafting plates (`data-plate`, `.ct-plate-block`), collision-aware clickable `.world-link-pill` labels, generous inter-panel spacing, and optional Story Beat `reveal` (`[data-reveal]`), `focusSelector`, and `region` sub-region camera punches.
+
 ## 0.5.40
 
 - **Fix `npx` symlink/Windows entrypoint detection:** Replaced raw `import.meta.url === pathToFileURL(process.argv[1]).href` checks in `bin/contextarium.mjs`, `runtime/mcp.mjs`, and `runtime/push.mjs` with symlink- and Windows-case-safe `realpathSync` matching so `npx -y contextarium setup-agy` (and all CLI/MCP commands) execute reliably on Windows, macOS, and Linux.

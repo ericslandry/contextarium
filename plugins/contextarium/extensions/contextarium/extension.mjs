@@ -45,11 +45,24 @@ const schema = {
       items: {
         type: 'object',
         additionalProperties: false,
-        required: ['id', 'caption', 'narration'],
+        required: ['id', 'caption', 'narration', 'reveal', 'focusSelector', 'region'],
         properties: {
           id: { type: ['string', 'null'] },
           caption: { type: 'string' },
           narration: { type: ['string', 'null'] },
+          reveal: { type: ['integer', 'null'] },
+          focusSelector: { type: ['string', 'null'] },
+          region: {
+            type: ['object', 'null'],
+            additionalProperties: false,
+            required: ['x', 'y', 'width', 'height'],
+            properties: {
+              x: { type: 'number' },
+              y: { type: 'number' },
+              width: { type: 'number' },
+              height: { type: 'number' },
+            },
+          },
         },
       },
     },

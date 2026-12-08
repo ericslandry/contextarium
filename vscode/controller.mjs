@@ -97,7 +97,7 @@ export function buildChatCompositionPrompt({
     '  "remove": [],',
     '  "removeIfPresent": [],',
     '  "focusId": "<composition-id-or-null>",',
-    '  "beats": [{ "id": "<existing-or-upserted-id-or-null>", "caption": "...", "narration": "..." }] | null,',
+    '  "beats": [{ "id": "<existing-or-upserted-id-or-null>", "caption": "...", "narration": "...", "reveal": 1, "focusSelector": ".step", "region": { "x": 0, "y": 0, "width": 0.5, "height": 0.5 } }] | null,',
     '  "links": [{ "from": "<id>", "to": "<id>", "label": "..." }] | null,',
     '  "summary": "One concise sentence describing what was added or updated."',
     '}',
