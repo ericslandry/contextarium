@@ -335,13 +335,11 @@ export async function startWorkspaceServer({ workspace, activity, onImport, onPr
         if (!view.presentation || value.epoch >= view.presentation.epoch) {
           const { x, y, zoom, width, height, selection, epoch, follow } = value;
           const pinnedIds = sanitizeIdList(value.pinnedIds);
-          const dismissedIds = sanitizeIdList(value.dismissedIds);
           view.presentation = {
             x, y, zoom, width, height,
             selection: selection?.slice(0, 80) ?? null,
             epoch, follow, rendererId,
             ...(pinnedIds.length ? { pinnedIds } : {}),
-            ...(dismissedIds.length ? { dismissedIds } : {}),
           };
           latestPresentation = view.presentation;
           if (value.diagnostics !== undefined) latestDiagnostics = sanitizeDiagnostics(value.diagnostics);
@@ -356,6 +354,26 @@ export async function startWorkspaceServer({ workspace, activity, onImport, onPr
           latestDiagnostics = [];
           onImport();
         }
+        return json(response, result.status === 'stale' ? 409 : 200, result);
+      }
+      if (route === 'remove') {
+        const body = await requestJson(request);
+        const id = typeof body.id === 'string' ? body.id.trim() : '';
+        if (!id) return json(response, 400, { error: 'Expected composition ID' });
+        const ticket = workspace.ticket();
+        if (body.base?.generation !== undefined && body.base.generation !== ticket.generation) {
+          return json(response, 409, { status: 'stale', error: 'Workspace generation changed' });
+        }
+        const pinned = new Set([
+          ...(view.presentation?.pinnedIds ?? []),
+          ...(latestPresentation?.pinnedIds ?? []),
+        ]);
+        if (pinned.has(id)) {
+          return json(response, 409, { status: 'pinned', error: 'Unpin panel before removing it' });
+        }
+        const result = workspace.commit(ticket, { upsert: [], remove: [id] }, latestPresentation, {
+          ignoreMissingRemovals: true,
+        });
         return json(response, result.status === 'stale' ? 409 : 200, result);
       }
       if (route === 'demo' && demo) {

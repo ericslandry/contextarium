@@ -13,6 +13,7 @@ const beaconArrow = byId('beacon-arrow');
 const beaconLabel = byId('beacon-label');
 const storyChoices = byId('story-choices');
 const story = byId('story');
+const beatControls = byId('beat-controls');
 const beatPlay = byId('beat-play');
 const beatMute = byId('beat-mute');
 const beatPrev = byId('beat-prev');
@@ -30,7 +31,6 @@ const drawBackdrop = createBackdrop(byId('backdrop'));
 const items = new Map();
 const mounted = new Map();
 const pinnedIds = new Set();
-const dismissedIds = new Set();
 const bus = new Map();
 const scriptErrors = new Map();
 const cssErrors = new Map();
@@ -403,7 +403,6 @@ function report() {
       follow,
       diagnostics,
       pinnedIds: [...pinnedIds],
-      dismissedIds: [...dismissedIds],
     }).catch(() => {});
   }, 70);
 }
@@ -801,6 +800,7 @@ function takeControl() {
 function updateStory() {
   const visible = beats.length > 0;
   story.hidden = !visible;
+  beatControls.hidden = !visible;
   viewport.classList.toggle('has-story', visible);
   storyInset = visible ? Math.min((story.offsetHeight || 42) + 22, viewport.clientHeight / 3) : 0;
   if (!visible) {
@@ -837,6 +837,7 @@ function setBeats(nextBeats, reset = false) {
     }
   }
   updateStory();
+  updateCompositionControls();
   for (const [id, entry] of mounted) {
     if (entry.narrationBtn) entry.narrationBtn.hidden = !panelHasNarration(id);
   }
@@ -1120,12 +1121,29 @@ function select(id) {
 
 function updateCompositionControls() {
   const jump = byId('jump');
-  const options = [new Option('Focus…', '')];
-  for (const item of items.values()) if (item.opacity > 0) options.push(new Option(item.title, item.id));
-  jump.replaceChildren(...options);
+  const visibleItems = [...items.values()].filter(item => item.opacity > 0);
+  const hasContent = visibleItems.length > 0;
+  const nodes = [new Option(hasContent ? 'Overview' : 'Focus…', '')];
+  if (hasContent) {
+    const panelGroup = document.createElement('optgroup');
+    panelGroup.label = 'Panels';
+    for (const item of visibleItems) panelGroup.append(new Option(item.title, item.id));
+    nodes.push(panelGroup);
+  }
+  if (beats.length > 0) {
+    const beatGroup = document.createElement('optgroup');
+    beatGroup.label = 'Story Beats';
+    beats.forEach((beat, idx) => {
+      const fallbackTitle = beat.id ? (items.get(beat.id)?.title ?? beat.id) : 'Overview';
+      const rawLabel = (beat.caption || fallbackTitle).trim();
+      const shortLabel = rawLabel.length > 52 ? rawLabel.slice(0, 51) + '…' : rawLabel;
+      beatGroup.append(new Option(`${idx + 1}. ${shortLabel}`, `beat:${idx}`));
+    });
+    nodes.push(beatGroup);
+  }
+  jump.replaceChildren(...nodes);
   jump.value = selected ?? '';
-  const hasContent = options.length > 1;
-  jump.disabled = !hasContent;
+  jump.disabled = !hasContent && !beats.length;
   byId('select-text').disabled = !hasContent;
   const firstContent = !empty.hidden && hasContent;
   empty.hidden = hasContent;
@@ -1309,18 +1327,17 @@ function fitOverflowHeights() {
 function syncCurationState(id, entry) {
   if (!entry) return;
   const pinned = pinnedIds.has(id);
-  const dismissed = dismissedIds.has(id);
   if (pinned) entry.node.dataset.pinned = 'true';
   else delete entry.node.dataset.pinned;
-  if (dismissed) entry.node.dataset.dismissed = 'true';
-  else delete entry.node.dataset.dismissed;
   if (entry.pinBtn) {
+    entry.pinBtn.textContent = pinned ? 'Pinned' : 'Pin';
     entry.pinBtn.setAttribute('aria-pressed', String(pinned));
-    entry.pinBtn.title = pinned ? 'Unpin panel' : 'Pin panel (keep during updates)';
+    entry.pinBtn.setAttribute('aria-label', pinned ? 'Unpin panel' : 'Pin panel');
+    entry.pinBtn.title = pinned ? 'Unpin panel (protected from updates)' : 'Pin panel (protect from updates)';
   }
   if (entry.dismissBtn) {
-    entry.dismissBtn.setAttribute('aria-pressed', String(dismissed));
-    entry.dismissBtn.title = dismissed ? 'Restore dismissed panel' : 'Dismiss panel (flag for removal on next update)';
+    entry.dismissBtn.disabled = pinned;
+    entry.dismissBtn.title = pinned ? 'Unpin panel to remove' : 'Remove panel';
   }
 }
 
@@ -1337,29 +1354,32 @@ function buildCurationBar(id) {
   pinBtn.setAttribute('aria-pressed', 'false');
   pinBtn.addEventListener('click', event => {
     event.stopPropagation();
-    if (pinnedIds.has(id)) pinnedIds.delete(id);
-    else {
-      pinnedIds.add(id);
-      dismissedIds.delete(id);
-    }
+    const nowPinned = !pinnedIds.has(id);
+    if (nowPinned) pinnedIds.add(id);
+    else pinnedIds.delete(id);
     syncCurationState(id, mounted.get(id));
+    const title = items.get(id)?.title ?? id;
+    showActivity((nowPinned ? 'Pinned ' : 'Unpinned ') + title, 'notice');
     report();
   });
   const dismissBtn = document.createElement('button');
   dismissBtn.type = 'button';
   dismissBtn.className = 'curation-dismiss';
   dismissBtn.textContent = '×';
-  dismissBtn.setAttribute('aria-label', 'Dismiss panel');
-  dismissBtn.setAttribute('aria-pressed', 'false');
-  dismissBtn.addEventListener('click', event => {
+  dismissBtn.setAttribute('aria-label', 'Remove panel');
+  dismissBtn.title = 'Remove panel';
+  dismissBtn.addEventListener('click', async event => {
     event.stopPropagation();
-    if (dismissedIds.has(id)) dismissedIds.delete(id);
-    else {
-      dismissedIds.add(id);
-      pinnedIds.delete(id);
+    if (pinnedIds.has(id) || dismissBtn.disabled) return;
+    const title = items.get(id)?.title ?? id;
+    dismissBtn.disabled = true;
+    try {
+      await post('remove', { id, base: { generation, revision } });
+      showActivity('Removed ' + title, 'notice');
+    } catch (error) {
+      dismissBtn.disabled = pinnedIds.has(id);
+      showActivity(error.message, 'error');
     }
-    syncCurationState(id, mounted.get(id));
-    report();
   });
   bar.append(pinBtn, dismissBtn);
   return { bar, pinBtn, dismissBtn };
@@ -1505,7 +1525,6 @@ function remove(id, { animate = false } = {}) {
   scriptErrors.delete(id);
   cssErrors.delete(id);
   pinnedIds.delete(id);
-  dismissedIds.delete(id);
   const entry = mounted.get(id);
   if (entry) {
     entry.dispose();
@@ -1528,7 +1547,6 @@ function reconcile(snapshot) {
   const changedGeneration = generation !== snapshot.generation;
   if (changedGeneration) {
     pinnedIds.clear();
-    dismissedIds.clear();
   }
   generation = snapshot.generation;
   revision = snapshot.revision;
@@ -1587,7 +1605,7 @@ function connect() {
       } else if (update.action === 'play' && beats.length) {
         const index = Number.isInteger(update.beatIndex)
           ? clamp(update.beatIndex, 0, beats.length - 1)
-          : (beatIndex < 0 || beatIndex >= beats.length - 1 ? 0 : beatDetached ? beatIndex : beatIndex + 1);
+          : nextPlayBeatIndex();
         goToBeat(index, { keepPlaying: true });
       } else if (update.action === 'pause') {
         stopPlayback();
@@ -1927,8 +1945,15 @@ window.addEventListener('pagehide', () => {
 
 byId('overview').onclick = () => overview();
 byId('jump').onchange = event => {
-  if (event.target.value) focus(event.target.value, true);
-  else overview();
+  const value = event.target.value;
+  if (value.startsWith('beat:')) {
+    const idx = Number(value.slice(5));
+    if (Number.isInteger(idx)) goToBeat(idx);
+  } else if (value) {
+    focus(value, true);
+  } else {
+    overview();
+  }
 };
 byId('back').onclick = () => travelHistory(-1);
 byId('forward').onclick = () => travelHistory(1);
@@ -2292,13 +2317,15 @@ activity.addEventListener('mouseenter', pinActivity);
 activity.addEventListener('focusin', pinActivity);
 activity.addEventListener('mouseleave', unpinActivity);
 activity.addEventListener('focusout', unpinActivity);
+function nextPlayBeatIndex() {
+  if (beatIndex <= 0 || beatIndex >= beats.length - 1) return 0;
+  return beatDetached ? beatIndex : beatIndex + 1;
+}
 beatPlay.onclick = () => {
   dismissPlayAttract();
   if (playing) return stopPlayback();
   if (!beats.length) return;
-  const voiced = Boolean((narrationAudio || speechNarration) && !narrationMuted);
-  const next = beatIndex < 0 || beatIndex >= beats.length - 1 ? 0 : beatDetached ? beatIndex : (voiced && beatIndex === 0 ? 0 : beatIndex + 1);
-  goToBeat(next, { keepPlaying: true });
+  goToBeat(nextPlayBeatIndex(), { keepPlaying: true });
 };
 beatMute.onclick = () => {
   if (!narrationAudio && !speechNarration) return;

@@ -889,7 +889,7 @@ test('named board store saves, lists, loads, deletes safely and rejects path tra
   }
 });
 
-test('sanitizeCandidate protects pinned panels from automatic removal', () => {
+test('sanitizeCandidate and Workspace.commit protect pinned panels from removal', () => {
   const { candidate: sanitizedWithPins, sanitized: pinMeta } = sanitizeCandidate(
     { upsert: [], remove: ['pinned-a', 'normal-b'], focusId: null },
     { compositions: [card('pinned-a'), card('normal-b')] },
@@ -897,6 +897,19 @@ test('sanitizeCandidate protects pinned panels from automatic removal', () => {
   );
   assert.deepEqual(sanitizedWithPins.remove, ['normal-b']);
   assert.deepEqual(pinMeta.pinnedRemoved, ['pinned-a']);
+
+  const ws = new Workspace('pin-enforce-test');
+  ws.commit(ws.ticket(), { upsert: [card('pinned-a'), card('normal-b')], remove: [] });
+  const res = ws.commit(
+    ws.ticket(),
+    { upsert: [{ ...card('pinned-a'), title: 'Updated Pinned' }], remove: ['pinned-a', 'normal-b'] },
+    { pinnedIds: ['pinned-a'] },
+  );
+  assert.equal(res.status, 'committed');
+  assert.deepEqual(res.pinnedSkipped, ['pinned-a']);
+  const ids = ws.snapshot().compositions.map(c => c.id);
+  assert.deepEqual(ids, ['pinned-a', 'normal-b'].filter(id => id !== 'normal-b'));
+  assert.equal(ws.snapshot().compositions[0].title, 'Updated Pinned');
 });
 
 test('per-panel narration and explicit branching choices validate, sanitize, and prune dangling targets', async () => {

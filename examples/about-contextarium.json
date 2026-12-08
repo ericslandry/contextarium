@@ -91,6 +91,11 @@
       "narration": "Welcome to Contextarium, a living planetarium for your AI sessions. Instead of losing explanations, interactive explorations, and live updates in a scrolling chat log, your AI agent arranges them on an infinite zoomable canvas while you hold the camera."
     },
     {
+      "id": "hero",
+      "caption": "Contextarium turns chat explanations into durable spatial landmarks you can pan, zoom, and replay.",
+      "narration": "Start with the opening landmark: Contextarium pairs your conversation with a durable spatial canvas so complex explanations stay navigable instead of scrolling away."
+    },
+    {
       "id": "toolkit",
       "caption": "Drive Contextarium via /cx* skills, @contextarium in VS Code, or stdio MCP tools.",
       "narration": "Drive the canvas naturally in chat, through /cx slash skills, or over MCP from any compatible IDE or CLI: brief for Story Beat tours, lab for interactive simulations, compare for side-by-side trade-offs, pr for live pull requests, bridge for persistent CLI feeds, and narrate for auto-exported voiceovers."

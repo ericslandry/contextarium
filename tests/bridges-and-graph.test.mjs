@@ -306,17 +306,24 @@ test('browser supports lifecycle linked-brushing bus, semantic CSS tokens, and p
       await browser.evaluate("document.querySelector('#jump-sel').click()");
       assert.equal(await browser.evaluate("document.querySelector('#rx').textContent"), 'item-99');
 
-      // Human curation controls report pinnedIds and dismissedIds passively over /presentation.
+      // Human curation controls: Pin reports pinnedIds passively, disables ×, and blocks removal; × directly removes unpinned panels.
       await browser.evaluate("document.querySelector('#surface-sender .curation-pin').click()");
-      await browser.evaluate("document.querySelector('#surface-boxed-below .curation-dismiss').click()");
       assert.equal(await browser.evaluate("document.querySelector('#surface-sender').dataset.pinned"), 'true');
-      assert.equal(await browser.evaluate("document.querySelector('#surface-boxed-below').dataset.dismissed"), 'true');
+      assert.equal(await browser.evaluate("document.querySelector('#surface-sender .curation-pin').textContent"), 'Pinned');
+      assert.equal(await browser.evaluate("document.querySelector('#surface-sender .curation-dismiss').disabled"), true);
       const curationState = await poll(async () => {
         const res = await apiRequest(bridge.url, bridge.token, 'workspace');
-        return res.presentation?.pinnedIds?.includes('sender') && res.presentation?.dismissedIds?.includes('boxed-below') ? res.presentation : null;
-      }, 'pinnedIds and dismissedIds reported passively over presentation');
+        return res.presentation?.pinnedIds?.includes('sender') ? res.presentation : null;
+      }, 'pinnedIds reported passively over presentation');
       assert.deepEqual(curationState.pinnedIds, ['sender']);
-      assert.deepEqual(curationState.dismissedIds, ['boxed-below']);
+
+      // External bridge /api/commit also respects pinnedIds and returns pinnedSkipped.
+      const blockedPinCommit = await apiRequest(bridge.url, bridge.token, 'commit', {
+        upsert: [],
+        remove: ['sender'],
+      });
+      assert.deepEqual(blockedPinCommit.pinnedSkipped, ['sender']);
+      assert.ok((await apiRequest(bridge.url, bridge.token, 'workspace')).workspace.compositions.some(c => c.id === 'sender'));
 
       // Passive render diagnostics report script-error, css-error, overflow, and missing-focus-target back to GET /api/workspace.
       const diagResponse = await poll(async () => {
@@ -333,8 +340,17 @@ test('browser supports lifecycle linked-brushing bus, semantic CSS tokens, and p
       assert.ok(!diagResponse.diagnostics.some(d => d.id === 'tall-auto'), 'auto-fitted panel should not report overflow');
       assert.equal(diagResponse.diagnostics.find(d => d.kind === 'missing-focus-target').target, 'does-not-exist');
 
-      // Removing the broken and blocked-overflow panels clears diagnostics cleanly.
-      workspace.commit(workspace.ticket(), { upsert: [], remove: ['broken', 'boxed-top', 'boxed-below'] });
+      // Clicking × on an unpinned panel removes it immediately from both DOM and authoritative workspace.
+      await browser.evaluate("document.querySelector('#surface-boxed-below .curation-dismiss').click()");
+      await poll(async () => {
+        const inDom = await browser.evaluate("Boolean(document.querySelector('#surface-boxed-below'))");
+        if (inDom) return false;
+        const snap = await apiRequest(bridge.url, bridge.token, 'workspace');
+        return !snap.workspace.compositions.some(c => c.id === 'boxed-below');
+      }, 'unpinned panel directly removed via ×');
+
+      // Removing the remaining broken and blocked-overflow panels clears diagnostics cleanly.
+      workspace.commit(workspace.ticket(), { upsert: [], remove: ['broken', 'boxed-top'] });
       await poll(async () => {
         const snap = await apiRequest(bridge.url, bridge.token, 'workspace');
         return snap.diagnostics?.length === 0 ? snap : null;

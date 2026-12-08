@@ -194,7 +194,7 @@ export class Coordinator {
       composed = true;
       if (controller.signal.aborted) return;
       const { candidate, sanitized } = sanitizeCandidate(rawCandidate, snapshot, {
-        pinnedIds: activeRequest.kind === 'conversation' ? presentation?.pinnedIds : null,
+        pinnedIds: presentation?.pinnedIds ?? null,
       });
       if (sanitized) timing.sanitized = sanitized;
       const result = this.workspace.commit(ticket, candidate, presentation);

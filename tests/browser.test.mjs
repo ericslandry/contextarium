@@ -108,8 +108,36 @@ test('browser renders both scenes, publishes without stealing the camera, and cl
       assert.equal(await present('[aria-label="Zoom in"], [aria-label="Zoom out"], #breadcrumbs, .brand'), false);
       assert.equal(await evaluate("Math.abs(document.querySelector('#overview').getBoundingClientRect().top - document.querySelector('#menu summary').getBoundingClientRect().top) < 2"), true);
       assert.equal(await evaluate("document.querySelector('#story').hidden"), false);
-      assert.equal(await evaluate("document.querySelector('#beat-index').textContent"), '1 / 5');
+      assert.equal(await evaluate("document.querySelector('#beat-controls').hidden"), false);
+      assert.equal(await evaluate("Boolean(document.querySelector('#canvas-controls #beat-controls'))"), true);
+      assert.equal(await evaluate("document.querySelector('#beat-index').textContent"), '1 / 6');
       assert.equal(await evaluate("document.querySelector('#beat-prev').disabled"), true);
+      // Play from Overview starts at Beat 1 (does not skip Beat 0).
+      await evaluate("document.querySelector('#beat-play').click()");
+      assert.equal(await evaluate("document.querySelector('#beat-play').getAttribute('aria-pressed')"), 'true');
+      assert.equal(await evaluate("document.querySelector('#beat-index').textContent"), '1 / 6');
+      await evaluate("document.querySelector('#beat-play').click()");
+      assert.equal(await evaluate("document.querySelector('#beat-play').getAttribute('aria-pressed')"), 'false');
+      // Repeated Next clicks never shift top-bar Prev/Play/Next button positions, and Beat 2 visits Panel #1 ('relay').
+      const navPos0 = await evaluate("['beat-prev','beat-play','beat-next'].map(id => document.getElementById(id).getBoundingClientRect().x)");
+      await evaluate("document.querySelector('#beat-next').click()");
+      assert.equal(await evaluate("document.querySelector('#beat-index').textContent"), '2 / 6');
+      assert.equal(await evaluate("document.querySelector('#jump').value"), 'relay');
+      const navPos1 = await evaluate("['beat-prev','beat-play','beat-next'].map(id => document.getElementById(id).getBoundingClientRect().x)");
+      await evaluate("document.querySelector('#beat-next').click()");
+      assert.equal(await evaluate("document.querySelector('#beat-index').textContent"), '3 / 6');
+      assert.equal(await evaluate("document.querySelector('#jump').value"), 'sensor-detail');
+      const navPos2 = await evaluate("['beat-prev','beat-play','beat-next'].map(id => document.getElementById(id).getBoundingClientRect().x)");
+      for (let k = 0; k < 3; k++) {
+        assert.ok(Math.abs(navPos0[k] - navPos1[k]) < 0.5 && Math.abs(navPos1[k] - navPos2[k]) < 0.5, 'top-bar beat buttons stay fixed horizontally');
+      }
+      // Unified dropdown can jump directly to a Story Beat.
+      await evaluate("document.querySelector('#jump').value='beat:3'; document.querySelector('#jump').dispatchEvent(new Event('change'))");
+      assert.equal(await evaluate("document.querySelector('#beat-index').textContent"), '4 / 6');
+      assert.equal(await evaluate("document.querySelector('#jump').value"), 'buffer');
+      await evaluate("document.querySelector('#overview').click()");
+      await evaluate("document.querySelector('#jump').value='beat:0'; document.querySelector('#jump').dispatchEvent(new Event('change'))");
+      assert.equal(await evaluate("document.querySelector('#beat-index').textContent"), '1 / 6');
       await eventually(() => evaluate("document.querySelector('#surface-sensor-detail').dataset.lod === 'far'"), 'sensor detail settles at far LOD');
       await eventually(() => evaluate("getComputedStyle(document.querySelector('#surface-sensor-detail .ct-lod-detail')).opacity === '0'"), 'built-in ct-lod-detail hides at far');
       assert.equal(await evaluate("document.querySelector('#surface-relay').dataset.lod"), 'near');
@@ -222,7 +250,10 @@ test('browser renders both scenes, publishes without stealing the camera, and cl
       assert.equal(await evaluate("document.querySelector('#jump').value"), 'demo-update');
       assert.equal(await evaluate("document.querySelector('#follow').getAttribute('aria-pressed')"), 'false');
       await evaluate("document.querySelector('#beat-next').click()");
-      assert.equal(await evaluate("document.querySelector('#beat-index').textContent"), '2 / 5');
+      assert.equal(await evaluate("document.querySelector('#beat-index').textContent"), '2 / 6');
+      assert.equal(await evaluate("document.querySelector('#jump').value"), 'relay');
+      await evaluate("document.querySelector('#beat-next').click()");
+      assert.equal(await evaluate("document.querySelector('#beat-index').textContent"), '3 / 6');
       assert.equal(await evaluate("document.querySelector('#jump').value"), 'sensor-detail');
       await eventually(() => evaluate("document.querySelector('#surface-sensor-detail').dataset.lod === 'near'"), 'semantic zoom reveals nested detail');
       await evaluate("document.querySelector('#demo-update').click()");
@@ -351,20 +382,22 @@ test('browser renders both scenes, publishes without stealing the camera, and cl
       assert.equal(await evaluate("document.querySelector('#import').hidden"), true);
       assert.equal(await evaluate("document.querySelector('#beat-mute').hidden"), true);
       assert.equal(await evaluate("document.querySelector('#story').hidden"), false);
-      assert.equal(await evaluate("document.querySelector('#beat-index').textContent"), '1 / 5');
+      assert.equal(await evaluate("document.querySelector('#beat-index').textContent"), '1 / 6');
       assert.equal(await evaluate("document.querySelectorAll('#world-links .world-link').length"), 3);
       await evaluate("document.querySelector('[data-step]').click()");
       assert.equal(await evaluate("document.querySelector('[data-queue]').value"), '1');
       await evaluate("document.querySelector('#beat-next').click()");
-      assert.equal(await evaluate("document.querySelector('#beat-index').textContent"), '2 / 5');
+      assert.equal(await evaluate("document.querySelector('#beat-index').textContent"), '2 / 6');
+      await evaluate("document.querySelector('#beat-next').click()");
+      assert.equal(await evaluate("document.querySelector('#beat-index').textContent"), '3 / 6');
       await eventually(() => evaluate("document.querySelector('#surface-sensor-detail').dataset.lod === 'near'"), 'standalone semantic zoom works offline');
 
       // Inject a synthetic silent MP3 narration payload and confirm the mute toggle and audio clock controls wire cleanly.
       const silentMp3Frame = Buffer.concat([Buffer.from([0xff, 0xf3, 0x40, 0xc4]), Buffer.alloc(140)]);
       const narrationScript = '<script id="contextarium-narration">window.__CONTEXTARIUM_NARRATION__ = ' + JSON.stringify({
         src: 'data:audio/mpeg;base64,' + Buffer.concat([silentMp3Frame, silentMp3Frame]).toString('base64'),
-        total: 5.0,
-        beats: [{ start: 0, end: 1.0 }, { start: 1.0, end: 2.0 }, { start: 2.0, end: 3.0 }, { start: 3.0, end: 4.0 }, { start: 4.0, end: 5.0 }],
+        total: 6.0,
+        beats: [{ start: 0, end: 1.0 }, { start: 1.0, end: 2.0 }, { start: 2.0, end: 3.0 }, { start: 3.0, end: 4.0 }, { start: 4.0, end: 5.0 }, { start: 5.0, end: 6.0 }],
       }) + ';</script>';
       const narratedPath = join(dir, 'explainer-narrated.html');
       await writeFile(narratedPath, standaloneHtml.replace('<!-- CONTEXTARIUM_NARRATION_SLOT -->', narrationScript), 'utf8');
@@ -397,17 +430,17 @@ test('browser renders both scenes, publishes without stealing the camera, and cl
       })()`);
       assert.equal(await evaluate('window.spoken.length'), 1);
       assert.match(await evaluate('window.spoken[0]'), /ordinary chat/i);
-      // Completing utterance 1 must automatically advance Play to beat 2 and speak beat 2.
+      // Completing utterance 1 must automatically advance Play to beat 2 (Panel #1) and speak beat 2.
       await evaluate('window.utterances[0].onstart?.(); window.utterances[0].onend?.();');
-      await eventually(() => evaluate("document.querySelector('#beat-index').textContent === '2 / 5'"), 'speech playback advances to beat 2');
+      await eventually(() => evaluate("document.querySelector('#beat-index').textContent === '2 / 6'"), 'speech playback advances to beat 2');
       await eventually(() => evaluate('window.spoken.length === 2'), 'speech playback speaks beat 2');
-      assert.match(await evaluate('window.spoken[1]'), /Zooming inside one turn/i);
+      assert.match(await evaluate('window.spoken[1]'), /relay loop/i);
       // Clicking Next mid-speech must keep playing and immediately start speaking beat 3.
       await evaluate("document.querySelector('#beat-next').click()");
-      assert.equal(await evaluate("document.querySelector('#beat-index').textContent"), '3 / 5');
+      assert.equal(await evaluate("document.querySelector('#beat-index').textContent"), '3 / 6');
       assert.equal(await evaluate("document.querySelector('#beat-play').getAttribute('aria-pressed')"), 'true');
       await eventually(() => evaluate('window.spoken.length === 3'), 'clicking Next mid-speech speaks beat 3');
-      assert.match(await evaluate('window.spoken[2]'), /backlog/i);
+      assert.match(await evaluate('window.spoken[2]'), /Zooming inside one turn/i);
       await evaluate("document.querySelector('#beat-mute').click()");
       assert.equal(await evaluate("document.querySelector('#beat-mute').getAttribute('aria-pressed')"), 'true');
       assert.ok((await evaluate('window.cancelled')) >= 1);

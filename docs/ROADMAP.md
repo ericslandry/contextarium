@@ -2,11 +2,11 @@
 
 For shipped capabilities and current architecture, see [CHANGELOG.md](../CHANGELOG.md) and [docs/ARCHITECTURE.md](ARCHITECTURE.md).
 
-## Phase 1: Navigation & Panel UX
+## Phase 1: Navigation & Panel UX (Completed)
 
-- **Stable top-bar navigation (`Prev / Play / Next / Dropdown Picker`):** Move playback and beat navigation out of the shifting bottom bar into the top bar in fixed order (`Prev`, `Play`, `Next`, dropdown panel/beat picker) so clicking `Next` repeatedly never shifts button positions when description text length changes.
-- **Fix Story Beat start / include first panel in beats:** Always include panel #1 in Story Beats and stop playback from jumping straight from Overview to panel #2 (both in `runtime/spatial.mjs` and authored walkthrough guidelines).
-- **Fix or rethink panel hover `Pin` and `×` affordances:** Currently `×` only dims a panel and waits for an AI turn to prune it (feels broken), and `pinnedIds` is only enforced in GHCA's coordinator (not in VS Code/MCP commits). Either make `×` directly remove/hide and enforce `Pin` everywhere with clear UI feedback, or remove them if they add clutter.
+- [x] **Stable top-bar navigation (`Prev / Play / Next / Dropdown Picker`):** Move playback and beat navigation out of the shifting bottom bar into the top bar in fixed order (`Prev`, `Play`, `Next`, dropdown panel/beat picker) so clicking `Next` repeatedly never shifts button positions when description text length changes.
+- [x] **Fix Story Beat start / include first panel in beats:** Always include panel #1 in Story Beats and stop playback from jumping straight from Overview to panel #2 (both in `runtime/spatial.mjs` and authored walkthrough guidelines).
+- [x] **Fix or rethink panel hover `Pin` and `×` affordances:** Make `×` directly remove unpinned panels via an Origin-validated loopback endpoint (`POST /<rendererId>/remove`) and enforce `pinnedIds` across all hosts (`Workspace.commit`, GHCA, VS Code, MCP, `/api/commit`) with clear UI feedback (`Pin` → `Pinned`, `×` disabled when pinned).
 
 ## Phase 2: Spatial Craft (*Who Holds the Loop* feel)
 

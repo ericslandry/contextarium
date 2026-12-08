@@ -3,6 +3,7 @@
   "version": 1,
   "beats": [
     { "id": null, "caption": "Overview — how control shifts when an AI holds the execution loop.", "narration": "In ordinary chat, you drive every turn. When an agent holds the execution loop, it plans, acts, and checks its own work until it needs your judgment." },
+    { "id": "relay", "caption": "The agent holds the loop: it plans, acts, and checks its own work between human checkpoints.", "narration": "Start with the main relay loop: instead of waiting on every prompt, the agent plans, executes tools, and verifies each cycle before surfacing results." },
     { "id": "sensor-detail", "caption": "Inside one turn: the agent observes, acts, and verifies before returning.", "narration": "Zooming inside one turn, each cycle observes context, edits and runs tools, and verifies the result in the background without blocking you." },
     { "id": "buffer", "caption": "Try the model: push agent output above 5/turn and watch human review fall behind.", "narration": "When agents finish tasks faster than you can review them, a backlog builds up quickly. Try pushing tasks per turn above five to see the queue grow." },
     { "id": "verified", "caption": "Oversight shifts from driving every step to setting boundaries and inspecting exceptions.", "narration": "Once the system holds the loop, your job shifts from micro-driving every keystroke to setting clear boundaries and inspecting exceptions." },

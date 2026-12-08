@@ -220,11 +220,19 @@ export class Workspace {
       throw new Error('Expected bounded removeIfPresent array');
     }
     const ignoreMissing = Boolean(options?.ignoreMissingRemovals);
+    const pinnedSet = !options?.allowPinnedRemoval && Array.isArray(presentation?.pinnedIds) && presentation.pinnedIds.length
+      ? new Set(presentation.pinnedIds)
+      : null;
     const next = new Map(this.#items);
     const removals = new Set();
     const requestedRemovals = new Set();
     const skippedRemovals = [];
+    const pinnedSkipped = [];
     for (const id of candidate.remove) {
+      if (pinnedSet?.has(id) && next.has(id)) {
+        if (!pinnedSkipped.includes(id)) pinnedSkipped.push(id);
+        continue;
+      }
       requestedRemovals.add(id);
       if (!next.delete(id)) {
         if (ignoreMissing) {
@@ -237,6 +245,10 @@ export class Workspace {
     }
     for (const id of removeIfPresent) {
       if (typeof id !== 'string') throw new Error('Invalid removal ID');
+      if (pinnedSet?.has(id) && next.has(id)) {
+        if (!pinnedSkipped.includes(id)) pinnedSkipped.push(id);
+        continue;
+      }
       requestedRemovals.add(id);
       if (next.delete(id)) removals.add(id);
       else if (!removals.has(id) && !skippedRemovals.includes(id)) skippedRemovals.push(id);
@@ -288,7 +300,10 @@ export class Workspace {
     const guidance = target && presentation?.follow ? {
       id: target, rendererId: presentation.rendererId, epoch: presentation.epoch,
     } : null;
-    const skippedMeta = skippedRemovals.length ? { skippedRemovals } : {};
+    const skippedMeta = {
+      ...(skippedRemovals.length ? { skippedRemovals } : {}),
+      ...(pinnedSkipped.length ? { pinnedSkipped } : {}),
+    };
     if (!updates.size && !removals.size && !guidance && !beatsChanged && !linksChanged) {
       return { status: 'unchanged', ...skippedMeta };
     }

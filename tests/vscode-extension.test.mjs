@@ -101,6 +101,18 @@ test('VS Code controller updates panels live over SSE without stealing manual ca
     assert.match(lightCheck.capsuleBg, /255,\s*255,\s*255|srgb\s+1\s+1\s+1/, 'capsule follows light surface token: ' + lightCheck.capsuleBg);
     controller.setTheme('dark');
     await poll(() => browser.evaluate('!document.documentElement.dataset.theme'), 'live dark theme restored over SSE');
+
+    // Pinning a panel in VS Code Webview protects it from removal in controller.commitWorkspace().
+    await browser.evaluate('document.querySelector("#surface-toolkit .curation-pin").click()');
+    await poll(() => controller.inspectWorkspace().then(s => s.presentation?.pinnedIds?.includes('toolkit')), 'VS Code presentation received pinnedIds');
+    const pinProtected = await controller.commitWorkspace({
+      upsert: [],
+      remove: ['toolkit', 'vscode-note'],
+    });
+    assert.equal(pinProtected.ok, true);
+    assert.deepEqual(pinProtected.pinnedSkipped, ['toolkit']);
+    assert.ok(pinProtected.compositions.some(c => c.id === 'toolkit'), 'pinned toolkit panel survived removal');
+    assert.ok(!pinProtected.compositions.some(c => c.id === 'vscode-note'), 'unpinned vscode-note was removed');
   } finally {
     await browser.close();
     controller.dispose();

@@ -72,7 +72,7 @@ export function buildChatCompositionPrompt({
 }) {
   const topic = String(prompt ?? '').trim();
   const commandDirective = command === 'brief'
-    ? 'Build a 4-5 stop guided Story Beat walkthrough (`beats`) ready for Play mode, with curved `links` and concise `caption` + optional spoken `narration` lines for each stop.'
+    ? 'Build a 4-5 stop guided Story Beat walkthrough (`beats`) ready for Play mode, always including panel #1 as the first panel stop (never skipping from Overview straight to panel #2), with curved `links` and concise `caption` + optional spoken `narration` lines for each stop.'
     : command === 'lab'
       ? 'Build an interactive `.ct-sheet` simulation panel with native sliders, step/run controls, and live readouts so the user can test trade-offs hands-on directly in the canvas.'
       : command === 'compare'
@@ -331,10 +331,13 @@ export function createVscodeController({
         ...(input.beats !== undefined ? { beats: input.beats } : {}),
         ...(input.links !== undefined ? { links: input.links } : {}),
       };
-      const { candidate } = sanitizeCandidate(rawCandidate, snap);
+      const { candidate, sanitized } = sanitizeCandidate(rawCandidate, snap, {
+        pinnedIds: presentation?.pinnedIds ?? null,
+      });
       const result = workspace.commit(workspace.ticket(), candidate, presentation, {
         ignoreMissingRemovals: Boolean(input.ignoreMissingRemovals),
       });
+      const pinnedSkipped = [...new Set([...(sanitized?.pinnedRemoved ?? []), ...(result.pinnedSkipped ?? [])])];
       if (result.status === 'stale') {
         throw new Error('Workspace changed concurrently; inspect and retry.');
       }
@@ -347,6 +350,7 @@ export function createVscodeController({
           compositions: listPanels(),
           beats: (currentSnap.beats ?? []).length,
           links: (currentSnap.links ?? []).length,
+          ...(pinnedSkipped.length ? { pinnedSkipped } : {}),
         };
       }
       if (result.status !== 'committed') {
@@ -361,6 +365,7 @@ export function createVscodeController({
         compositions: listPanels(),
         beats: (updatedSnap.beats ?? []).length,
         links: (updatedSnap.links ?? []).length,
+        ...(pinnedSkipped.length ? { pinnedSkipped } : {}),
       };
     },
 

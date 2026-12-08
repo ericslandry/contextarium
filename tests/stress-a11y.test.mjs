@@ -177,6 +177,7 @@ test('stress & a11y: 30-panel workspace performs cleanly in narrow 360px sidebar
       // Narrow 360px sidebar layout checks: single-row top bar and zero horizontal overflow.
       assert.equal(await evaluate("document.documentElement.scrollWidth <= innerWidth"), true);
       assert.equal(await evaluate("Math.abs(document.querySelector('#overview').getBoundingClientRect().top - document.querySelector('#menu summary').getBoundingClientRect().top) < 2"), true);
+      assert.equal(await evaluate("Math.abs(document.querySelector('#overview').getBoundingClientRect().top - document.querySelector('#beat-next').getBoundingClientRect().top) < 2"), true);
       server.broadcastStatus({ text: 'Composing', kind: 'busy', detail: 'Very long topic name that should truncate cleanly in narrow sidebar' });
       await eventually(() => evaluate("document.querySelector('#viewport').classList.contains('is-busy')"), 'busy bar activates');
       assert.equal(await evaluate("document.querySelector('#activity').getBoundingClientRect().right <= innerWidth"), true);
