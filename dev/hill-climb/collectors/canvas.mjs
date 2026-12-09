@@ -83,6 +83,7 @@ export async function verifyWorkspaceArtifacts({
     cssErrors: [],
     overflowWarnings: [],
     brokenFocusTargets: [],
+    deadControls: [],
     runtimeExceptions: [],
     scopeCompliance: scope,
     functionalPass: null,
@@ -137,6 +138,58 @@ export async function verifyWorkspaceArtifacts({
       await browser.screenshot(widePngPath);
       capturedWide = true;
 
+      // Verify interactive clickability (no pointer-events: none on visible controls) and stepper step switching.
+      hygiene.deadControls = await browser.evaluate(String.raw`(() => {
+        const issues = [];
+        for (const article of document.querySelectorAll('#world > article.composition')) {
+          const panelId = article.id.replace(/^surface-/, '');
+          const prevLod = article.dataset.lod;
+          article.dataset.lod = 'near';
+          for (const btn of article.querySelectorAll('button, [data-focus]')) {
+            if (btn.closest('.ct-lod-far') || btn.closest('[data-step-state="future"]')) continue;
+            const style = getComputedStyle(btn);
+            if (style.display === 'none' || style.visibility === 'hidden') continue;
+            if (style.pointerEvents === 'none') {
+              issues.push({
+                id: panelId,
+                kind: 'unclickable-control',
+                label: (btn.textContent || btn.getAttribute('aria-label') || btn.tagName).trim().slice(0, 60),
+              });
+            }
+          }
+          for (const stepper of article.querySelectorAll('[data-ct-stepper]')) {
+            const btns = [...stepper.querySelectorAll('[data-step-btn]')];
+            if (btns.length < 2) continue;
+            const initialStep = stepper.getAttribute('data-step');
+            const secondBtn = btns.find(b => b.getAttribute('data-step-btn') !== initialStep) || btns[1];
+            const targetStep = secondBtn.getAttribute('data-step-btn');
+            secondBtn.click();
+            if (stepper.getAttribute('data-step') !== targetStep) {
+              issues.push({ id: panelId, kind: 'stepper-no-transition', label: targetStep });
+            } else {
+              const shown = [...stepper.querySelectorAll('[data-step-show]')].filter(el => {
+                const allowed = String(el.getAttribute('data-step-show') || '').split(',').map(s => s.trim());
+                return allowed.includes(targetStep);
+              });
+              for (const el of shown) {
+                const rect = el.getBoundingClientRect();
+                const clipParent = el.parentElement;
+                const parentRect = clipParent ? clipParent.getBoundingClientRect() : null;
+                const clippedOut = parentRect && getComputedStyle(clipParent).overflow === 'hidden'
+                  && (rect.bottom <= parentRect.top + 1 || rect.top >= parentRect.bottom - 1);
+                if (rect.width === 0 || rect.height === 0 || clippedOut) {
+                  issues.push({ id: panelId, kind: 'stepper-blank-step', label: targetStep });
+                }
+              }
+            }
+            const firstBtn = btns.find(b => b.getAttribute('data-step-btn') === initialStep) || btns[0];
+            firstBtn?.click();
+          }
+          if (prevLod !== undefined) article.dataset.lod = prevLod;
+        }
+        return issues;
+      })()`);
+
       if (workload?.id === 'buffer-simulation') {
         const sim = await testSimulation(browser);
         hygiene.functionalPass = Boolean(sim?.passed);
@@ -162,6 +215,7 @@ export async function verifyWorkspaceArtifacts({
         hygiene.jsErrors.length === 0 &&
         hygiene.cssErrors.length === 0 &&
         hygiene.brokenFocusTargets.length === 0 &&
+        hygiene.deadControls.length === 0 &&
         hygiene.runtimeExceptions.length === 0 &&
         scope.passed &&
         (hygiene.functionalPass === null || hygiene.functionalPass === true)

@@ -154,11 +154,28 @@
     font: 500 10.5px/1.2 var(--ct-mono); letter-spacing: .12em; text-transform: uppercase;
     color: var(--ct-fg-muted); pointer-events: none;
   }
-  :where(.composition-surface .ct-plate-block) {
+  :where(.composition-surface .ct-plate .ct-plate-block) {
     position: absolute; right: 14px; bottom: 8px; display: inline-flex; align-items: center; gap: 8px;
     padding: 3px 7px 1px; border-top: 1px solid color-mix(in srgb, var(--ct-border) 80%, transparent);
     font: 500 10.5px/1.2 var(--ct-mono); letter-spacing: .1em; text-transform: uppercase;
     color: var(--ct-fg-muted); pointer-events: none;
+  }
+  :where(.composition-surface > .ct-plate-block) {
+    position: relative; width: 100%; height: 100%; padding: 24px 26px 34px;
+    background-color: transparent; border: 0; box-shadow: none; pointer-events: auto;
+    --ct-plate-mark: color-mix(in srgb, var(--ct-border) 88%, var(--ct-accent) 12%);
+    background-image:
+      linear-gradient(var(--ct-plate-mark), var(--ct-plate-mark)),
+      linear-gradient(var(--ct-plate-mark), var(--ct-plate-mark)),
+      linear-gradient(var(--ct-plate-mark), var(--ct-plate-mark)),
+      linear-gradient(var(--ct-plate-mark), var(--ct-plate-mark)),
+      linear-gradient(var(--ct-plate-mark), var(--ct-plate-mark)),
+      linear-gradient(var(--ct-plate-mark), var(--ct-plate-mark)),
+      linear-gradient(var(--ct-plate-mark), var(--ct-plate-mark)),
+      linear-gradient(var(--ct-plate-mark), var(--ct-plate-mark));
+    background-position: 0 0, 0 0, 100% 0, 100% 0, 0 100%, 0 100%, 100% 100%, 100% 100%;
+    background-size: 14px 1px, 1px 14px, 14px 1px, 1px 14px, 14px 1px, 1px 14px, 14px 1px, 1px 14px;
+    background-repeat: no-repeat;
   }
   :where(.composition[data-reveal-active="true"] [data-reveal]) { transition: opacity 280ms ease, transform 280ms ease; }
   :where(.composition[data-reveal-active="true"] [data-reveal][data-revealed="false"]) { opacity: 0.12; transform: translateY(6px); pointer-events: none; }
@@ -319,6 +336,8 @@
 * { box-sizing: border-box; }
 html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; }
 [hidden] { display: none !important; }
+.composition-surface [data-step-show][data-step-state="future"] { display: none !important; }
+.composition-surface svg [data-step-show][data-step-state="future"] { display: revert !important; }
 
 #viewport {
   position: absolute; inset: 0; overflow: hidden; isolation: isolate; touch-action: none; cursor: grab;

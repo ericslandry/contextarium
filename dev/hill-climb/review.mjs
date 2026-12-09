@@ -69,10 +69,15 @@ function renderHygieneBadges(hygiene) {
   const cssCount = hygiene.cssErrors?.length ?? 0;
   const overflowCount = hygiene.overflowWarnings?.length ?? 0;
   const focusCount = hygiene.brokenFocusTargets?.length ?? 0;
+  const deadCount = hygiene.deadControls?.length ?? 0;
 
   if (jsCount > 0) badges.push(`<span class="badge fail">${jsCount} JS err</span>`);
   if (cssCount > 0) badges.push(`<span class="badge fail">${cssCount} CSS err</span>`);
   if (focusCount > 0) badges.push(`<span class="badge fail">${focusCount} broken focus</span>`);
+  if (deadCount > 0) {
+    const detail = (hygiene.deadControls ?? []).map(d => `${d.id}:${d.kind}(${d.label})`).join(', ');
+    badges.push(`<span class="badge fail" title="${esc(detail)}">${deadCount} dead control${deadCount === 1 ? '' : 's'}</span>`);
+  }
   if (overflowCount > 0) badges.push(`<span class="badge warn">${overflowCount} overflow warn</span>`);
   if (hygiene.scopeCompliance?.checked) {
     const violations = hygiene.scopeCompliance.violations ?? [];

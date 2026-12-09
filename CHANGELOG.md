@@ -2,6 +2,12 @@
 
 All notable changes to Contextarium (both the GitHub Copilot app plugin and the Visual Studio Code extension) are documented here. Each `v*` release automatically publishes its matching section to [GitHub Releases](https://github.com/ericslandry/contextarium/releases).
 
+## 0.5.46
+
+- **Fix `.ct-plate-block` button clickability trap (`runtime/spatial.css`):** Scoped the bottom-right `pointer-events: none` caption stamp rule strictly to `.ct-plate .ct-plate-block` and gave root `.ct-plate-block` elements full interactive plate styling so buttons inside panels using `.ct-plate-block` are never silently disabled.
+- **Fix blank HTML `[data-step-show]` stepper scenes (`runtime/spatial.css`):** Collapsed inactive HTML `[data-step-show][data-step-state="future"]` elements with `display: none` so stacked step panels swap cleanly in place inside `overflow: hidden` viewports while preserving smooth `opacity: 0` crossfades for inline SVG `<g data-step-show>` layers.
+- **Consistent panel framing guidance & automated clickability hygiene (`runtime/AUTHORING.md`, `dev/hill-climb/`):** Clarified consistent `.ct-plate` vs. `.ct-panel` framing across boards and added an automated headless Edge check in `dev/hill-climb/collectors/canvas.mjs` that fails hygiene if any visible button has `pointer-events: none` or a stepper phase clips/blanks out.
+
 ## 0.5.45
 
 - **Story Beat stepper sub-beats (`runtime/spatial.mjs`, `runtime/workspace.mjs`, `runtime/mcp.mjs`):** Added optional `beat.step` support to activate a specific `data-ct-stepper` phase without re-flying the camera, plus automatic Play-mode sub-beat stepping—when `▶ Play` lands on a panel with a multi-button `data-ct-stepper`, Contextarium dwells on that panel while automatically clicking through each phase button before advancing to the next beat (cancelling cleanly on manual click or pause).

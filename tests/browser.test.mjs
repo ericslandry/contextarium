@@ -541,6 +541,49 @@ test('browser renders both scenes, publishes without stealing the camera, and cl
       assert.equal(syncedCheck.bPressed, 'true');
       assert.equal(syncedCheck.bStatus, 'Synced 2');
 
+      // Verify root .ct-plate-block keeps buttons clickable (no pointer-events: none trap) and stacked HTML
+      // [data-step-show] scenes swap cleanly in place instead of being pushed below overflow: hidden.
+      assert.equal(await importDocument([
+        {
+          id: 'plate-block-root', title: 'Plate Block Root', x: 0, y: 0, width: 420, height: 260,
+          html: `<section class="ct-plate-block" data-ct-stepper="scene-swap" data-initial="1">
+            <div class="ct-btn-group">
+              <button type="button" class="ct-btn" data-step-btn="1">S1</button>
+              <button type="button" class="ct-btn" data-step-btn="2">S2</button>
+              <button type="button" class="ct-btn" data-focus="plate-block-root">Self</button>
+            </div>
+            <div class="vp" style="height:120px;overflow:hidden;">
+              <div class="sc" data-step-show="1" style="display:flex;height:100%;">Scene 1</div>
+              <div class="sc" data-step-show="2" style="display:flex;height:100%;">Scene 2</div>
+            </div>
+            <svg width="80" height="20"><g class="svg-s2" data-step-show="2"><rect width="40" height="10"/></g></svg>
+          </section>`,
+          css: '', js: '',
+        },
+      ], 8, 0), 200);
+      await eventually(() => present('#surface-plate-block-root [data-focus]'), 'root .ct-plate-block mounted');
+      const pbCheck = await evaluate(`(() => {
+        const focusBtn = document.querySelector('#surface-plate-block-root [data-focus]');
+        const s2Btn = document.querySelector('#surface-plate-block-root [data-step-btn="2"]');
+        const svgG = document.querySelector('#surface-plate-block-root .svg-s2');
+        const ptrBefore = getComputedStyle(focusBtn).pointerEvents;
+        const svgDisplayFuture = getComputedStyle(svgG).display;
+        s2Btn.click();
+        const vp = document.querySelector('#surface-plate-block-root .vp').getBoundingClientRect();
+        const s1 = document.querySelector('#surface-plate-block-root .sc[data-step-show="1"]');
+        const s2 = document.querySelector('#surface-plate-block-root .sc[data-step-show="2"]').getBoundingClientRect();
+        return {
+          ptrBefore,
+          svgDisplayFuture,
+          s1Display: getComputedStyle(s1).display,
+          s2VisibleInVp: s2.height > 20 && s2.top >= vp.top - 1 && s2.top < vp.bottom - 1,
+        };
+      })()`);
+      assert.notEqual(pbCheck.ptrBefore, 'none', 'buttons inside root .ct-plate-block remain clickable');
+      assert.notEqual(pbCheck.svgDisplayFuture, 'none', 'SVG [data-step-show] preserves smooth opacity crossfade');
+      assert.equal(pbCheck.s1Display, 'none', 'inactive HTML [data-step-show] collapses out of layout flow');
+      assert.equal(pbCheck.s2VisibleInVp, true, 'active Step 2 scene renders visibly inside overflow: hidden viewport');
+
       // Open the exported standalone HTML file directly via file:// with no server involved.
       await resize(1280, 800);
       await rpc('Page.navigate', { url: pathToFileURL(standalonePath).href });
