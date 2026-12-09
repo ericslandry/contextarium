@@ -31,15 +31,22 @@ jobs:
         working-directory: vscode
         run: node scripts/stage.mjs
 
-      - name: Package .vsix
+      - name: Package .vsix (Visual Studio Marketplace & Open VSX)
         working-directory: vscode
-        run: npx --yes @vscode/vsce package --no-dependencies --out contextarium.vsix
+        run: |
+          npx --yes @vscode/vsce package --no-dependencies --out contextarium.vsix
+          cp README.md /tmp/contextarium-vscode-readme.md
+          trap 'mv /tmp/contextarium-vscode-readme.md README.md' EXIT
+          cp README.openvsx.md README.md
+          npx --yes @vscode/vsce package --no-dependencies --out contextarium-openvsx.vsix
 
-      - name: Upload .vsix artifact
+      - name: Upload .vsix artifacts
         uses: actions/upload-artifact@v7
         with:
           name: contextarium-vsix
-          path: vscode/contextarium.vsix
+          path: |
+            vscode/contextarium.vsix
+            vscode/contextarium-openvsx.vsix
 
       - name: Publish to Visual Studio Marketplace (OIDC Trusted Publishing)
         if: github.event_name == 'push' || inputs.dry_run == false
@@ -62,7 +69,7 @@ jobs:
           if [ "$PUBLISHED" = "yes" ]; then
             echo "Version $VERSION is already published on Open VSX; skipping ovsx publish."
           else
-            npx --yes ovsx publish contextarium.vsix --trusted-publishing
+            npx --yes ovsx publish contextarium-openvsx.vsix --trusted-publishing
           fi
 
       - name: Create or update GitHub Release

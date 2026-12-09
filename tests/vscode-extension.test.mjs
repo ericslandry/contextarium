@@ -129,6 +129,19 @@ test('VS Code extension.cjs exposes Marketplace metadata, 4 Language Model Tools
   assert.notEqual(manifest.private, true, 'Marketplace extension must not be marked private');
   assert.equal(manifest.icon, 'icon.png');
   assert.ok(existsSync(new URL('../vscode/icon.png', import.meta.url)), 'PNG icon must exist for VS Marketplace');
+  const vscodeReadme = await readFile(new URL('../vscode/README.md', import.meta.url), 'utf8');
+  const openvsxReadme = await readFile(new URL('../vscode/README.openvsx.md', import.meta.url), 'utf8');
+  const vscodeIgnore = await readFile(new URL('../vscode/.vscodeignore', import.meta.url), 'utf8');
+  const publishWorkflow = await readFile(new URL('../.github/workflows/publish-vscode.yml', import.meta.url), 'utf8');
+  assert.match(vscodeReadme, /## Quick Start \(VS Code \+ GitHub Copilot Chat\)/);
+  assert.match(vscodeReadme, /open-vsx\.org\/extension\/ericslandry\/contextarium/);
+  assert.doesNotMatch(vscodeReadme, /### In Antigravity IDE/);
+  assert.match(openvsxReadme, /### In Antigravity IDE \(one-click setup\)/);
+  assert.match(openvsxReadme, /marketplace\.visualstudio\.com\/items\?itemName=ericslandry\.contextarium/);
+  assert.doesNotMatch(openvsxReadme, /## Copilot Chat Commands/);
+  assert.match(vscodeIgnore, /^README\.openvsx\.md$/m);
+  assert.match(publishWorkflow, /cp README\.openvsx\.md README\.md/);
+  assert.match(publishWorkflow, /ovsx publish contextarium-openvsx\.vsix/);
   assert.deepEqual(manifest.contributes.commands.map(c => c.command), [
     'contextarium.openCanvas',
     'contextarium.openExample',

@@ -1,5 +1,6 @@
 .vscode/**
 scripts/**
 *.vsix
+README.openvsx.md
 **/__pycache__/**
 **/*.pyc

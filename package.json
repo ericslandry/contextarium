@@ -1,6 +1,6 @@
 {
   "name": "contextarium",
-  "version": "0.5.47",
+  "version": "0.5.48",
   "description": "A living planetarium for your AI sessions: zero-dependency stdio MCP server and terminal CLI for Contextarium.",
   "type": "module",
   "license": "MIT",

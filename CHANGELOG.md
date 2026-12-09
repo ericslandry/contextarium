@@ -2,6 +2,10 @@
 
 All notable changes to Contextarium (both the GitHub Copilot app plugin and the Visual Studio Code extension) are documented here. Each `v*` release automatically publishes its matching section to [GitHub Releases](https://github.com/ericslandry/contextarium/releases).
 
+## 0.5.48
+
+- **Tailored per-registry extension listings (`vscode/README.md`, `vscode/README.openvsx.md`, `.github/workflows/publish-vscode.yml`):** Packaged separate marketplace READMEs in CI—VS Code + GitHub Copilot Chat first for Visual Studio Marketplace (`contextarium.vsix`) and Antigravity / Cursor / Windsurf / VSCodium + MCP first for Open VSX (`contextarium-openvsx.vsix`), each with a concise cross-registry pointer.
+
 ## 0.5.47
 
 - **Shared Story Contract for parallel panel authoring (`runtime/AUTHORING.md`, `.agents/skills/cx/SKILL.md`, `plugins/contextarium/extensions/contextarium/extension.mjs`):** Added a compact `storyContract` to parallel Art Director orchestration and authoring guidance so parallel panel workers share the exact same concrete entities, turn labels, and `data-ct-stepper` progression rather than inventing divergent scenarios across linked panels.
