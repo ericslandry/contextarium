@@ -422,7 +422,8 @@ test('browser renders both scenes, publishes without stealing the camera, and cl
       })))`), true);
 
       // Long connector link labels wrap cleanly to fit inside a 200px corridor without clipping into adjacent panels,
-      // and arrow-wrapped panel scripts `(root, lifecycle) => { ... }` execute and bind click handlers automatically.
+      // arrow-wrapped panel scripts `(root, lifecycle) => { ... }` execute automatically,
+      // and Story Beats drive `data-ct-stepper` via explicit `beat.step` and auto-sub-steps during Play mode.
       assert.equal(await importDocument([
         {
           id: 'left-p', title: 'Left', x: 0, y: 0, width: 400, height: 240,
@@ -430,15 +431,47 @@ test('browser renders both scenes, publishes without stealing the camera, and cl
           css: '',
           js: "(root, lifecycle) => { const b = root.querySelector('[data-arrow-btn]'); b.addEventListener('click', () => { b.textContent = 'clicked'; }, { signal: lifecycle.signal }); }",
         },
-        { id: 'right-p', title: 'Right', x: 600, y: 0, width: 400, height: 240, html: '<p>Right</p>', css: '', js: '' },
+        {
+          id: 'right-p', title: 'Right', x: 600, y: 0, width: 400, height: 240,
+          html: '<div data-ct-stepper="sub-beat-demo" data-initial="1"><button type="button" class="ct-btn" data-step-btn="1">T1</button><button type="button" class="ct-btn" data-step-btn="2">T2</button><span data-step-status></span></div>',
+          css: '',
+          js: '',
+        },
       ], 5, 1, {
         links: [{ from: 'left-p', to: 'right-p', label: 'Same 4 turns, persistent view' }],
+        beats: [
+          { id: 'left-p', caption: 'Left beat' },
+          { id: 'right-p', caption: 'Right step 1', step: '1' },
+          { id: 'right-p', caption: 'Right step 2', step: '2' },
+        ],
       }), 200);
       await eventually(() => evaluate("document.querySelectorAll('#world-links .world-link-label tspan').length >= 2"), 'long link label wraps into multiple tspans');
       const wrappedPillWidth = await evaluate("Number(document.querySelector('#world-links .world-link-pill').getAttribute('width'))");
       assert.ok(wrappedPillWidth < 180, 'wrapped link pill fits cleanly inside 200px gap, got ' + wrappedPillWidth);
       await evaluate("document.querySelector('[data-arrow-btn]').click()");
       assert.equal(await evaluate("document.querySelector('[data-arrow-btn]').textContent"), 'clicked', 'arrow-wrapped panel JS executes click handlers');
+      await evaluate("document.querySelector('#beat-next').click()");
+      await evaluate("document.querySelector('#beat-next').click()");
+      await evaluate("document.querySelector('#beat-next').click()");
+      assert.equal(await evaluate("document.querySelector('#surface-right-p [data-ct-stepper]').getAttribute('data-step')"), '2', 'explicit beat.step activates stepper phase 2');
+
+      // Automatic Play-mode sub-beats: a beat targeting a 2-step panel stays on the panel while stepping 1 -> 2 before advancing.
+      assert.equal(await importDocument([
+        {
+          id: 'auto-step-p', title: 'Auto Step', x: 0, y: 0, width: 420, height: 240,
+          html: '<div data-ct-stepper="auto-demo" data-initial="1"><button type="button" class="ct-btn" data-step-btn="1">One</button><button type="button" class="ct-btn" data-step-btn="2">Two</button></div>',
+          css: '', js: '',
+        },
+      ], 6, 0, {
+        beats: [
+          { id: 'auto-step-p', caption: 'Short' },
+          { id: null, caption: 'Overview' },
+        ],
+      }), 200);
+      await eventually(() => present('#surface-auto-step-p [data-ct-stepper]'), 'auto-step panel mounted');
+      await evaluate("document.querySelector('#beat-play').click()");
+      await eventually(() => evaluate("document.querySelector('#surface-auto-step-p [data-ct-stepper]').getAttribute('data-step') === '2'"), 'Play mode automatically advances stepper from step 1 to step 2', 6000);
+      await evaluate("document.querySelector('#beat-play').click()");
 
       // Verify opt-in craft primitives (.ct-btn vs .ct-meta/.ct-tag), .ct-draw auto-measurement,
       // and zero-JS declarative data-ct-stepper cross-panel sync.
@@ -469,7 +502,7 @@ test('browser renders both scenes, publishes without stealing the camera, and cl
           </section>`,
           css: '', js: '',
         },
-      ], 6, 0), 200);
+      ], 7, 0), 200);
       await eventually(() => present('#surface-craft-a .ct-draw.is-drawn'), 'ct-draw auto-measures and draws');
       const craftCheck = await evaluate(`(() => {
         const btn = document.querySelector('#surface-craft-a .ct-btn');

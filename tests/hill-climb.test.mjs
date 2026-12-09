@@ -42,6 +42,9 @@ test('pricing catalog matches all price.md verification examples and strips effo
   assert.equal(tiered.effort, 'high');
   approx(calculateReferenceCost({ model: 'gemini-4-hydrogen-tiered-high', uncachedInput: 100_000, outputIncludingReasoning: 15_000, date: '2026-12-09', catalog }).usd, 0.2625);
 
+  // Verified gemini-3.5-flash-lite pricing ($0.30 in / $0.03 cache / $2.50 out per 1M).
+  approx(calculateReferenceCost({ model: 'gemini-3.5-flash-lite', uncachedInput: 100_000, cacheRead: 100_000, outputIncludingReasoning: 10_000, date: '2026-12-09', catalog }).usd, 0.058);
+
   const unknown = calculateReferenceCost({ model: 'mystery-model-9', uncachedInput: 1000, outputIncludingReasoning: 1000, catalog });
   assert.equal(unknown.status, 'unavailable');
   assert.equal(unknown.usd, null);

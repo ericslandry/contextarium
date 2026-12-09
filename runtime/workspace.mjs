@@ -122,6 +122,7 @@ function validateBeats(beats, compositions) {
     if (reveal !== null && (!Number.isInteger(reveal) || reveal < 1 || reveal > 24)) {
       throw new Error('Invalid beat reveal step');
     }
+    const step = entry.step == null ? '' : text(String(entry.step), 'beat step', 40).trim();
     const focusSelector = entry.focusSelector == null ? '' : text(entry.focusSelector, 'beat focusSelector', 120).trim();
     const region = validateRegion(entry.region);
     return {
@@ -130,6 +131,7 @@ function validateBeats(beats, compositions) {
       ...(narration ? { narration } : {}),
       ...(choices ? { choices } : {}),
       ...(reveal !== null ? { reveal } : {}),
+      ...(id !== null && step ? { step } : {}),
       ...(id !== null && focusSelector ? { focusSelector } : {}),
       ...(id !== null && region ? { region } : {}),
     };

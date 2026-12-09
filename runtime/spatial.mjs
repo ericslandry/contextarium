@@ -608,9 +608,16 @@ function stopSpeech() {
   if (speechNarration) window.speechSynthesis.cancel();
 }
 
+let subStepTimers = [];
+function clearSubSteps() {
+  for (const timer of subStepTimers) clearTimeout(timer);
+  subStepTimers = [];
+}
+
 function stopPlayback({ keepChoices = false } = {}) {
   clearTimeout(playTimer);
   playTimer = 0;
+  clearSubSteps();
   cancelAnimationFrame(audioSyncFrame);
   audioSyncFrame = 0;
   stopSpeech();
@@ -648,9 +655,50 @@ function beatDurationMs(index, beat) {
   return motion.matches ? 2800 : Math.min(6000, Math.max(3600, 2400 + beat.caption.length * 32));
 }
 
+function applyBeatStep(beat) {
+  if (!beat?.id || beat.step == null) return;
+  const entry = mounted.get(beat.id);
+  if (!entry) return;
+  const targetStep = String(beat.step);
+  const steppers = entry.steppers ?? [];
+  const matched = steppers.find(s => s.steps.includes(targetStep)) ?? steppers[0];
+  if (matched) {
+    matched.set(targetStep, { broadcast: true });
+    return;
+  }
+  const btn = [...entry.root.querySelectorAll('[data-step-btn]')].find(el => el.getAttribute('data-step-btn') === targetStep);
+  if (btn) btn.click();
+}
+
+function autoSubStepsForBeat(index, beat) {
+  if (!beat?.id || beat.step != null) return null;
+  if (beats.some(other => other?.id === beat.id && other?.step != null)) return null;
+  const entry = mounted.get(beat.id);
+  const stepper = (entry?.steppers ?? []).find(s => s.steps.length >= 2);
+  if (!stepper) return null;
+  return { stepper, steps: stepper.steps.slice(0, 8) };
+}
+
 function scheduleBeatAdvance(beat) {
   if (!playing) return;
-  const dwell = beatDurationMs(beatIndex, beat);
+  clearSubSteps();
+  const scheduledBeatIndex = beatIndex;
+  const baseDwell = beatDurationMs(beatIndex, beat);
+  const sub = autoSubStepsForBeat(beatIndex, beat);
+  let dwell = baseDwell;
+  if (sub) {
+    sub.stepper.set(sub.steps[0], { broadcast: true });
+    const perStepMin = motion.matches ? 1200 : 1900;
+    dwell = Math.max(baseDwell, sub.steps.length * perStepMin);
+    const interval = Math.round(dwell / sub.steps.length);
+    for (let i = 1; i < sub.steps.length; i++) {
+      const nextStep = sub.steps[i];
+      subStepTimers.push(setTimeout(() => {
+        if (!playing || beatIndex !== scheduledBeatIndex) return;
+        sub.stepper.set(nextStep, { broadcast: true });
+      }, interval * i));
+    }
+  }
   story.classList.remove('audio-clock');
   story.style.setProperty('--beat-dwell', dwell + 'ms');
   story.classList.remove('playing');
@@ -659,6 +707,7 @@ function scheduleBeatAdvance(beat) {
   clearTimeout(playTimer);
   playTimer = setTimeout(() => {
     playTimer = 0;
+    clearSubSteps();
     if (!playing) return;
     const choices = explicitChoicesFor(beatIndex, beat?.id ?? null);
     finishSegmentOrAdvance(choices, beat?.id ?? null, true);
@@ -839,7 +888,7 @@ function updateStory() {
   beatIndexLabel.textContent = beatIndex >= 0 ? (beatIndex + 1) + ' / ' + beats.length : 'Tour · ' + beats.length;
   beatCaption.textContent = beats[active].caption;
   story.dataset.detached = String(beatDetached || beatIndex < 0);
-  beatPlay.disabled = beats.length < 2;
+  beatPlay.disabled = beats.length < 2 && !autoSubStepsForBeat(0, beats[0]);
   const attract = Boolean(standaloneDoc && (narrationAudio || speechNarration) && !playAttractDismissed && !playing && beats.length >= 2);
   if (attract) {
     beatPlay.dataset.attract = 'true';
@@ -985,6 +1034,7 @@ function goToBeat(index, { keepPlaying = false } = {}) {
   if (beat.id === null) overview(false, true, onArrive);
   else focus(beat.id, false, onArrive, beat);
   applyBeatReveal(beat);
+  applyBeatStep(beat);
   beatDetached = false;
   updateStory();
   syncPanelNarratingBadge();
@@ -1741,6 +1791,7 @@ function applyMount(item, { animate = false } = {}) {
       els.forEach(drawSvgElement);
     },
   };
+  entry.steppers = [];
   const createPanelStepper = (options = {}) => {
     const container = options.container ?? root.querySelector('[data-ct-stepper]') ?? root.firstElementChild ?? root;
     boundSteppers.add(container);
@@ -1804,6 +1855,7 @@ function applyMount(item, { animate = false } = {}) {
     };
     for (const btn of buttons) {
       btn.addEventListener('click', () => {
+        clearSubSteps();
         const next = btn.getAttribute('data-step-btn');
         if (next != null) apply(next, { broadcast: true });
       }, { signal: controller.signal });
@@ -1815,7 +1867,7 @@ function applyMount(item, { animate = false } = {}) {
       }, controller.signal);
     }
     apply(current, { broadcast: false });
-    return {
+    const api = {
       get step() { return current; },
       steps,
       set: (step, opts) => apply(step, opts),
@@ -1828,6 +1880,8 @@ function applyMount(item, { animate = false } = {}) {
         if (idx > 0) apply(steps[idx - 1], { broadcast: true });
       },
     };
+    entry.steppers.push(api);
+    return api;
   };
   lifecycle.stepper = createPanelStepper;
   scriptErrors.delete(item.id);

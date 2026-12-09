@@ -99,6 +99,7 @@ export const MCP_TOOLS = [
               caption: { type: 'string' },
               narration: { type: ['string', 'null'] },
               reveal: { type: ['integer', 'null'] },
+              step: { type: ['string', 'number', 'null'] },
               focusSelector: { type: ['string', 'null'] },
               region: {
                 type: ['object', 'null'],

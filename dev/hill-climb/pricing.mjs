@@ -71,6 +71,10 @@ const FALLBACK_CATALOG = {
         { effective_from: '2027-01-01', effective_until: null, input: 1.5, cache_read: 0.15, output_including_reasoning: 7.5 },
       ],
     },
+    'gemini-3.5-flash-lite': {
+      display_name: 'Gemini 3.5 Flash-Lite',
+      rates: [{ effective_from: null, effective_until: null, input: 0.3, cache_read: 0.03, output_including_reasoning: 2.5 }],
+    },
     'gemini-3.1-pro-preview': {
       display_name: 'Gemini 3.1 Pro Preview',
       rates: [

@@ -1008,20 +1008,22 @@ test('environment.mjs planFlight and interpolateCamera compute scale-weighted fl
   assert.ok(Math.abs(end.zoom - 2.5) < 1e-6);
 });
 
-test('Workspace.commit validates optional beat reveal, focusSelector, and region fields', () => {
+test('Workspace.commit validates optional beat reveal, step, focusSelector, and region fields', () => {
   const ws = new Workspace('beat-subframe');
   const ok = ws.commit(ws.ticket(), {
     upsert: [card('diagram', { width: 800, height: 500 })],
     remove: [],
     beats: [
-      { id: 'diagram', caption: 'Step 1', reveal: 1, focusSelector: '.step-a' },
-      { id: 'diagram', caption: 'Step 2', reveal: 2, region: { x: 0.1, y: 0.2, width: 0.4, height: 0.5 } },
+      { id: 'diagram', caption: 'Step 1', reveal: 1, step: 1, focusSelector: '.step-a' },
+      { id: 'diagram', caption: 'Step 2', reveal: 2, step: 'retry', region: { x: 0.1, y: 0.2, width: 0.4, height: 0.5 } },
     ],
   });
   assert.equal(ok.status, 'committed');
   const exported = ws.export();
   assert.equal(exported.beats[0].reveal, 1);
+  assert.equal(exported.beats[0].step, '1');
   assert.equal(exported.beats[0].focusSelector, '.step-a');
+  assert.equal(exported.beats[1].step, 'retry');
   assert.deepEqual(exported.beats[1].region, { x: 0.1, y: 0.2, width: 0.4, height: 0.5 });
 
   assert.throws(() => ws.commit(ws.ticket(), {

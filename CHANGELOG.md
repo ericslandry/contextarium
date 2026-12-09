@@ -2,6 +2,12 @@
 
 All notable changes to Contextarium (both the GitHub Copilot app plugin and the Visual Studio Code extension) are documented here. Each `v*` release automatically publishes its matching section to [GitHub Releases](https://github.com/ericslandry/contextarium/releases).
 
+## 0.5.45
+
+- **Story Beat stepper sub-beats (`runtime/spatial.mjs`, `runtime/workspace.mjs`, `runtime/mcp.mjs`):** Added optional `beat.step` support to activate a specific `data-ct-stepper` phase without re-flying the camera, plus automatic Play-mode sub-beat stepping—when `▶ Play` lands on a panel with a multi-button `data-ct-stepper`, Contextarium dwells on that panel while automatically clicking through each phase button before advancing to the next beat (cancelling cleanly on manual click or pause).
+- **Widescreen layout & rich Step-1 craft guidance (`runtime/AUTHORING.md`):** Encoded Experiment 3 post-mortem lessons—prefer widescreen (~1.5:1–1.7:1) left-to-right spatial composition so Overview fills desktop screens cleanly, keep Step 1 of `data-ct-stepper` panels visually full and high-contrast, and highlight `.ct-signal-flow` animated dotted flow connectors.
+- **Verified `gemini-3.5-flash-lite` pricing (`dev/hill-climb/pricing.mjs`):** Added Google Cloud Model Garden global standard rates ($0.30 input / $0.03 cache read / $2.50 output incl. reasoning per 1M tokens) so `flash_lite` hill-climb runs auto-price cleanly.
+
 ## 0.5.44
 
 - **Non-blocking async & parallel composition across surfaces:** Moved VS Code `@contextarium` visual authoring onto a fire-and-forget extension-host queue (`contextarium.asyncComposition`, default `true`) with a clickable status-bar spinner (`contextarium.cancelComposition`), added hybrid Art Director → parallel fast worker orchestration (`strategy: "parallel"` / `mode: "hybrid"`) in the GitHub Copilot app plugin, added `POST /api/compose` (and `contextarium compose` CLI) on the opt-in loopback bridge, and updated Antigravity/MCP `/cx*` skills to delegate multi-panel builds off the foreground chat thread (`< 5s` blocked).
