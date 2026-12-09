@@ -145,8 +145,8 @@ export async function verifyWorkspaceArtifacts({
           const panelId = article.id.replace(/^surface-/, '');
           const prevLod = article.dataset.lod;
           article.dataset.lod = 'near';
-          for (const btn of article.querySelectorAll('button, [data-focus]')) {
-            if (btn.closest('.ct-lod-far') || btn.closest('[data-step-state="future"]')) continue;
+          for (const btn of article.querySelectorAll('.composition-surface button, .composition-surface [data-focus]')) {
+            if (btn.closest('.surface-chrome') || btn.closest('.ct-lod-far') || btn.closest('[data-step-state="future"]')) continue;
             const style = getComputedStyle(btn);
             if (style.display === 'none' || style.visibility === 'hidden') continue;
             if (style.pointerEvents === 'none') {

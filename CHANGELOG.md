@@ -2,6 +2,12 @@
 
 All notable changes to Contextarium (both the GitHub Copilot app plugin and the Visual Studio Code extension) are documented here. Each `v*` release automatically publishes its matching section to [GitHub Releases](https://github.com/ericslandry/contextarium/releases).
 
+## 0.5.47
+
+- **Shared Story Contract for parallel panel authoring (`runtime/AUTHORING.md`, `.agents/skills/cx/SKILL.md`, `plugins/contextarium/extensions/contextarium/extension.mjs`):** Added a compact `storyContract` to parallel Art Director orchestration and authoring guidance so parallel panel workers share the exact same concrete entities, turn labels, and `data-ct-stepper` progression rather than inventing divergent scenarios across linked panels.
+- **Lean incremental stepper craft guidance (`runtime/AUTHORING.md`, `.agents/skills/cx/SKILL.md`):** Directed stepper panels to reuse shared static frames with incremental `data-step-min` layers or compact HTML/SVG step cards instead of triplicating full SVG diagrams across steps, cutting panel authoring latency and output tokens.
+- **Fix clickability hygiene false positive (`dev/hill-climb/collectors/canvas.mjs`):** Scoped the headless Edge button clickability check to `.composition-surface` so Contextarium's own hover-only `.surface-chrome` `Pin` and `×` buttons are no longer misreported as dead authored controls.
+
 ## 0.5.46
 
 - **Fix `.ct-plate-block` button clickability trap (`runtime/spatial.css`):** Scoped the bottom-right `pointer-events: none` caption stamp rule strictly to `.ct-plate .ct-plate-block` and gave root `.ct-plate-block` elements full interactive plate styling so buttons inside panels using `.ct-plate-block` are never silently disabled.

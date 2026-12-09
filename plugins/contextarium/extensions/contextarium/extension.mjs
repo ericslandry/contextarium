@@ -85,9 +85,10 @@ const schema = {
 
 const directorSchema = {
   type: 'object',
-  required: ['panels', 'remove', 'focusId', 'beats', 'links'],
+  required: ['storyContract', 'panels', 'remove', 'focusId', 'beats', 'links'],
   additionalProperties: false,
   properties: {
+    storyContract: { type: 'string' },
     panels: {
       type: 'array',
       items: {
@@ -133,7 +134,7 @@ const workflow = defineWorkflow({
       ctx.phase('Plan spatial layout');
       const directorOpts = directorOptions ?? {};
       const directorPrompt = guide +
-        '\n\nYou are the Smart Art Director. Plan the spatial layout (140-240px open terrain between panels, multiscale `scale` + `parent` where helpful, `beats` always starting with panel #1, `links`, and a focused `brief` for each panel). Do NOT author panel HTML/CSS/JS yet.\n\nCurrent session input (JSON):\n' +
+        '\n\nYou are the Smart Art Director. Plan a concise spatial layout (140-240px open terrain between panels, multiscale `scale` + `parent` where helpful, `beats` always starting with panel #1, `links`, a compact `storyContract` locking the exact concrete example entities, shared `data-ct-stepper` group, and 1-line step/turn progression so parallel panels tell the exact same story, and a focused `brief` for each panel). Do NOT author panel HTML/CSS/JS yet.\n\nCurrent session input (JSON):\n' +
         JSON.stringify(input);
       const plan = await ctx.agent(directorPrompt, {
         schema: directorSchema,
@@ -157,8 +158,8 @@ const workflow = defineWorkflow({
       const wOpts = workerOptions ?? {};
       const authored = await Promise.all(planned.map(panel => {
         const panelPrompt = guide +
-          '\n\nAuthor ONLY the HTML, plain local CSS (no @scope), and plain top-level JS for this single Contextarium panel. Use `.ct-plate` / `.ct-panel` / `.ct-sheet`, `.ct-btn`, `.ct-meta`, `.ct-tag`, `.ct-pulse`, `.ct-signal-flow`, `.ct-draw`, and `data-ct-stepper` where helpful.\n\nPanel assignment (JSON):\n' +
-          JSON.stringify({ panel, layout: planned.map(({ id, title, x, y, width, height, scale, parent }) => ({ id, title, x, y, width, height, scale, parent })), request: input.request });
+          '\n\nAuthor ONLY the HTML, plain local CSS (no @scope), and plain top-level JS for this single Contextarium panel. Follow `storyContract` verbatim so linked panels share the exact same entities, labels, and step progression. Use consistent `.ct-plate` vs `.ct-panel` framing, `.ct-btn`, `.ct-meta`, `.ct-tag`, `.ct-pulse`, `.ct-signal-flow`, `.ct-draw`, and lean incremental `data-ct-stepper` (`data-step-min` / compact step cards rather than duplicating full SVG trees).\n\nPanel assignment (JSON):\n' +
+          JSON.stringify({ storyContract: plan?.storyContract ?? '', panel, layout: planned.map(({ id, title, x, y, width, height, scale, parent }) => ({ id, title, x, y, width, height, scale, parent })), request: input.request });
         return ctx.agent(panelPrompt, {
           schema: panelSchema,
           timeoutSeconds: 180,
