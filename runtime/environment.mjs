@@ -186,8 +186,7 @@ export function createBackdrop(canvas) {
     const rawVx = previous ? (camera.x - previous.x) * safeZoom : 0;
     const rawVy = previous ? (camera.y - previous.y) * safeZoom : 0;
     const rawSpeed = Math.hypot(rawVx, rawVy);
-    const zoomDelta = previous ? Math.log(safeZoom / Math.max(1e-4, previous.zoom)) : 0;
-    if (!flying && rawSpeed < 0.25 && Math.abs(zoomDelta) < 0.002) {
+    if (!flying || rawSpeed < 0.25) {
       smoothVx = 0;
       smoothVy = 0;
     } else {
@@ -195,8 +194,10 @@ export function createBackdrop(canvas) {
       smoothVy = smoothVy * 0.65 + rawVy * 0.35;
     }
     const speed = Math.hypot(smoothVx, smoothVy);
-    const streak = !reducedMotion && (speed > 2.2 || (flying && speed > 1.2));
-    const streakScale = streak ? Math.min(34, speed * 0.42) / Math.max(speed, 1e-4) : 0;
+    // Reserve subtle velocity streaks strictly for smooth programmatic camera flights;
+    // manual mouse-wheel zoom and dragging keep calm dust dots without radial streaks.
+    const streak = !reducedMotion && flying && speed > 1.5;
+    const streakScale = streak ? Math.min(22, speed * 0.32) / Math.max(speed, 1e-4) : 0;
     const drifting = ambient > 0 && !reducedMotion;
     const count = Math.min(dust.length, Math.round(28 + width * height / 14500));
 
@@ -209,8 +210,8 @@ export function createBackdrop(canvas) {
       const py = wrap(y * height - camera.y * parallax + driftY, height);
       context.beginPath();
       if (streak) {
-        const dx = smoothVx * streakScale * depth + (px - width / 2) * zoomDelta * 0.65 * depth;
-        const dy = smoothVy * streakScale * depth + (py - height / 2) * zoomDelta * 0.65 * depth;
+        const dx = smoothVx * streakScale * depth;
+        const dy = smoothVy * streakScale * depth;
         context.strokeStyle = warm
           ? (light ? `rgba(184, 111, 18, ${opacity * 0.65})` : `rgba(240, 180, 76, ${opacity * 0.78})`)
           : (light ? `rgba(27, 94, 153, ${opacity * 0.52})` : `rgba(127, 176, 218, ${opacity * 0.62})`);

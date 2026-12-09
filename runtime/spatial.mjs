@@ -1152,28 +1152,66 @@ function renderLinks() {
           ty: 3 * u * u * (cy1 - y1) + 6 * u * t * (cy2 - cy1) + 3 * t * t * (y2 - cy2),
         };
       };
-      const pillW = Math.max(48, link.label.length * 8 + 20);
-      const pillH = 24;
+      const wrapLinkLabel = (text, maxChars) => {
+        const clean = String(text ?? '').replace(/\s+/g, ' ').trim();
+        if (!clean) return [];
+        const limit = Math.max(10, maxChars);
+        if (clean.length <= limit) return [clean];
+        const words = clean.split(' ');
+        const wrapped = [];
+        let current = '';
+        for (const word of words) {
+          if (!current) current = word;
+          else if (current.length + 1 + word.length <= limit) current += ' ' + word;
+          else {
+            wrapped.push(current);
+            current = word;
+          }
+        }
+        if (current) wrapped.push(current);
+        return wrapped;
+      };
+      const horizontalSpan = Math.abs(x2 - x1);
+      const verticalSpan = Math.abs(y2 - y1);
+      const baseMaxChars = horizontalSpan >= verticalSpan
+        ? Math.max(10, Math.min(22, Math.floor((horizontalSpan - 36) / 8)))
+        : 22;
+      const lineHeight = 16;
+      const measureLines = lines => ({
+        lines,
+        pillW: Math.max(48, Math.max(...lines.map(line => line.length)) * 8 + 20),
+        pillH: lines.length === 1 ? 24 : lines.length * lineHeight + 10,
+      });
+      let { lines, pillW, pillH } = measureLines(wrapLinkLabel(link.label, baseMaxChars));
       const mid = bezierPt(0.5);
       let lx = mid.x;
       let ly = mid.y;
-      if (!boxesClear(lx, ly, pillW, pillH)) {
-        outer: for (const t of [0.5, 0.36, 0.64, 0.25, 0.75]) {
+      const placePill = (w, h) => {
+        if (boxesClear(mid.x, mid.y, w, h)) return { x: mid.x, y: mid.y, clear: true };
+        for (const t of [0.5, 0.36, 0.64, 0.25, 0.75]) {
           const p = bezierPt(t);
           const len = Math.max(1, Math.hypot(p.tx, p.ty));
           const nx = -p.ty / len;
           const ny = p.tx / len;
-          for (const offset of [0, 24, -24, 44, -44]) {
+          for (const offset of [0, 24, -24, 48, -48, 76, -76, 110, -110]) {
             const cx = p.x + nx * offset;
             const cy = p.y + ny * offset;
-            if (boxesClear(cx, cy, pillW, pillH)) {
-              lx = cx;
-              ly = cy;
-              break outer;
-            }
+            if (boxesClear(cx, cy, w, h)) return { x: cx, y: cy, clear: true };
           }
         }
+        return { x: mid.x, y: mid.y, clear: false };
+      };
+      let placed = placePill(pillW, pillH);
+      if (!placed.clear && baseMaxChars > 12) {
+        const tighter = measureLines(wrapLinkLabel(link.label, Math.max(10, baseMaxChars - 6)));
+        const retry = placePill(tighter.pillW, tighter.pillH);
+        if (retry.clear || tighter.pillW < pillW) {
+          ({ lines, pillW, pillH } = tighter);
+          placed = retry;
+        }
       }
+      lx = placed.x;
+      ly = placed.y;
       panelBoxes.push({
         id: null,
         left: lx - pillW / 2 - 6,
@@ -1184,13 +1222,22 @@ function renderLinks() {
       const pill = svgEl('rect', {
         class: 'world-link-pill',
         x: lx - pillW / 2, y: ly - pillH / 2,
-        width: pillW, height: pillH, rx: 11,
+        width: pillW, height: pillH, rx: lines.length > 1 ? 12 : 11,
       });
       const label = svgEl('text', {
         x: lx, y: ly, class: 'world-link-label', role: 'button', tabindex: '0',
         'aria-label': `Follow link "${link.label}" between ${a.title} and ${b.title}`,
       });
-      label.textContent = link.label;
+      if (lines.length <= 1) {
+        label.textContent = lines[0] ?? link.label;
+      } else {
+        const startY = ly - ((lines.length - 1) * lineHeight) / 2;
+        for (let idx = 0; idx < lines.length; idx++) {
+          const span = svgEl('tspan', { x: lx, y: startY + idx * lineHeight });
+          span.textContent = lines[idx];
+          label.append(span);
+        }
+      }
       group.append(pill, label);
     }
     nodes.push(group);
@@ -2027,6 +2074,9 @@ viewport.addEventListener('dblclick', event => {
   else if (items.size) overview();
 });
 
+const textInputSelector = 'input,textarea,select,[contenteditable]:not([contenteditable="false"])';
+const isTextInput = target => target instanceof Element && Boolean(target.closest(textInputSelector));
+
 window.addEventListener('keydown', event => {
   if ((event.key === 'Enter' || event.key === ' ') && event.target instanceof Element) {
     const linkGroup = event.target.closest('.world-link');
@@ -2070,6 +2120,18 @@ window.addEventListener('keydown', event => {
       return;
     }
   }
+  if (!event.defaultPrevented && !event.ctrlKey && !event.metaKey && !event.altKey && !isTextInput(event.target)) {
+    if (event.key === '[' && beats.length && beatIndex > 0) {
+      goToBeat(beatIndex - 1, { keepPlaying: playing });
+      event.preventDefault();
+      return;
+    }
+    if (event.key === ']' && beats.length && beatIndex < beats.length - 1) {
+      goToBeat(beatIndex < 0 ? 0 : beatIndex + 1, { keepPlaying: playing });
+      event.preventDefault();
+      return;
+    }
+  }
   if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || isInteractive(event.target)) return;
   if (event.code === 'Space') { space = true; event.preventDefault(); }
   if (event.target !== viewport && event.target !== document.body && event.target !== document.documentElement) return;
@@ -2085,8 +2147,6 @@ window.addEventListener('keydown', event => {
   if (event.key === '+' || event.key === '=') zoomBy(1.3);
   if (event.key === '-') zoomBy(1 / 1.3);
   if (event.key === 'Home') overview();
-  if (event.key === '[' && beats.length && beatIndex > 0) { goToBeat(beatIndex - 1, { keepPlaying: playing }); event.preventDefault(); }
-  if (event.key === ']' && beats.length && beatIndex < beats.length - 1) { goToBeat(beatIndex < 0 ? 0 : beatIndex + 1, { keepPlaying: playing }); event.preventDefault(); }
 });
 window.addEventListener('keyup', event => { if (event.code === 'Space') space = false; });
 window.addEventListener('blur', () => { space = false; pendingDrag = undefined; });
@@ -2305,6 +2365,7 @@ if (quickJump && quickJumpInput) {
 }
 
 window.addEventListener('pointerdown', event => { if (menu.open && !menu.contains(event.target)) closeMenu(); });
+
 window.addEventListener('keydown', event => {
   if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
     event.preventDefault();

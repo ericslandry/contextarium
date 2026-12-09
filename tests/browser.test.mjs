@@ -286,6 +286,16 @@ test('browser renders both scenes, publishes without stealing the camera, and cl
       await evaluate("document.querySelector('#beat-play').click()");
       assert.equal(await evaluate("document.querySelector('#beat-play').getAttribute('aria-pressed')"), 'false');
 
+      // Story Beat [ and ] shortcuts continue working even when focus is on a button inside a panel or toolbar.
+      await evaluate("document.querySelector('#beat-next').focus(); document.querySelector('#beat-next').dispatchEvent(new KeyboardEvent('keydown', { key: ']', bubbles: true, cancelable: true }))");
+      const beatAfterBracket = await evaluate("document.querySelector('#beat-index').textContent");
+      await evaluate("document.querySelector('.inline-jump[data-focus=\"buffer\"]').focus(); document.querySelector('.inline-jump[data-focus=\"buffer\"]').dispatchEvent(new KeyboardEvent('keydown', { key: '[', bubbles: true, cancelable: true }))");
+      const beatAfterBack = await evaluate("document.querySelector('#beat-index').textContent");
+      assert.notEqual(beatAfterBracket, beatAfterBack, '[ and ] navigate beats even when a button has focus');
+      // Typing ] inside a text/number input must NOT trigger beat navigation.
+      await evaluate("const inp = document.querySelector('#surface-buffer input'); inp.focus(); inp.dispatchEvent(new KeyboardEvent('keydown', { key: ']', bubbles: true, cancelable: true }))");
+      assert.equal(await evaluate("document.querySelector('#beat-index').textContent"), beatAfterBack);
+
       // Import trusted synthetic code and verify mount and teardown in the actual document.
       await evaluate("window.cleanupCount = 0");
       const importDocument = async (compositions, generation, revision, extra = {}) => evaluate(`fetch('import', {
@@ -410,6 +420,17 @@ test('browser renders both scenes, publishes without stealing the camera, and cl
         const focused = document.querySelector('#surface-demo-update').getBoundingClientRect();
         resolve(Math.abs((focused.left + focused.right) / 2 - innerWidth / 2) < 1);
       })))`), true);
+
+      // Long connector link labels wrap cleanly to fit inside a 200px corridor without clipping into adjacent panels.
+      assert.equal(await importDocument([
+        { id: 'left-p', title: 'Left', x: 0, y: 0, width: 400, height: 240, html: '<p>Left</p>', css: '', js: '' },
+        { id: 'right-p', title: 'Right', x: 600, y: 0, width: 400, height: 240, html: '<p>Right</p>', css: '', js: '' },
+      ], 5, 1, {
+        links: [{ from: 'left-p', to: 'right-p', label: 'Same 4 turns, persistent view' }],
+      }), 200);
+      await eventually(() => evaluate("document.querySelectorAll('#world-links .world-link-label tspan').length >= 2"), 'long link label wraps into multiple tspans');
+      const wrappedPillWidth = await evaluate("Number(document.querySelector('#world-links .world-link-pill').getAttribute('width'))");
+      assert.ok(wrappedPillWidth < 180, 'wrapped link pill fits cleanly inside 200px gap, got ' + wrappedPillWidth);
 
       // Open the exported standalone HTML file directly via file:// with no server involved.
       await resize(1280, 800);

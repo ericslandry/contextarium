@@ -11,7 +11,7 @@ import { Coordinator, isVisualArtifact, sanitizeCandidate } from '../runtime/coo
 import { observeForeground } from '../runtime/foreground.mjs';
 import { startWorkspaceServer } from '../runtime/server.mjs';
 import { exportStandaloneHtml } from '../runtime/export-html.mjs';
-import { interpolateCamera, planFlight } from '../runtime/environment.mjs';
+import { createBackdrop, interpolateCamera, planFlight } from '../runtime/environment.mjs';
 import { apiRequest, assertLoopbackUrl, buildGitDiffCandidate, buildPrCandidate, ghApiGet, parsePrTarget, resolvePrTarget, watchPr } from '../runtime/push.mjs';
 
 const card = (id, props = {}) => ({ id, title: id, x: 0, y: 0, width: 200, height: 120, html: '<h1>' + id + '</h1>', ...props });
@@ -1031,4 +1031,48 @@ test('Workspace.commit validates optional beat reveal, focusSelector, and region
     upsert: [], remove: [],
     beats: [{ id: 'diagram', caption: 'Bad region', region: { x: 0.8, y: 0, width: 0.5, height: 0.5 } }],
   }), /exceeds panel bounds/);
+});
+
+test('environment.mjs keeps calm dust dots on manual zoom and restricts streaks to flights', () => {
+  const prevDpr = globalThis.devicePixelRatio;
+  const prevDoc = globalThis.document;
+  globalThis.devicePixelRatio = 1;
+  globalThis.document = { documentElement: { dataset: { theme: 'high-contrast' } } };
+  try {
+    const strokes = [];
+    let arcs = 0;
+    const ctx = {
+      setTransform() {},
+      clearRect() {},
+      beginPath() {},
+      moveTo(x, y) { this._mx = x; this._my = y; },
+      lineTo(x, y) { strokes.push({ dx: x - this._mx, dy: y - this._my }); },
+      stroke() {},
+      arc() { arcs++; },
+      fill() {},
+    };
+    const canvas = { width: 0, height: 0, getContext: () => ctx };
+    const draw = createBackdrop(canvas);
+
+    // Prime previous camera frame.
+    draw({ x: 0, y: 0, zoom: 1 }, 1280, 800, 0, 0, false, false);
+    strokes.length = 0;
+    arcs = 0;
+
+    // Rapid manual mouse-wheel zoom + cursor-anchor shift (flying = false) must produce zero lightspeed streaks.
+    draw({ x: 240, y: -180, zoom: 2.2 }, 1280, 800, 0, 0, false, false);
+    assert.equal(strokes.length, 0, 'manual wheel zoom must not emit radial dust streaks');
+    assert.ok(arcs > 0, 'manual wheel zoom still renders calm dust dots');
+
+    // Programmatic camera flight (flying = true) draws bounded pan-aligned streaks.
+    strokes.length = 0;
+    draw({ x: 640, y: -180, zoom: 2.2 }, 1280, 800, 0, 0, true, false);
+    assert.ok(strokes.length > 0, 'smooth programmatic flight emits subtle motion streaks');
+    assert.ok(strokes.every(s => Math.hypot(s.dx, s.dy) <= 23), 'flight streaks stay cleanly bounded');
+  } finally {
+    if (prevDpr === undefined) delete globalThis.devicePixelRatio;
+    else globalThis.devicePixelRatio = prevDpr;
+    if (prevDoc === undefined) delete globalThis.document;
+    else globalThis.document = prevDoc;
+  }
 });

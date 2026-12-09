@@ -2,6 +2,13 @@
 
 All notable changes to Contextarium (both the GitHub Copilot app plugin and the Visual Studio Code extension) are documented here. Each `v*` release automatically publishes its matching section to [GitHub Releases](https://github.com/ericslandry/contextarium/releases).
 
+## 0.5.42
+
+- **Calm mouse-wheel zoom backdrop (`runtime/environment.mjs`):** Removed radial `zoomDelta` "lightspeed" parallax streaks during manual mouse-wheel zoom and dragging; dust stays calm during manual navigation while reserving subtle bounded streaks strictly for smooth programmatic camera flights.
+- **Reliable `[` / `]` Story Beat keyboard navigation (`runtime/spatial.mjs`):** Fixed a focus trap where clicking a panel button or toolbar control disabled `[` and `]` Story Beat stepping; shortcuts now work anywhere outside actual text-entry inputs (`input`, `textarea`, `select`, `[contenteditable]`).
+- **Multi-line connector link pills (`runtime/spatial.mjs`):** Long connector labels now wrap cleanly onto multiple `<tspan>` lines sized to the corridor width between panels, with wider perpendicular clearance offsets so labels stay legible instead of clipping behind adjacent panels.
+- **Hill-climb experiment harness (`dev/hill-climb/`):** Added surface telemetry collectors (Antigravity `transcript.jsonl`, Copilot SDK workflow/usage normalizer, headless Edge visual & scope verifier), USD reference cost calculator, and labeled side-by-side `review.html` generator.
+
 ## 0.5.41
 
 - **Stable top-bar navigation & Story Beat start (`Phase 1`):** Moved `Prev / Play / Next / Mute` into fixed `#beat-controls` positions in `#canvas-controls` immediately before the unified `#jump` dropdown (`Overview`, `Panels`, `Story Beats`), kept a compact 2-line bottom caption pill (`#story`), stopped `Play` from skipping Beat `0`, and ensured panel #1 is always included in Story Beats and `/cx-brief` guidelines.
