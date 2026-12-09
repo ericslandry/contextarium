@@ -421,9 +421,15 @@ test('browser renders both scenes, publishes without stealing the camera, and cl
         resolve(Math.abs((focused.left + focused.right) / 2 - innerWidth / 2) < 1);
       })))`), true);
 
-      // Long connector link labels wrap cleanly to fit inside a 200px corridor without clipping into adjacent panels.
+      // Long connector link labels wrap cleanly to fit inside a 200px corridor without clipping into adjacent panels,
+      // and arrow-wrapped panel scripts `(root, lifecycle) => { ... }` execute and bind click handlers automatically.
       assert.equal(await importDocument([
-        { id: 'left-p', title: 'Left', x: 0, y: 0, width: 400, height: 240, html: '<p>Left</p>', css: '', js: '' },
+        {
+          id: 'left-p', title: 'Left', x: 0, y: 0, width: 400, height: 240,
+          html: '<button type="button" data-arrow-btn>idle</button>',
+          css: '',
+          js: "(root, lifecycle) => { const b = root.querySelector('[data-arrow-btn]'); b.addEventListener('click', () => { b.textContent = 'clicked'; }, { signal: lifecycle.signal }); }",
+        },
         { id: 'right-p', title: 'Right', x: 600, y: 0, width: 400, height: 240, html: '<p>Right</p>', css: '', js: '' },
       ], 5, 1, {
         links: [{ from: 'left-p', to: 'right-p', label: 'Same 4 turns, persistent view' }],
@@ -431,6 +437,8 @@ test('browser renders both scenes, publishes without stealing the camera, and cl
       await eventually(() => evaluate("document.querySelectorAll('#world-links .world-link-label tspan').length >= 2"), 'long link label wraps into multiple tspans');
       const wrappedPillWidth = await evaluate("Number(document.querySelector('#world-links .world-link-pill').getAttribute('width'))");
       assert.ok(wrappedPillWidth < 180, 'wrapped link pill fits cleanly inside 200px gap, got ' + wrappedPillWidth);
+      await evaluate("document.querySelector('[data-arrow-btn]').click()");
+      assert.equal(await evaluate("document.querySelector('[data-arrow-btn]').textContent"), 'clicked', 'arrow-wrapped panel JS executes click handlers');
 
       // Open the exported standalone HTML file directly via file:// with no server involved.
       await resize(1280, 800);

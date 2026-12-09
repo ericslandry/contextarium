@@ -2,6 +2,12 @@
 
 All notable changes to Contextarium (both the GitHub Copilot app plugin and the Visual Studio Code extension) are documented here. Each `v*` release automatically publishes its matching section to [GitHub Releases](https://github.com/ericslandry/contextarium/releases).
 
+## 0.5.43
+
+- **Auto-invoke arrow/function-wrapped panel scripts (`runtime/spatial.mjs`):** Panels whose `js` is authored as `(root, lifecycle) => { ... }` or `function(root, lifecycle) { ... }` now execute automatically instead of evaluating as an uninvoked expression that silently left buttons dead.
+- **Neutral drafting labels & clearer JS guidance (`runtime/AUTHORING.md`):** Replaced literal `"PLATE 01 · ..."` examples with optional `"01 · Topic"` labels so canvases don't stamp `"PLATE"` onto non-architectural topics, and clarified that `js` runs as plain top-level statements.
+- **Hill-climb harness & CI reliability (`dev/hill-climb/`, `dev/benchmark-browser.mjs`):** Added `-tiered-*` model pricing normalization (`price.md`), renamed `TTFT` to `First Token` (auto-hidden when unavailable), generalized multi-variant experiment finalization, and increased CI headless Chromium cold-start timeout to 45s.
+
 ## 0.5.42
 
 - **Calm mouse-wheel zoom backdrop (`runtime/environment.mjs`):** Removed radial `zoomDelta` "lightspeed" parallax streaks during manual mouse-wheel zoom and dragging; dust stays calm during manual navigation while reserving subtle bounded streaks strictly for smooth programmatic camera flights.

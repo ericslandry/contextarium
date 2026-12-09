@@ -18,6 +18,9 @@ For shipped capabilities and current architecture, see [CHANGELOG.md](../CHANGEL
 
 - **Triage with Jev:** Interactive review of vision, priorities, and next-milestone sequencing.
 - **Full-context screen recordings & final licensing sign-off:** Record side-by-side demos showing Contextarium inside the GitHub Copilot app, VS Code, and Antigravity (chat + canvas in context), and complete licensing review in `docs/PROVENANCE.md`.
+- **Tailor VS Marketplace vs. Open VSX listing copy (`vscode/README.md` / `.github/workflows/publish-vscode.yml`):** Official VS Code installs natively from Visual Studio Marketplace (not Open VSX), while Antigravity, Cursor, Windsurf, and VSCodium install natively from Open VSX (not Visual Studio Marketplace); today the shared `.vsix` README leads with Antigravity even on VS Marketplace. Options:
+  - **Option A (single shared README):** Explicitly map IDE → registry at the top of `vscode/README.md` (VS Code → VS Marketplace; Antigravity/Cursor/Windsurf/VSCodium → Open VSX) and reorder Quick Start cleanly.
+  - **Option B (tailored per-registry READMEs in CI):** Swap in a VS Code–focused README when packaging for VS Marketplace and an Open VSX/Antigravity–focused README when packaging for Open VSX in `.github/workflows/publish-vscode.yml`, each with a brief pointer to the other registry.
 
 ## First-Pass Authoring & Visual Craft
 

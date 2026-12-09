@@ -37,6 +37,11 @@ test('pricing catalog matches all price.md verification examples and strips effo
   assert.equal(norm.normalizedModel, 'gemini-4-neon');
   assert.equal(norm.effort, 'high');
 
+  const tiered = normalizeModelIdentity('gemini-4-hydrogen-tiered-high', catalog);
+  assert.equal(tiered.normalizedModel, 'gemini-4-hydrogen');
+  assert.equal(tiered.effort, 'high');
+  approx(calculateReferenceCost({ model: 'gemini-4-hydrogen-tiered-high', uncachedInput: 100_000, outputIncludingReasoning: 15_000, date: '2026-12-09', catalog }).usd, 0.2625);
+
   const unknown = calculateReferenceCost({ model: 'mystery-model-9', uncachedInput: 1000, outputIncludingReasoning: 1000, catalog });
   assert.equal(unknown.status, 'unavailable');
   assert.equal(unknown.usd, null);

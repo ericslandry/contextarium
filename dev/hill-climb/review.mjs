@@ -94,6 +94,7 @@ function renderHygieneBadges(hygiene) {
 function renderAgentsTable(orchestration) {
   const agents = orchestration?.agents ?? [];
   if (!agents.length) return '<p class="muted">No agent orchestration records captured.</p>';
+  const hasTtft = agents.some(agent => Number.isFinite(agent.ttftMs));
   const rows = agents.map(agent => {
     const modelLabel = agent.resolvedModel || agent.requestedModel || '—';
     const effort = agent.reasoningEffort && !modelLabel.toLowerCase().endsWith('-' + agent.reasoningEffort.toLowerCase())
@@ -105,7 +106,7 @@ function renderAgentsTable(orchestration) {
       <td><code>${esc(agent.role || 'agent')}</code>${agent.parentId ? ' <span class="muted">↳ child</span>' : ''}</td>
       <td><code>${esc(modelLabel + effort)}</code></td>
       <td>${esc(formatDuration(agent.activeMs))}</td>
-      <td>${esc(formatDuration(agent.ttftMs))}</td>
+      ${hasTtft ? `<td>${esc(formatDuration(agent.ttftMs))}</td>` : ''}
       <td>${esc(formatTokens(agent.tokens))}</td>
       <td>${esc(costLabel)}</td>
       <td>${toolsCount}</td>
@@ -114,7 +115,7 @@ function renderAgentsTable(orchestration) {
 
   return `<table class="agents-table">
     <thead>
-      <tr><th>Agent / Role</th><th>Model</th><th>Active</th><th>TTFT</th><th>Tokens</th><th>Cost</th><th>Tools</th></tr>
+      <tr><th>Agent / Role</th><th>Model</th><th>Active</th>${hasTtft ? '<th title="Time to first streamed token">First Token</th>' : ''}<th>Tokens</th><th>Ref. Cost</th><th>Tools</th></tr>
     </thead>
     <tbody>${rows}</tbody>
   </table>`;

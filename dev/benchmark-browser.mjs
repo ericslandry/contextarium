@@ -41,7 +41,7 @@ export async function openBenchmarkBrowser(browserPath) {
         const pages = await (await fetch('http://127.0.0.1:' + port + '/json/list')).json();
         return pages.find(page => page.type === 'page')?.webSocketDebuggerUrl;
       } catch { return false; }
-    }, 'Chromium page', process.env.CI === 'true' ? 25_000 : 10_000);
+    }, 'Chromium page', process.env.CI === 'true' ? 45_000 : 10_000);
     socket = new WebSocket(address);
     await once(socket, 'open');
     const pending = new Map();

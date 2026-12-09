@@ -1706,7 +1706,20 @@ function applyMount(item, { animate = false } = {}) {
   scriptErrors.delete(item.id);
   if (item.js) {
     try {
-      const unmount = new Function('root', 'lifecycle', '"use strict";\n' + item.js)(root, {
+      const compilePanelScript = source => {
+        const trimmed = String(source ?? '').trim();
+        const stripped = trimmed.replace(/^(?:\s*(?:\/\/[^\n]*\n|\/\*[\s\S]*?\*\/)\s*)*/, '');
+        const looksLikeWrapper = /^(?:async\s+)?(?:function\s*\(|(?:\([^)]*\)|[a-zA-Z_$][\w$]*)\s*=>)/.test(stripped);
+        if (looksLikeWrapper) {
+          const expr = trimmed.replace(/;\s*$/, '');
+          try {
+            const fn = new Function('"use strict";\nreturn (' + expr + ');')();
+            if (typeof fn === 'function') return fn;
+          } catch {}
+        }
+        return new Function('root', 'lifecycle', '"use strict";\n' + source);
+      };
+      const unmount = compilePanelScript(item.js)(root, {
         signal: controller.signal,
         onCleanup: callback => { if (typeof callback === 'function') cleanup.push(callback); },
         focus: (id, options) => {

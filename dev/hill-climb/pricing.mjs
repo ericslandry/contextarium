@@ -6,6 +6,11 @@ const repoRoot = fileURLToPath(new URL('../../', import.meta.url));
 export const defaultPriceMdPath = resolve(repoRoot, 'test-results/hill-climb/price.md');
 
 const KNOWN_EFFORT_SUFFIXES = [
+  { suffix: '-tiered-xhigh', effort: 'xhigh' },
+  { suffix: '-tiered-extra', effort: 'extra' },
+  { suffix: '-tiered-high', effort: 'high' },
+  { suffix: '-tiered-medium', effort: 'medium' },
+  { suffix: '-tiered-low', effort: 'low' },
   { suffix: '-xhigh', effort: 'xhigh' },
   { suffix: '-extra', effort: 'extra' },
   { suffix: '-high', effort: 'high' },

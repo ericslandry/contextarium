@@ -16,12 +16,17 @@ const raw = JSON.parse(await readFile(join(experimentDir, 'raw-workflow-output.j
 const workload = getWorkload(raw.workloadId || 'elevator-pitch');
 const outWorkloadDir = join(experimentDir, 'workloads', workload.id);
 
-async function processVariant(entry, { isAsyncChat = false, firstPaintOffsetMs = null, notes = '' } = {}) {
+async function processVariant(entry) {
+  const isAsyncChat = entry.isAsyncChat ?? (entry.pattern !== 'monolith');
+  const firstPaintOffsetMs = entry.firstPaintOffsetMs
+    ?? (Number.isFinite(entry.artDirectorMs) ? entry.artDirectorMs : null);
+  const phases = Array.isArray(entry.phases)
+    ? entry.phases
+    : (entry.pattern === 'art-director-parallel' ? ['art-director', 'parallel-panels'] : ['monolith']);
+
   const orch = await collectAntigravityOrchestration({
     pattern: entry.pattern,
-    phases: entry.pattern === 'art-director-parallel'
-      ? ['art-director', 'parallel-panels']
-      : ['monolith'],
+    phases,
     childAgents: entry.agents,
     autoDiscoverChildren: false,
   });
@@ -39,6 +44,16 @@ async function processVariant(entry, { isAsyncChat = false, firstPaintOffsetMs =
     ? firstPaintOffsetMs + (verified.renderMs ?? 0)
     : totalWallMs + (verified.renderMs ?? 0);
 
+  let notes = entry.notes ?? '';
+  if (!notes && Array.isArray(entry.panelCompletionMs)) {
+    const panelTimingsText = 'Panel completion from start: ' + entry.panelCompletionMs
+      .slice()
+      .sort((a, b) => a.fromStartMs - b.fromStartMs)
+      .map(p => `${p.id} ${(p.fromStartMs / 1000).toFixed(1)}s (wall ${(p.wallMs / 1000).toFixed(1)}s)`)
+      .join(' · ');
+    notes = `Async background workflow (chat unblocks ~2s on handoff). Art Director skeleton ready at ${(entry.artDirectorMs / 1000).toFixed(1)}s. ${panelTimingsText}`;
+  }
+
   return {
     id: entry.id,
     label: entry.label,
@@ -47,7 +62,6 @@ async function processVariant(entry, { isAsyncChat = false, firstPaintOffsetMs =
     timing: {
       startedAt: entry.startedAtMs ?? orch.timing.startedAt,
       completedAt: entry.completedAtMs ?? orch.timing.completedAt,
-      // Monolith blocks the foreground chat for its full wall time; async background delegation unblocks in ~2s.
       chatBlockedMs: isAsyncChat ? 2000 : totalWallMs,
       firstCommitMs: firstPaintOffsetMs ?? totalWallMs,
       firstRenderedMs: firstPaintMs,
@@ -67,38 +81,38 @@ async function processVariant(entry, { isAsyncChat = false, firstPaintOffsetMs =
   };
 }
 
-const panelTimingsText = Array.isArray(raw.variantB?.panelCompletionMs)
-  ? 'Panel completion from start: ' + raw.variantB.panelCompletionMs
-      .slice()
-      .sort((a, b) => a.fromStartMs - b.fromStartMs)
-      .map(p => `${p.id} ${(p.fromStartMs / 1000).toFixed(1)}s (wall ${(p.wallMs / 1000).toFixed(1)}s)`)
-      .join(' · ')
-  : '';
+const rawVariants = Array.isArray(raw.variants)
+  ? raw.variants
+  : [
+      raw.variantA && {
+        ...raw.variantA,
+        isAsyncChat: false,
+        notes: 'Baseline foreground /cx monolith: chat stays blocked for the full wall time and nothing renders until the single JSON response finishes.',
+      },
+      raw.variantB && {
+        ...raw.variantB,
+        isAsyncChat: true,
+      },
+    ].filter(Boolean);
 
-const variantA = await processVariant(raw.variantA, {
-  isAsyncChat: false,
-  firstPaintOffsetMs: null,
-  notes: 'Baseline foreground /cx monolith: chat stays blocked for the full wall time and nothing renders until the single JSON response finishes.',
-});
+const processedVariants = [];
+for (const entry of rawVariants) {
+  processedVariants.push(await processVariant(entry));
+}
 
-const variantB = await processVariant(raw.variantB, {
-  isAsyncChat: true,
-  firstPaintOffsetMs: raw.variantB.artDirectorMs,
-  notes: `Async background workflow (chat unblocks ~2s on handoff). Art Director skeleton ready at ${(raw.variantB.artDirectorMs / 1000).toFixed(1)}s. ${panelTimingsText}`,
-});
-
+const meta = raw.experiment ?? {};
 const summary = buildExperimentSummary({
   id: basename(experimentDir),
-  rung: 'Rung 1',
-  slug: 'rung1-monolith-vs-parallel',
-  title: 'Experiment #1 · Smart Monolith vs. Art Director + Parallel Smart Panels',
-  surface: 'antigravity',
-  hypothesis: 'Moving the smart model off the chat thread and splitting multi-panel authoring into an Art Director skeleton pass + parallel panel authors should unblock chat (<5s), paint a spatial skeleton much faster, and preserve or improve visual craft.',
+  rung: meta.rung || 'Rung 1',
+  slug: meta.slug || basename(experimentDir).replace(/^\d{4}-\d{2}-\d{2}T[\d-]+Z--/, ''),
+  title: meta.title || basename(experimentDir),
+  surface: meta.surface || 'antigravity',
+  hypothesis: meta.hypothesis || '',
   workloads: [{
     id: workload.id,
     title: workload.title,
     check: workload.check,
-    variants: [variantA, variantB],
+    variants: processedVariants,
   }],
 });
 
@@ -107,33 +121,30 @@ console.log(JSON.stringify({
   reviewPath: finalized.reviewPath,
   summaryPath: finalized.summaryPath,
   logUpdated: finalized.logUpdated,
-  variantA: {
-    models: variantA.orchestration.models,
-    tokens: variantA.orchestration.totals,
-    timing: variantA.timing,
-    payload: variantA.payload,
-    hygienePassed: variantA.hygiene.passed,
+  variants: processedVariants.map(v => ({
+    id: v.id,
+    label: v.label,
+    models: v.orchestration.models,
+    tokens: v.orchestration.totals,
+    cost: v.orchestration.cost,
+    timing: v.timing,
+    payload: v.payload,
+    hygienePassed: v.hygiene.passed,
     hygiene: {
-      js: variantA.hygiene.jsErrors.length + variantA.hygiene.runtimeExceptions.length,
-      css: variantA.hygiene.cssErrors.length,
-      overflow: variantA.hygiene.overflowWarnings.length,
-      brokenFocus: variantA.hygiene.brokenFocusTargets.length,
-      scopeViolations: variantA.hygiene.scopeCompliance?.violations ?? [],
+      js: v.hygiene.jsErrors.length + v.hygiene.runtimeExceptions.length,
+      css: v.hygiene.cssErrors.length,
+      overflow: v.hygiene.overflowWarnings.length,
+      brokenFocus: v.hygiene.brokenFocusTargets.length,
+      scopeViolations: v.hygiene.scopeCompliance?.violations ?? [],
     },
-  },
-  variantB: {
-    models: variantB.orchestration.models,
-    tokens: variantB.orchestration.totals,
-    timing: variantB.timing,
-    payload: variantB.payload,
-    panelCompletionMs: raw.variantB.panelCompletionMs,
-    hygienePassed: variantB.hygiene.passed,
-    hygiene: {
-      js: variantB.hygiene.jsErrors.length + variantB.hygiene.runtimeExceptions.length,
-      css: variantB.hygiene.cssErrors.length,
-      overflow: variantB.hygiene.overflowWarnings.length,
-      brokenFocus: variantB.hygiene.brokenFocusTargets.length,
-      scopeViolations: variantB.hygiene.scopeCompliance?.violations ?? [],
-    },
-  },
+    agents: v.orchestration.agents.map(a => ({
+      role: a.role,
+      model: a.resolvedModel,
+      effort: a.reasoningEffort,
+      activeMs: a.activeMs,
+      input: a.tokens.input,
+      output: a.tokens.output,
+      usd: a.cost?.usd ?? null,
+    })),
+  })),
 }, null, 2));
