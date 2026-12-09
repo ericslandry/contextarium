@@ -2,7 +2,7 @@
   "name": "contextarium",
   "displayName": "Contextarium Canvas",
   "description": "A living planetarium for your AI sessions: a zoomable HTML/CSS/SVG/JS spatial canvas for VS Code, Open VSX IDEs, and MCP agents.",
-  "version": "0.5.43",
+  "version": "0.5.44",
   "publisher": "ericslandry",
   "license": "MIT",
   "icon": "icon.png",
@@ -80,6 +80,10 @@
       {
         "command": "contextarium.setupAntigravity",
         "title": "Contextarium: Setup Antigravity (MCP & /cx* Skills)"
+      },
+      {
+        "command": "contextarium.cancelComposition",
+        "title": "Contextarium: Cancel Background Composition"
       }
     ],
     "configuration": {
@@ -89,6 +93,11 @@
           "type": "boolean",
           "default": false,
           "description": "Automatically enable the opt-in loopback /api bridge (127.0.0.1 with a 256-bit bearer token at ~/.contextarium/active-bridge.json) whenever the Contextarium canvas opens so local MCP servers (Antigravity, Cursor, Windsurf, Claude Code) and CLI watchers can connect automatically."
+        },
+        "contextarium.asyncComposition": {
+          "type": "boolean",
+          "default": true,
+          "description": "Queue @contextarium visual authoring in the extension host so Copilot Chat stays unblocked (< 1s) while panels stream onto the canvas in the background. Disable to block chat until composition finishes."
         }
       }
     },

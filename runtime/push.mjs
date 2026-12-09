@@ -664,7 +664,7 @@ export async function runPushCli(argv = process.argv.slice(2)) {
   const baseUrl = flags.url ?? process.env.CONTEXTARIUM_URL ?? discovered?.url;
   const token = flags.token ?? process.env.CONTEXTARIUM_TOKEN ?? discovered?.token;
   if (!command || !baseUrl || !token) {
-    console.error('Usage: [CONTEXTARIUM_URL=... CONTEXTARIUM_TOKEN=...] node runtime/push.mjs <inspect|commit|card|control|status|diff|pr|graph|bridge|export-html> [...]');
+    console.error('Usage: [CONTEXTARIUM_URL=... CONTEXTARIUM_TOKEN=...] node runtime/push.mjs <inspect|commit|card|control|compose|status|diff|pr|graph|bridge|export-html> [...]');
     process.exit(1);
   }
   if (command === 'graph') {
@@ -718,6 +718,18 @@ export async function runPushCli(argv = process.argv.slice(2)) {
     if (action === 'focus') payload.targetId = target ?? flags.target;
     if (action === 'step' || (action === 'play' && target !== undefined)) payload.beatIndex = Number(target);
     console.log(JSON.stringify(await apiRequest(baseUrl, token, 'control', payload)));
+    return;
+  }
+  if (command === 'compose') {
+    const intent = rest.join(' ').trim() || String(flags.intent ?? '').trim();
+    if (!intent) throw new Error('Usage: node runtime/push.mjs compose "<intent>" [--context "..."] [--command brief|lab|compare] [--strategy auto|single|parallel]');
+    const payload = {
+      intent,
+      ...(flags.context !== undefined ? { context: String(flags.context) } : {}),
+      ...(flags.command !== undefined ? { command: String(flags.command) } : {}),
+      ...(flags.strategy !== undefined ? { strategy: String(flags.strategy) } : {}),
+    };
+    console.log(JSON.stringify(await apiRequest(baseUrl, token, 'compose', payload)));
     return;
   }
   if (command === 'status') {

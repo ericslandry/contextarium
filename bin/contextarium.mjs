@@ -111,7 +111,7 @@ Usage:
   npx -y contextarium diff [ref]      Map a local git diff onto the canvas
   npx -y contextarium bridge <subcmd> Manage/run persistent .bridge.json watchers
   npx -y contextarium export-html     Export the live canvas to standalone HTML
-  npx -y contextarium <inspect|commit|card|control|status|graph> [...]
+  npx -y contextarium <inspect|commit|card|control|compose|status|graph> [...]
 `);
     return;
   }

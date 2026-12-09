@@ -92,6 +92,32 @@ test('MCP server attaches to active IDE loopback bridge for inspect, commit, con
     assert.equal(prRes.pr, 77);
     assert.equal(prCalls.length, 1);
     assert.ok(prCalls[0].args.includes('--once'));
+
+    // Staged panel-by-panel enrichment with merge: true + busy status HUD, followed by capture_canvas over MCP.
+    const stage1 = await mcp.callTool('commit_workspace', {
+      upsert: [{ id: 'intro', html: '<section class="ct-panel"><h2>PKCE Overview</h2><p>Stage 1</p></section>' }],
+      status: { kind: 'busy', text: 'Authoring panels', detail: '1/1 ready' },
+    });
+    assert.equal(stage1.ok, true);
+    assert.equal(stage1.panelCount, 1);
+    assert.equal(stage1.beatCount, 1);
+    assert.equal(workspace.snapshot().compositions[0].width, 420);
+
+    const shotMsg = await mcp.handleMessage({
+      jsonrpc: '2.0',
+      id: 99,
+      method: 'tools/call',
+      params: { name: 'capture_canvas', arguments: { targetId: 'intro', width: 640, height: 420, format: 'png' } },
+    });
+    assert.equal(shotMsg.result.content[0].type, 'image');
+    assert.equal(shotMsg.result.content[0].mimeType, 'image/png');
+    const shotBuf = Buffer.from(shotMsg.result.content[0].data, 'base64');
+    assert.deepEqual([...shotBuf.subarray(0, 4)], [0x89, 0x50, 0x4e, 0x47]);
+    const shotMeta = JSON.parse(shotMsg.result.content[1].text);
+    assert.equal(shotMeta.mode, 'ide-bridge');
+    assert.equal(shotMeta.targetId, 'intro');
+    assert.equal(shotMeta.width, 640);
+    assert.equal(shotMeta.height, 420);
   } finally {
     mcp.dispose();
     server.close();

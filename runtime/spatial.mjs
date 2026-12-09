@@ -32,6 +32,7 @@ const items = new Map();
 const mounted = new Map();
 const pinnedIds = new Set();
 const bus = new Map();
+const boundSteppers = new WeakSet();
 const scriptErrors = new Map();
 const cssErrors = new Map();
 const minZoom = 0.002;
@@ -1703,6 +1704,132 @@ function applyMount(item, { animate = false } = {}) {
       try { callback(); } catch (error) { console.warn('Composition cleanup failed', error); }
     }
   };
+  const drawSvgElement = target => {
+    if (!target) return;
+    if (typeof target.getTotalLength === 'function' && !target.hasAttribute('pathLength')) {
+      try {
+        const len = target.getTotalLength();
+        if (Number.isFinite(len) && len > 0) target.style.setProperty('--ct-path-len', String(Math.ceil(len)));
+      } catch {}
+    }
+    if (motion.matches) target.classList.add('is-drawn');
+    else requestAnimationFrame(() => target.classList.add('is-drawn'));
+  };
+  const prepareStrokeDraws = () => {
+    for (const el of root.querySelectorAll('.ct-draw')) drawSvgElement(el);
+  };
+  const lifecycle = {
+    signal: controller.signal,
+    onCleanup: callback => { if (typeof callback === 'function') cleanup.push(callback); },
+    focus: (id, options) => {
+      if (id) focus(id, true);
+      else overview(true, true);
+      if (options && options.select !== undefined) {
+        emitBus('select', { key: options.select, targetId: id || null, sourceId: item.id, detail: options.detail ?? null }, item.id);
+      }
+    },
+    emit: (eventName, payload) => emitBus(eventName, payload, item.id),
+    on: (eventName, handler) => onBus(eventName, handler, controller.signal),
+    select: (key, detail = null) => emitBus('select', { key, targetId: null, sourceId: item.id, detail }, item.id),
+    get selection() { return activeSelection; },
+    drawSvg: target => {
+      const els = typeof target === 'string'
+        ? [...root.querySelectorAll(target)]
+        : target
+          ? [target]
+          : [...root.querySelectorAll('.ct-draw')];
+      els.forEach(drawSvgElement);
+    },
+  };
+  const createPanelStepper = (options = {}) => {
+    const container = options.container ?? root.querySelector('[data-ct-stepper]') ?? root.firstElementChild ?? root;
+    boundSteppers.add(container);
+    const attr = options.attr ?? container.getAttribute('data-step-attr') ?? 'data-step';
+    const rawEvent = options.event !== undefined ? options.event : (container.getAttribute('data-ct-stepper') || 'step');
+    const eventName = typeof rawEvent === 'string' ? rawEvent.trim() : '';
+    const buttonSelector = options.buttonSelector ?? '[data-step-btn]';
+    const sync = options.sync !== undefined ? Boolean(options.sync) : container.getAttribute('data-step-sync') !== 'false';
+    const containerButtons = [...container.querySelectorAll(buttonSelector)];
+    const buttons = containerButtons.length ? containerButtons : [...root.querySelectorAll(buttonSelector)];
+    const steps = [];
+    for (const btn of buttons) {
+      const val = btn.getAttribute('data-step-btn');
+      if (val != null && !steps.includes(val)) steps.push(val);
+    }
+    const initial = options.initial ?? container.getAttribute('data-initial') ?? steps[0] ?? '1';
+    let current = String(initial);
+    const stepRank = value => {
+      const num = Number(value);
+      if (Number.isFinite(num)) return num;
+      const idx = steps.indexOf(String(value));
+      return idx >= 0 ? idx : 0;
+    };
+    const apply = (rawStep, { broadcast = false } = {}) => {
+      const next = String(rawStep);
+      current = next;
+      container.setAttribute(attr, next);
+      let activeBtn = null;
+      for (const btn of buttons) {
+        const isActive = btn.getAttribute('data-step-btn') === next;
+        if (isActive && !activeBtn) activeBtn = btn;
+        btn.setAttribute('aria-pressed', String(isActive));
+        btn.classList.toggle('is-active', isActive);
+      }
+      const statusEl = container.querySelector('[data-step-status]') ?? root.querySelector('[data-step-status]');
+      if (statusEl) {
+        const label = options.labels?.[next] ?? activeBtn?.getAttribute('data-step-label');
+        if (label != null) statusEl.textContent = label;
+      }
+      const showScope = containerButtons.length ? container : root;
+      for (const el of showScope.querySelectorAll('[data-step-show]')) {
+        const allowed = String(el.getAttribute('data-step-show') ?? '')
+          .split(',')
+          .map(part => part.trim())
+          .filter(Boolean);
+        el.setAttribute('data-step-state', allowed.includes(next) ? 'active' : 'future');
+      }
+      const nextRank = stepRank(next);
+      for (const el of showScope.querySelectorAll('[data-step-min]')) {
+        const minRank = stepRank(el.getAttribute('data-step-min'));
+        if (nextRank < minRank) el.setAttribute('data-step-state', 'future');
+        else if (nextRank === minRank) el.setAttribute('data-step-state', 'active');
+        else el.setAttribute('data-step-state', el.hasAttribute('data-step-dim-past') ? 'past' : 'active');
+      }
+      if (typeof options.onChange === 'function') {
+        options.onChange(next, { step: next, index: steps.indexOf(next), steps });
+      }
+      if (broadcast && sync && eventName) {
+        emitBus(eventName, { step: next }, item.id);
+      }
+    };
+    for (const btn of buttons) {
+      btn.addEventListener('click', () => {
+        const next = btn.getAttribute('data-step-btn');
+        if (next != null) apply(next, { broadcast: true });
+      }, { signal: controller.signal });
+    }
+    if (sync && eventName) {
+      onBus(eventName, payload => {
+        const incoming = payload && typeof payload === 'object' ? (payload.step ?? payload.turn ?? payload.value) : payload;
+        if (incoming != null && String(incoming) !== current) apply(String(incoming), { broadcast: false });
+      }, controller.signal);
+    }
+    apply(current, { broadcast: false });
+    return {
+      get step() { return current; },
+      steps,
+      set: (step, opts) => apply(step, opts),
+      next: () => {
+        const idx = steps.indexOf(current);
+        if (idx >= 0 && idx + 1 < steps.length) apply(steps[idx + 1], { broadcast: true });
+      },
+      prev: () => {
+        const idx = steps.indexOf(current);
+        if (idx > 0) apply(steps[idx - 1], { broadcast: true });
+      },
+    };
+  };
+  lifecycle.stepper = createPanelStepper;
   scriptErrors.delete(item.id);
   if (item.js) {
     try {
@@ -1719,21 +1846,7 @@ function applyMount(item, { animate = false } = {}) {
         }
         return new Function('root', 'lifecycle', '"use strict";\n' + source);
       };
-      const unmount = compilePanelScript(item.js)(root, {
-        signal: controller.signal,
-        onCleanup: callback => { if (typeof callback === 'function') cleanup.push(callback); },
-        focus: (id, options) => {
-          if (id) focus(id, true);
-          else overview(true, true);
-          if (options && options.select !== undefined) {
-            emitBus('select', { key: options.select, targetId: id || null, sourceId: item.id, detail: options.detail ?? null }, item.id);
-          }
-        },
-        emit: (eventName, payload) => emitBus(eventName, payload, item.id),
-        on: (eventName, handler) => onBus(eventName, handler, controller.signal),
-        select: (key, detail = null) => emitBus('select', { key, targetId: null, sourceId: item.id, detail }, item.id),
-        get selection() { return activeSelection; },
-      });
+      const unmount = compilePanelScript(item.js)(root, lifecycle);
       if (typeof unmount === 'function') cleanup.push(unmount);
     } catch (error) {
       entry.dispose();
@@ -1747,6 +1860,10 @@ function applyMount(item, { animate = false } = {}) {
       report();
     }
   }
+  for (const el of root.querySelectorAll('[data-ct-stepper]')) {
+    if (!boundSteppers.has(el)) createPanelStepper({ container: el });
+  }
+  prepareStrokeDraws();
 }
 
 function remove(id, { animate = false } = {}) {

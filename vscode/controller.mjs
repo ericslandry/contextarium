@@ -13,7 +13,7 @@ function resolveAsset(bundledRel, repoRel) {
   return existsSync(bundled) ? bundled : new URL(repoRel, import.meta.url);
 }
 
-const [{ Workspace }, { startWorkspaceServer }, { sanitizeCandidate }, boardsApi] = await Promise.all([
+const [{ Workspace }, { findComposition, mergeUpsertEntries, startWorkspaceServer }, { sanitizeCandidate }, boardsApi] = await Promise.all([
   import(resolveAsset('./bundled/runtime/workspace.mjs', '../runtime/workspace.mjs').href),
   import(resolveAsset('./bundled/runtime/server.mjs', '../runtime/server.mjs').href),
   import(resolveAsset('./bundled/runtime/coordinator.mjs', '../runtime/coordinator.mjs').href),
@@ -24,30 +24,6 @@ const defaultExampleUrl = resolveAsset('./bundled/examples/about-contextarium.js
 const defaultGuideUrl = resolveAsset('./bundled/runtime/AUTHORING.md', '../runtime/AUTHORING.md');
 const pushScriptPath = fileURLToPath(resolveAsset('./bundled/runtime/push.mjs', '../runtime/push.mjs'));
 const extensionVersion = JSON.parse(await readFile(new URL('./package.json', import.meta.url), 'utf8')).version ?? '0.0.0-dev';
-
-function escapeHtml(text) {
-  return String(text)
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;');
-}
-
-function replaceFirstHeading(html, nextTitle) {
-  const escaped = escapeHtml(nextTitle);
-  return html.replace(/(<h[12]\b[^>]*>)([\s\S]*?)(<\/h[12]>)/i, `$1${escaped}$3`);
-}
-
-function findComposition(compositions, query) {
-  const trimmed = typeof query === 'string' ? query.trim() : '';
-  if (!trimmed) return null;
-  const lower = trimmed.toLowerCase();
-  return compositions.find(item => item.id === trimmed)
-    ?? compositions.find(item => item.id.toLowerCase() === lower)
-    ?? compositions.find(item => item.title.toLowerCase() === lower)
-    ?? compositions.find(item => item.title.toLowerCase().includes(lower) || item.id.toLowerCase().includes(lower))
-    ?? null;
-}
 
 export function extractJsonCandidate(rawText) {
   const text = String(rawText ?? '').trim();
@@ -69,6 +45,7 @@ export function buildChatCompositionPrompt({
   editorContext = null,
   chatHistory = [],
   references = [],
+  stage = null,
 }) {
   const topic = String(prompt ?? '').trim();
   const commandDirective = command === 'brief'
@@ -99,10 +76,12 @@ export function buildChatCompositionPrompt({
     '  "focusId": "<composition-id-or-null>",',
     '  "beats": [{ "id": "<existing-or-upserted-id-or-null>", "caption": "...", "narration": "...", "reveal": 1, "focusSelector": ".step", "region": { "x": 0, "y": 0, "width": 0.5, "height": 0.5 } }] | null,',
     '  "links": [{ "from": "<id>", "to": "<id>", "label": "..." }] | null,',
+    ...(stage === 'seed' ? ['  "followUp": "<optional enrichment plan string or null>",'] : []),
     '  "summary": "One concise sentence describing what was added or updated."',
     '}',
-    'Remember: write plain local CSS rules (do NOT wrap in @scope). Every non-null focusId, beat.id, link.from, and link.to must reference an existing or upserted composition ID.',
+    'Remember: write plain local CSS rules (do NOT wrap in @scope). Prefer built-in `.ct-btn`, `.ct-meta`, `.ct-tag`, `.ct-pulse`, `.ct-signal-flow`, `.ct-draw`, and `data-ct-stepper` primitives to keep panels lean. Every non-null focusId, beat.id, link.from, and link.to must reference an existing or upserted composition ID.',
     '',
+    ...(stage ? [`Stage: ${stage}`] : []),
     `Directive: ${commandDirective}`,
     `User request: ${userGoal}`,
   ];
@@ -151,6 +130,8 @@ export function createVscodeController({
   boardsDir = null,
   runPrSync = null,
   spawnPrWatch = null,
+  composeHandler = null,
+  onQueueChange = null,
   bridgeRegistryPath = process.env.CONTEXTARIUM_BRIDGE_REGISTRY || join(process.env.CONTEXTARIUM_HOME || join(homedir(), '.contextarium'), 'active-bridge.json'),
 } = {}) {
   let workspace = null;
@@ -160,6 +141,116 @@ export function createVscodeController({
   let activity = { text: 'Ready', kind: 'idle' };
   let cachedGuide = null;
   let activePrWatch = null;
+  let activeJob = null;
+  let pendingJob = null;
+  let queueTimer = null;
+  let jobSeq = 0;
+
+  function compositionStatus() {
+    return {
+      busy: Boolean(activeJob || pendingJob),
+      activeJobId: activeJob?.id ?? null,
+      label: activeJob?.label ?? pendingJob?.label ?? null,
+      queued: Boolean(pendingJob),
+    };
+  }
+
+  function notifyQueue() {
+    onQueueChange?.(compositionStatus());
+  }
+
+  function applyStatus(text, kind = 'notice', detail = null) {
+    activity = detail ? { text, kind, detail } : { text, kind };
+    server?.broadcastStatus(activity);
+  }
+
+  function cancelComposition(reason = 'Composition cancelled') {
+    const hadJob = Boolean(activeJob || pendingJob);
+    if (queueTimer) {
+      clearTimeout(queueTimer);
+      queueTimer = null;
+    }
+    if (pendingJob) {
+      const dropped = pendingJob;
+      pendingJob = null;
+      dropped.settled.resolve({ status: 'cancelled', reason });
+    }
+    if (activeJob) {
+      activeJob.controller.abort(new Error(reason));
+    }
+    if (hadJob) {
+      applyStatus(reason, 'notice');
+      notifyQueue();
+    }
+    return { cancelled: hadJob };
+  }
+
+  function scheduleDrain() {
+    if (activeJob || !pendingJob || queueTimer) return;
+    queueTimer = setTimeout(() => {
+      queueTimer = null;
+      void drainQueue();
+    }, 0);
+  }
+
+  async function drainQueue() {
+    if (activeJob || !pendingJob) return;
+    const job = pendingJob;
+    pendingJob = null;
+    activeJob = job;
+    applyStatus('Composing', 'busy', job.label);
+    notifyQueue();
+    try {
+      const result = await job.run(job.controller.signal, { setStatus: applyStatus });
+      if (job.controller.signal.aborted) {
+        job.settled.resolve({ status: 'cancelled', reason: job.controller.signal.reason?.message ?? 'Cancelled' });
+      } else {
+        job.settled.resolve({ status: 'completed', result });
+      }
+    } catch (error) {
+      if (job.controller.signal.aborted) {
+        job.settled.resolve({ status: 'cancelled', reason: job.controller.signal.reason?.message ?? 'Cancelled' });
+      } else {
+        const message = error instanceof Error ? error.message : String(error);
+        applyStatus('Composition failed', 'error', message.slice(0, 90));
+        job.settled.resolve({ status: 'error', error: message });
+      }
+    } finally {
+      if (activeJob === job) activeJob = null;
+      notifyQueue();
+      if (pendingJob) scheduleDrain();
+    }
+  }
+
+  function queueComposition({ label = 'workspace', run }) {
+    if (typeof run !== 'function') throw new Error('queueComposition requires a run callback');
+    const cleanLabel = String(label || 'workspace').replace(/\s+/g, ' ').trim().slice(0, 96) || 'workspace';
+    if (pendingJob) {
+      const superseded = pendingJob;
+      pendingJob = null;
+      superseded.settled.resolve({ status: 'cancelled', superseded: true });
+    }
+    const job = {
+      id: 'job-' + (++jobSeq),
+      label: cleanLabel,
+      run,
+      controller: new AbortController(),
+      settled: Promise.withResolvers(),
+    };
+    pendingJob = job;
+    if (activeJob) {
+      activeJob.controller.abort(new Error('Superseded by a newer visualization request'));
+    }
+    applyStatus('Composition queued', 'busy', cleanLabel);
+    notifyQueue();
+    scheduleDrain();
+    return {
+      status: 'queued',
+      jobId: job.id,
+      label: cleanLabel,
+      settled: job.settled.promise,
+    };
+  }
 
   function stopActivePrWatch() {
     if (!activePrWatch) return false;
@@ -210,7 +301,9 @@ export function createVscodeController({
         onPresentation: value => { presentation = value; },
         onExternalCommit: () => { activity = { text: 'Workspace updated', kind: 'notice' }; },
         onExternalStatus: value => { activity = value; },
-        onExternalControl: () => {},
+        onExternalControl: ({ action }) => { if (action === 'clear') cancelComposition('Workspace cleared'); },
+        onCompose: composeHandler ? (req => composeHandler(req)) : null,
+        composeStatus: composeHandler ? (() => compositionStatus()) : null,
       });
     }
   }
@@ -279,9 +372,14 @@ export function createVscodeController({
     },
 
     setStatus(text, kind = 'notice', detail = null) {
-      activity = detail ? { text, kind, detail } : { text, kind };
-      server?.broadcastStatus(activity);
+      applyStatus(text, kind, detail);
     },
+
+    queueComposition,
+
+    cancelComposition,
+
+    compositionStatus,
 
     setTheme(theme) {
       const normalized = ['dark', 'light', 'high-contrast', 'high-contrast-light'].includes(theme) ? theme : 'dark';
@@ -292,36 +390,8 @@ export function createVscodeController({
     async commitWorkspace(input = {}) {
       await ensureStarted();
       const snap = workspace.snapshot();
-      const byId = new Map(snap.compositions.map(item => [item.id, item]));
       const rawUpsert = Array.isArray(input.upsert) ? input.upsert : [];
-      const upsert = rawUpsert.map(entry => {
-        if (!entry || typeof entry !== 'object') throw new Error('Each upsert entry must be an object');
-        const existing = byId.get(entry.id) ?? findComposition(snap.compositions, entry.id);
-        if (existing) {
-          const nextTitle = typeof entry.title === 'string' && entry.title.trim() ? entry.title.trim() : existing.title;
-          const htmlProvided = typeof entry.html === 'string';
-          const nextHtml = htmlProvided
-            ? entry.html
-            : (nextTitle !== existing.title ? replaceFirstHeading(existing.html, nextTitle) : existing.html);
-          return {
-            ...existing,
-            ...entry,
-            id: existing.id,
-            title: nextTitle,
-            html: nextHtml,
-          };
-        }
-        return {
-          scale: 1,
-          opacity: 1,
-          z: 0,
-          parent: null,
-          html: '',
-          css: '',
-          js: '',
-          ...entry,
-        };
-      });
+      const upsert = mergeUpsertEntries(rawUpsert, snap.compositions);
 
       const rawCandidate = {
         upsert,
@@ -375,6 +445,7 @@ export function createVscodeController({
         throw new Error('Provide a valid action: focus, overview, play, pause, step, or clear');
       }
       if (action === 'clear') {
+        cancelComposition('Workspace cleared');
         stopActivePrWatch();
         workspace.import({ format: 'contextarium-workspace', version: 1, compositions: [] }, workspace.ticket());
         activity = { text: 'Workspace cleared', kind: 'notice' };
@@ -595,6 +666,7 @@ export function createVscodeController({
 
     async loadBoard(name) {
       await ensureStarted();
+      cancelComposition('Loaded board');
       stopActivePrWatch();
       const { meta, workspace: doc } = boardsApi.loadBoard(name, { boardsDir });
       const imported = workspace.import(doc, workspace.ticket());
@@ -625,6 +697,7 @@ export function createVscodeController({
     },
 
     dispose() {
+      cancelComposition('Session disposed');
       stopActivePrWatch();
       unsubscribeWorkspace?.();
       unsubscribeWorkspace = null;

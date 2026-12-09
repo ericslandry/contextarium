@@ -4,6 +4,7 @@ import { randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
+import { captureCanvasView } from './capture.mjs';
 import { exportStandaloneHtml } from './export-html.mjs';
 
 const files = {
@@ -86,14 +87,99 @@ function sanitizeDiagnostics(value) {
   return result;
 }
 
+function escapeHtmlText(text) {
+  return String(text)
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;');
+}
+
+function replaceFirstHeading(html, nextTitle) {
+  return String(html ?? '').replace(/(<h[12]\b[^>]*>)([\s\S]*?)(<\/h[12]>)/i, `$1${escapeHtmlText(nextTitle)}$3`);
+}
+
+export function findComposition(compositions, query) {
+  const trimmed = typeof query === 'string' ? query.trim() : '';
+  if (!trimmed) return null;
+  const lower = trimmed.toLowerCase();
+  return compositions.find(item => item.id === trimmed)
+    ?? compositions.find(item => item.id.toLowerCase() === lower)
+    ?? compositions.find(item => item.title.toLowerCase() === lower)
+    ?? compositions.find(item => item.title.toLowerCase().includes(lower) || item.id.toLowerCase().includes(lower))
+    ?? null;
+}
+
+export function mergeUpsertEntries(rawUpsert, existingCompositions = []) {
+  const byId = new Map(existingCompositions.map(item => [item.id, item]));
+  return (Array.isArray(rawUpsert) ? rawUpsert : []).map(entry => {
+    if (!entry || typeof entry !== 'object') throw new Error('Each upsert entry must be an object');
+    const existing = byId.get(entry.id) ?? findComposition(existingCompositions, entry.id);
+    if (existing) {
+      const nextTitle = typeof entry.title === 'string' && entry.title.trim() ? entry.title.trim() : existing.title;
+      const htmlProvided = typeof entry.html === 'string';
+      const nextHtml = htmlProvided
+        ? entry.html
+        : (nextTitle !== existing.title ? replaceFirstHeading(existing.html, nextTitle) : existing.html);
+      return { ...existing, ...entry, id: existing.id, title: nextTitle, html: nextHtml };
+    }
+    return {
+      scale: 1,
+      opacity: 1,
+      z: 0,
+      parent: null,
+      html: '',
+      css: '',
+      js: '',
+      ...entry,
+    };
+  });
+}
+
+function sanitizeStatusPayload(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const kind = ['idle', 'busy', 'notice', 'error'].includes(raw.kind) ? raw.kind : 'notice';
+  const text = typeof raw.text === 'string' ? raw.text.slice(0, 120) : '';
+  const detail = typeof raw.detail === 'string' && raw.detail.trim() ? raw.detail.trim().slice(0, 96) : null;
+  return detail ? { text, kind, detail } : { text, kind };
+}
+
 // The renderer protocol only accepts workspace documents and presentation metadata.
 // External loopback push APIs under /api/* are disabled unless explicitly enabled with a bearer token.
-export async function startWorkspaceServer({ workspace, activity, onImport, onPresentation, onExternalCommit, onExternalStatus, onExternalControl, onViewConnect, onHttpRequest, bridgeRegistryPath = null, demo }) {
+export async function startWorkspaceServer({
+  workspace,
+  activity,
+  onImport,
+  onPresentation,
+  onExternalCommit,
+  onExternalStatus,
+  onExternalControl,
+  onCompose = null,
+  composeStatus = null,
+  captureView = captureCanvasView,
+  onViewConnect,
+  onHttpRequest,
+  bridgeRegistryPath = null,
+  demo,
+}) {
   const views = new Map();
   let origin;
   let bridgeToken = null;
   let latestPresentation = null;
   let latestDiagnostics = [];
+  const closeViewById = instanceId => {
+    for (const [id, view] of views) {
+      if (view.instanceId !== instanceId) continue;
+      views.delete(id);
+      for (const response of view.streams) response.end();
+    }
+  };
+  const openView = instanceId => {
+    closeViewById(instanceId);
+    const rendererId = randomUUID();
+    views.set(rendererId, { instanceId, streams: new Set() });
+    return origin + '/' + rendererId + '/';
+  };
   const syncRegistry = enabled => {
     if (!bridgeRegistryPath) return;
     try {
@@ -163,7 +249,13 @@ export async function startWorkspaceServer({ workspace, activity, onImport, onPr
         if (!authorizedBridge(request)) return json(response, 401, { error: 'Unauthorized external bridge token' });
         const apiRoute = url.pathname.slice(5);
         if (request.method === 'GET' && apiRoute === 'workspace') {
-          return json(response, 200, { workspace: workspace.snapshot(), presentation: latestPresentation, diagnostics: latestDiagnostics });
+          return json(response, 200, {
+            workspace: workspace.snapshot(),
+            presentation: latestPresentation,
+            diagnostics: latestDiagnostics,
+            capabilities: { capture: true, compose: Boolean(onCompose) },
+            ...(composeStatus ? { compose: composeStatus() } : {}),
+          });
         }
         if (request.method === 'GET' && apiRoute === 'export.html') {
           const narration = url.searchParams.get('narration') === 'speech' ? { mode: 'speech' } : null;
@@ -180,11 +272,15 @@ export async function startWorkspaceServer({ workspace, activity, onImport, onPr
         if (request.method !== 'POST') return json(response, 404, { error: 'Unknown external bridge route' });
         const body = await requestJson(request);
         if (apiRoute === 'commit') {
+          const snapshot = workspace.snapshot();
           const ticket = body.base
             ? { ...workspace.ticket(), generation: body.base.generation, revision: body.base.revision }
             : workspace.ticket();
+          const rawUpsert = body.upsert ?? [];
+          const upsert = body.merge ? mergeUpsertEntries(rawUpsert, snapshot.compositions) : rawUpsert;
+          const customStatus = sanitizeStatusPayload(body.status);
           const candidate = {
-            upsert: body.upsert ?? [],
+            upsert,
             remove: body.remove ?? [],
             ...(body.removeIfPresent !== undefined ? { removeIfPresent: body.removeIfPresent } : {}),
             focusId: body.focusId ?? null,
@@ -196,9 +292,69 @@ export async function startWorkspaceServer({ workspace, activity, onImport, onPr
           });
           if (result.status === 'committed') {
             onExternalCommit?.(result);
-            broadcastStatus({ text: 'Workspace updated', kind: 'notice' });
+            const nextStatus = customStatus ?? { text: 'Workspace updated', kind: 'notice' };
+            if (customStatus) onExternalStatus?.(nextStatus);
+            broadcastStatus(nextStatus);
+          } else if (result.status === 'unchanged' && customStatus) {
+            onExternalStatus?.(customStatus);
+            broadcastStatus(customStatus);
           }
           return json(response, result.status === 'stale' ? 409 : 200, result);
+        }
+        if (apiRoute === 'capture') {
+          const format = body?.format === undefined ? 'png' : body.format;
+          if (!['png', 'jpeg'].includes(format)) {
+            return json(response, 400, { error: 'format must be "png" or "jpeg"' });
+          }
+          const width = body?.width ?? 960;
+          const height = body?.height ?? 600;
+          const snapshot = workspace.snapshot();
+          let resolvedTarget = null;
+          if (body?.targetId != null && String(body.targetId).trim()) {
+            const query = String(body.targetId).trim();
+            resolvedTarget = findComposition(snapshot.compositions, query);
+            if (!resolvedTarget) return json(response, 404, { error: 'No matching composition found for: ' + query });
+          }
+          const captureId = 'capture-' + randomUUID();
+          const captureUrl = openView(captureId);
+          try {
+            const shot = await captureView({
+              url: captureUrl,
+              targetId: resolvedTarget?.id ?? null,
+              expectedCount: snapshot.compositions.length,
+              width,
+              height,
+              format,
+            });
+            return json(response, 200, {
+              ...shot,
+              targetTitle: resolvedTarget?.title ?? null,
+              diagnostics: structuredClone(latestDiagnostics),
+            });
+          } finally {
+            closeViewById(captureId);
+          }
+        }
+        if (apiRoute === 'compose') {
+          if (!onCompose) {
+            return json(response, 501, { error: 'Async composition endpoint is not configured on this host' });
+          }
+          const intent = typeof body?.intent === 'string' ? body.intent.trim().slice(0, 4_000) : '';
+          if (!intent) return json(response, 400, { error: 'Provide a visualization intent' });
+          const context = typeof body?.context === 'string' ? body.context.slice(0, 12_000) : '';
+          const command = body?.command == null ? '' : String(body.command).trim().toLowerCase();
+          if (!['', 'brief', 'lab', 'compare'].includes(command)) {
+            return json(response, 400, { error: 'command must be brief, lab, or compare' });
+          }
+          const strategy = body?.strategy == null ? 'auto' : String(body.strategy).trim().toLowerCase();
+          if (!['auto', 'single', 'parallel'].includes(strategy)) {
+            return json(response, 400, { error: 'strategy must be auto, single, or parallel' });
+          }
+          const queued = await onCompose({ intent, context, command, strategy });
+          return json(response, 202, {
+            status: 'queued',
+            ...(queued && typeof queued === 'object' ? queued : {}),
+          });
         }
         if (apiRoute === 'control') {
           const { action, targetId, beatIndex } = body ?? {};
@@ -248,10 +404,7 @@ export async function startWorkspaceServer({ workspace, activity, onImport, onPr
           return json(response, 400, { error: 'Unknown control action' });
         }
         if (apiRoute === 'status') {
-          const kind = ['idle', 'busy', 'notice', 'error'].includes(body?.kind) ? body.kind : 'notice';
-          const text = typeof body?.text === 'string' ? body.text.slice(0, 120) : '';
-          const detail = typeof body?.detail === 'string' && body.detail.trim() ? body.detail.trim().slice(0, 96) : null;
-          const value = detail ? { text, kind, detail } : { text, kind };
+          const value = sanitizeStatusPayload(body);
           onExternalStatus?.(value);
           broadcastStatus(value);
           return json(response, 200, { ok: true });
@@ -396,17 +549,10 @@ export async function startWorkspaceServer({ workspace, activity, onImport, onPr
 
   return {
     open(instanceId) {
-      this.closeView(instanceId);
-      const rendererId = randomUUID();
-      views.set(rendererId, { instanceId, streams: new Set() });
-      return origin + '/' + rendererId + '/';
+      return openView(instanceId);
     },
     closeView(instanceId) {
-      for (const [id, view] of views) {
-        if (view.instanceId !== instanceId) continue;
-        views.delete(id);
-        for (const response of view.streams) response.end();
-      }
+      closeViewById(instanceId);
     },
     hasOpenViews() {
       return views.size > 0;

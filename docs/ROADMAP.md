@@ -1,35 +1,31 @@
 # Contextarium roadmap
 
-For shipped capabilities and current architecture, see [CHANGELOG.md](../CHANGELOG.md) and [docs/ARCHITECTURE.md](ARCHITECTURE.md).
+For shipped capabilities and recent releases (including `v0.5.42`–`v0.5.44` renderer fixes, non-blocking authoring, craft primitives, and MCP `capture_canvas`), see [CHANGELOG.md](../CHANGELOG.md) and [docs/ARCHITECTURE.md](ARCHITECTURE.md).
 
-## Phase 1: Reliability, Performance & Security
+## Phase 1: Non-Blocking Authoring & First-Pass Visual Craft (Shipped in v0.5.44)
 
-- **Observability:** Improve diagnostics and reporting via `/cx-feedback`.
-- **Performance:** Verify background-process performance and resource usage across hosts.
-- **Security:** Complete end-to-end security review across loopback bridge, Webview CSP, MCP server, and HTML exports.
-- **Live Copilot session validation & model benchmarks (`dev/background-model-benchmark.mjs`):** Measure paired time-to-useful-visual and visual quality across fast models (requires explicit user approval before submitting live Copilot chat prompts).
+Keep chat responsive (`< 5s` blocked) without sacrificing frontier-model visual craft, validated via the `dev/hill-climb/` harness:
+
+- [x] **Async & parallel composition across surfaces:** Move multi-panel visual authoring off the foreground chat thread while preserving visual quality—shipping background subagent / Smart Art Director → parallel fast panel authoring in `/cx` (Antigravity & MCP hosts), a fire-and-forget extension-host queue for VS Code `@contextarium`, explicit async tuning in the Copilot App, and an optional `/api/compose` loopback bridge endpoint for thin MCP clients.
+- [x] **Opt-in runtime craft & motion primitives (`runtime/spatial.css`, `runtime/spatial.mjs`):** Ship a compact library of reduced-motion-safe helpers (animated signal pulses, stroke-draw reveals, synced turn/timeline steppers, and clear clickable button vs. quiet metadata styles) so panels require far less boilerplate markup and render faster with stronger visual cohesion.
+- [x] **Upgrade `/cx` skill & `runtime/AUTHORING.md` craft guidance:** Encode proven hill-climb craft standards—borderless airy drafting terrain, real multiscale `scale` + `.ct-lod-stack` zoom depth, strict separation between wired `<button>` controls and quiet non-clickable labels, concise visual panels over PowerPoint bullet walls, and Story Beat `reveal`/`focusSelector` choreography.
+- [x] **Expose `capture_canvas` over MCP & ergonomic staged commits:** Wire `runtime/capture.mjs` into `runtime/mcp.mjs` (currently only exposed in `extension.mjs`) so MCP-driven `/cx` sessions can visually inspect framing, contrast, overflow, and hierarchy before finishing, and streamline incremental panel-by-panel commits for rich inline SVG/CSS payloads.
+- [ ] **Hill-climb validation (Experiment #3+):** Run follow-up benchmarks in `dev/hill-climb/` against `v0.5.44` to verify `< 5s` Chat Blocked, `< 60s` Tail Latency, and first-pass visual craft.
+
+## Phase 2: Reliability, Performance & Security (Active)
+
+- **Security:** Complete end-to-end security review across the loopback bridge, Webview CSP, MCP server, and standalone HTML exports.
+- **Live Copilot session validation & model benchmarks (`dev/background-model-benchmark.mjs`):** Measure paired latency, visual craft, and token/AIU cost (`getRunDetail` + `usage.getMetrics`) across fast and hybrid models (requires explicit user approval before submitting live Copilot chat prompts).
+- **Performance & observability:** Verify background-process CPU/memory usage across hosts and improve diagnostics/reporting via `/cx-feedback`.
 - **Copilot app host `/clear` follow-up (`github/app#6367`):** Track the GitHub Copilot app `1.5.0` WebView reload blank-tab fix and verify in live desktop builds.
-- **Renderer polish from hill-climb post-mortem (shipped in working tree):**
-  - Fixed mouse-wheel zoom radial "lightspeed" dust streaks (`runtime/environment.mjs`): manual zoom/pan now renders calm dust dots; subtle pan streaks are restricted to smooth programmatic camera flights.
-  - Fixed Story Beat `[` / `]` keyboard navigation focus trap (`runtime/spatial.mjs`): shortcuts continue working after clicking panel or toolbar buttons, suppressed only inside actual text-entry inputs.
-  - Fixed long connector link pill clipping (`runtime/spatial.mjs`): labels wrap cleanly onto multiple `<tspan>` lines when wider than the corridor between panels, with wider perpendicular clearance offsets.
 
-## Phase 2: Triage & Launch Polish
+## Phase 3: Triage & Launch Polish
 
-- **Triage with Jev:** Interactive review of vision, priorities, and next-milestone sequencing.
-- **Full-context screen recordings & final licensing sign-off:** Record side-by-side demos showing Contextarium inside the GitHub Copilot app, VS Code, and Antigravity (chat + canvas in context), and complete licensing review in `docs/PROVENANCE.md`.
 - **Tailor VS Marketplace vs. Open VSX listing copy (`vscode/README.md` / `.github/workflows/publish-vscode.yml`):** Official VS Code installs natively from Visual Studio Marketplace (not Open VSX), while Antigravity, Cursor, Windsurf, and VSCodium install natively from Open VSX (not Visual Studio Marketplace); today the shared `.vsix` README leads with Antigravity even on VS Marketplace. Options:
   - **Option A (single shared README):** Explicitly map IDE → registry at the top of `vscode/README.md` (VS Code → VS Marketplace; Antigravity/Cursor/Windsurf/VSCodium → Open VSX) and reorder Quick Start cleanly.
   - **Option B (tailored per-registry READMEs in CI):** Swap in a VS Code–focused README when packaging for VS Marketplace and an Open VSX/Antigravity–focused README when packaging for Open VSX in `.github/workflows/publish-vscode.yml`, each with a brief pointer to the other registry.
-
-## First-Pass Authoring & Visual Craft
-
-Improvements focused on helping agents produce compelling, genuinely spatial canvases on the first pass:
-
-- **Expose `capture_canvas` over MCP:** Wire the existing headless visual capture (`runtime/capture.mjs`) into the MCP server (currently only exposed in `extension.mjs`, even though `runtime/AUTHORING.md` references it) so MCP-driven `/cx` sessions can visually inspect framing, contrast, overflow, and hierarchy before finishing.
-- **Upgrade `/cx` skill & `runtime/AUTHORING.md` craft guidance:** Move beyond mechanics-only instructions so agents default to true spatial composition instead of uniform `scale: 1` cards with static tabs—encouraging borderless drafting terrain, real multiscale `scale` + `.ct-lod-stack` zoom depth, Story Beat `reveal`/`focusSelector` camera choreography, and using multiple connected canvas panels as the demo itself rather than miniature diagrams trapped inside one card.
-- **Opt-in motion & visual primitives in the runtime:** Provide a small library of reduced-motion-safe CSS/JS helpers (e.g., animated signal pulses, stroke-draw reveals, scroll-clip fades, and synced timeline/stepper controls) so agents can build dynamic, tactile canvases with leaner markup.
-- **Staged multi-panel authoring ergonomics over MCP:** Make multi-panel commits with rich inline SVG/CSS resilient to large tool-argument payloads (via clearer staged-commit guidance in `/cx` and/or lightweight patch/asset helpers) so agents aren't nudged toward bare-bones markup to keep payloads small.
+- **Full-context screen recordings & final licensing sign-off:** Record side-by-side demos showing Contextarium inside the GitHub Copilot app, VS Code, and Antigravity (chat + canvas in context), and complete licensing review in `docs/PROVENANCE.md`.
+- **Triage with Jev:** Interactive review of vision, priorities, and next-milestone sequencing.
 
 ## Deferred
 

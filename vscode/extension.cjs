@@ -318,6 +318,43 @@ function buildWebviewHtml({ url, origin, theme = 'dark' }) {
 </html>`;
 }
 
+function createCancellationBridge(vscode, signal) {
+  if (typeof vscode?.CancellationTokenSource === 'function') {
+    const cts = new vscode.CancellationTokenSource();
+    const onAbort = () => cts.cancel();
+    if (signal?.aborted) cts.cancel();
+    else signal?.addEventListener('abort', onAbort, { once: true });
+    return {
+      token: cts.token,
+      dispose() {
+        signal?.removeEventListener('abort', onAbort);
+        cts.dispose();
+      },
+    };
+  }
+  const listeners = new Set();
+  const token = {
+    get isCancellationRequested() { return Boolean(signal?.aborted); },
+    onCancellationRequested(cb) {
+      listeners.add(cb);
+      return { dispose() { listeners.delete(cb); } };
+    },
+  };
+  const onAbort = () => {
+    for (const cb of listeners) {
+      try { cb(); } catch {}
+    }
+  };
+  if (!signal?.aborted) signal?.addEventListener('abort', onAbort, { once: true });
+  return {
+    token,
+    dispose() {
+      signal?.removeEventListener('abort', onAbort);
+      listeners.clear();
+    },
+  };
+}
+
 let controller = null;
 let panel = null;
 
@@ -341,7 +378,137 @@ async function activate(context, vscodeOverride, controllerOptions = {}) {
       }
     : null;
 
-  controller = createVscodeController({ storage, ...controllerOptions });
+  let lastChatModel = null;
+
+  const composeStatusItem = typeof vscode.window?.createStatusBarItem === 'function'
+    ? vscode.window.createStatusBarItem(vscode.StatusBarAlignment?.Right ?? 2, 101)
+    : null;
+  if (composeStatusItem) {
+    composeStatusItem.command = 'contextarium.cancelComposition';
+    composeStatusItem.hide();
+  }
+
+  function syncComposeStatusBar(status) {
+    if (!composeStatusItem) return;
+    if (!status || !status.busy) {
+      composeStatusItem.hide();
+      return;
+    }
+    composeStatusItem.text = '$(sync~spin) Contextarium: Composing…';
+    composeStatusItem.tooltip = status.label
+      ? `Composing "${status.label}" in background. Click to cancel.`
+      : 'Composing Contextarium workspace in background. Click to cancel.';
+    composeStatusItem.show();
+  }
+
+  async function executeModelComposition({
+    model,
+    command = '',
+    promptText = '',
+    editorContext = null,
+    chatHistory = [],
+    references = [],
+    signal = null,
+  }) {
+    if (signal?.aborted) return { cancelled: true };
+    const state = await controller.inspectWorkspace();
+    const stage = state.workspace.compositions.length === 0 ? 'seed' : 'update';
+    const composedPrompt = buildChatCompositionPrompt({
+      command,
+      prompt: promptText,
+      guide: state.guide,
+      state,
+      editorContext,
+      chatHistory,
+      references,
+      stage,
+    });
+    const messageFactory = vscode.LanguageModelChatMessage?.User ?? (text => ({ role: 'user', content: text }));
+    const cancelBridge = createCancellationBridge(vscode, signal);
+    let raw = '';
+    try {
+      const response = await model.sendRequest([messageFactory(composedPrompt)], {}, cancelBridge.token);
+      for await (const chunk of response.text) {
+        if (signal?.aborted) break;
+        raw += chunk;
+      }
+    } finally {
+      cancelBridge.dispose();
+    }
+    if (signal?.aborted) return { cancelled: true };
+    const candidate = extractJsonCandidate(raw);
+    const committed = await controller.commitWorkspace({ ...candidate, ignoreMissingRemovals: true });
+    const followUp = stage === 'seed' && !committed.unchanged && typeof candidate.followUp === 'string'
+      ? candidate.followUp.trim().slice(0, 1500)
+      : '';
+    if (followUp && !signal?.aborted) {
+      controller.setStatus('Enriching workspace', 'busy', followUp.slice(0, 96));
+      const enrichState = await controller.inspectWorkspace();
+      const enrichPrompt = buildChatCompositionPrompt({
+        command,
+        prompt: followUp,
+        guide: enrichState.guide,
+        state: enrichState,
+        editorContext,
+        chatHistory,
+        references,
+        stage: 'enrich',
+      });
+      const enrichCancel = createCancellationBridge(vscode, signal);
+      let enrichRaw = '';
+      try {
+        const enrichResponse = await model.sendRequest([messageFactory(enrichPrompt)], {}, enrichCancel.token);
+        for await (const chunk of enrichResponse.text) {
+          if (signal?.aborted) break;
+          enrichRaw += chunk;
+        }
+      } finally {
+        enrichCancel.dispose();
+      }
+      if (!signal?.aborted && enrichRaw.trim()) {
+        const enrichCandidate = extractJsonCandidate(enrichRaw);
+        const enriched = await controller.commitWorkspace({ ...enrichCandidate, ignoreMissingRemovals: true });
+        return { candidate: enrichCandidate, committed: enriched };
+      }
+    }
+    return { candidate, committed };
+  }
+
+  async function resolveComposeModel() {
+    if (typeof vscode.lm?.selectChatModels === 'function') {
+      const models = await vscode.lm.selectChatModels({});
+      if (Array.isArray(models) && models.length > 0) return models[0];
+    }
+    return lastChatModel;
+  }
+
+  controller = createVscodeController({
+    storage,
+    onQueueChange: syncComposeStatusBar,
+    composeHandler: async ({ intent, context: ctxText, command }) => {
+      const model = await resolveComposeModel();
+      if (!model) {
+        throw new Error('No Copilot language model is available for /api/compose in VS Code.');
+      }
+      await ensurePanel(false);
+      const editorContext = collectActiveEditorContext(vscode);
+      const chatHistory = ctxText ? [{ role: 'user', text: ctxText }] : [];
+      const queued = controller.queueComposition({
+        label: intent,
+        run: signal => executeModelComposition({
+          model,
+          command,
+          promptText: intent,
+          editorContext,
+          chatHistory,
+          references: [],
+          signal,
+        }),
+      });
+      return { jobId: queued.jobId, label: queued.label };
+    },
+    ...controllerOptions,
+  });
 
   const currentTheme = () => mapColorThemeKind(vscode.window?.activeColorTheme?.kind);
 
@@ -434,6 +601,11 @@ async function activate(context, vscodeOverride, controllerOptions = {}) {
     vscode.commands.registerCommand('contextarium.clearCanvas', async () => {
       await controller.controlCanvas({ action: 'clear' });
       syncPrStatusBar({ watching: false });
+    }),
+    vscode.commands.registerCommand('contextarium.cancelComposition', () => {
+      const res = controller.cancelComposition('Composition cancelled');
+      if (res.cancelled) vscode.window?.showInformationMessage?.('Cancelled background Contextarium composition.');
+      return res;
     }),
     vscode.commands.registerCommand('contextarium.stopPrWatch', () => {
       controller.stopPrWatch();
@@ -534,6 +706,7 @@ async function activate(context, vscodeOverride, controllerOptions = {}) {
   });
   if (prStatusItem) disposables.push(prStatusItem);
   if (bridgeStatusItem) disposables.push(bridgeStatusItem);
+  if (composeStatusItem) disposables.push(composeStatusItem);
   if (typeof vscode.window?.onDidChangeActiveColorTheme === 'function') {
     disposables.push(vscode.window.onDidChangeActiveColorTheme(colorTheme => {
       controller?.setTheme(mapColorThemeKind(colorTheme?.kind));
@@ -731,30 +904,51 @@ async function activate(context, vscodeOverride, controllerOptions = {}) {
         stream.markdown('No Copilot language model is available in this chat session.');
         return;
       }
+      lastChatModel = request.model;
 
-      const state = await controller.inspectWorkspace();
       const editorContext = collectActiveEditorContext(vscode);
       const chatHistory = collectChatHistory(chatContext);
       const references = await collectRequestReferences(request, vscode);
-      const composedPrompt = buildChatCompositionPrompt({
-        command: cmd,
-        prompt: promptText,
-        guide: state.guide,
-        state,
-        editorContext,
-        chatHistory,
-        references,
-      });
+      const asyncMode = vscode.workspace?.getConfiguration?.('contextarium')?.get?.('asyncComposition', true) !== false;
+      const label = promptText || (cmd ? `/${cmd}` : (editorContext?.file || 'workspace'));
+
+      if (asyncMode) {
+        const queued = controller.queueComposition({
+          label,
+          run: signal => executeModelComposition({
+            model: request.model,
+            command: cmd,
+            promptText,
+            editorContext,
+            chatHistory,
+            references,
+            signal,
+          }),
+        });
+        queued.settled.then(outcome => {
+          if (outcome?.status === 'error') {
+            vscode.window?.showWarningMessage?.(`Contextarium background update failed: ${outcome.error}`);
+          }
+        }).catch(() => {});
+        stream.markdown(`Composing **${label}** on the Contextarium canvas in the background. Watch panels update live, or click the status bar indicator to cancel.`);
+        if (typeof stream.button === 'function') {
+          stream.button({ command: 'contextarium.openCanvas', title: 'Reveal Contextarium Canvas' });
+        }
+        return;
+      }
 
       stream.progress('Composing Contextarium workspace...');
       controller.setStatus('Composing', 'busy', cmd ? `/${cmd}` : null);
       try {
-        const messageFactory = vscode.LanguageModelChatMessage?.User ?? (text => ({ role: 'user', content: text }));
-        const response = await request.model.sendRequest([messageFactory(composedPrompt)], {}, token);
-        let raw = '';
-        for await (const chunk of response.text) raw += chunk;
-        const candidate = extractJsonCandidate(raw);
-        const committed = await controller.commitWorkspace({ ...candidate, ignoreMissingRemovals: true });
+        const { candidate, committed } = await executeModelComposition({
+          model: request.model,
+          command: cmd,
+          promptText,
+          editorContext,
+          chatHistory,
+          references,
+          signal: token?.isCancellationRequested ? AbortSignal.abort() : null,
+        });
         if (committed.unchanged) {
           stream.markdown(
             typeof candidate.summary === 'string' && candidate.summary.trim()

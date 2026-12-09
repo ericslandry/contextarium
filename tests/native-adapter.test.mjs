@@ -318,6 +318,53 @@ test('native adapter publishes workflow results, reports failures, and recovers 
     assert.equal(existsSync(regFile), false);
     assert.equal((await fetch(bridge.url + '/workspace', { headers: { Authorization: 'Bearer ' + bridge.token } })).status, 404);
 
+    // Staged hybrid Art Director -> parallel fast workers (strategy: "parallel" & mode: "hybrid"), plus /api/compose.
+    assert.deepEqual(await invoke('set_background_model', { mode: 'hybrid' }), { backgroundAgent: { mode: 'hybrid' } });
+    fixture.plans.set('Hybrid parallel map', {
+      agentHandler({ callIndex }) {
+        if (callIndex === 0) {
+          return {
+            panels: [
+              { id: 'par-1', title: 'Parallel 1', x: 0, y: 0, width: 420, height: 240, scale: 1, opacity: 1, z: 0, parent: null, brief: 'Overview' },
+              { id: 'par-2', title: 'Parallel 2', x: 580, y: 0, width: 420, height: 240, scale: 1, opacity: 1, z: 0, parent: null, brief: 'Detail' },
+            ],
+            remove: [],
+            focusId: 'par-1',
+            beats: [{ id: 'par-1', caption: 'First stop' }],
+            links: [{ from: 'par-1', to: 'par-2', label: 'flows to' }],
+          };
+        }
+        return { html: `<section class="ct-plate"><p>Worker ${callIndex}</p></section>`, css: '', js: '' };
+      },
+    });
+    assert.deepEqual(await invoke('request_visualization', { intent: 'Hybrid parallel map', strategy: 'parallel' }), { status: 'queued' });
+    const parallelDelta = await eventually(() => events.find(message => message.type === 'delta' && message.upsert.some(u => u.id === 'par-1')));
+    assert.equal(parallelDelta.upsert.length, 2);
+    assert.equal(parallelDelta.upsert[0].html.includes('Worker 1'), true);
+    assert.equal(parallelDelta.upsert[1].html.includes('Worker 2'), true);
+    const parallelJob = fixture.jobs.at(-1);
+    assert.equal(parallelJob.calls.length, 3);
+    assert.equal(Object.hasOwn(parallelJob.calls[0].agent, 'model'), false, 'Art Director inherits frontier session model');
+    assert.equal(parallelJob.calls[1].agent.model, 'claude-haiku-5.5', 'Parallel worker uses fast model');
+    assert.equal(parallelJob.calls[2].agent.model, 'claude-haiku-5.5');
+    assert.deepEqual(await invoke('set_background_model', { mode: 'fast' }), { backgroundAgent: { mode: 'fast' } });
+
+    const composeBridge = await invoke('configure_external_bridge', { enabled: true });
+    fixture.plans.set('Via native compose', {
+      result: {
+        upsert: [{ id: 'native-compose-1', title: 'Native Compose', x: 0, y: 0, width: 320, height: 180, scale: 1, opacity: 1, z: 0, parent: null, html: '<p>Hi</p>', css: '', js: '' }],
+        remove: [], focusId: 'native-compose-1', beats: null, links: null, followUp: null,
+      },
+    });
+    const composeResp = await fetch(composeBridge.url + '/compose', {
+      method: 'POST',
+      headers: { Authorization: 'Bearer ' + composeBridge.token, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ intent: 'Via native compose' }),
+    });
+    assert.equal(composeResp.status, 202);
+    await eventually(async () => (await inspect()).workspace.compositions.some(c => c.id === 'native-compose-1'));
+    await invoke('configure_external_bridge', { enabled: false });
+
     // Closing the canvas view rejects non-clear control_canvas commands.
     await canvas.onClose({ instanceId });
     await assert.rejects(() => invoke('control_canvas', { action: 'overview' }), /Open the Contextarium canvas/);

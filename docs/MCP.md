@@ -36,11 +36,14 @@ When the loopback bridge is active, MCP calls stream straight into your open IDE
 
 | Tool | What it does |
 | :--- | :--- |
-| `inspect_workspace` | Reads current panels, Story Beats, links, camera state, render diagnostics, saved named boards, and the authoring guide (`runtime/AUTHORING.md`). |
-| `commit_workspace` | Creates, updates, or removes HTML/CSS/SVG/JS panels, Story Beats, branching choices, and curved spatial links in place. |
+| `inspect_workspace` | Reads current panels, Story Beats, links, camera state, render diagnostics, bridge `capabilities`, saved named boards, and the authoring guide (`runtime/AUTHORING.md`). |
+| `commit_workspace` | Creates, updates, or removes HTML/CSS/SVG/JS panels, Story Beats, branching choices, and curved spatial links in place, with server-side partial merges and optional `status` HUD updates for staged panel-by-panel commits. |
 | `control_canvas` | Focuses a panel, zooms to overview, plays/pauses/steps Story Beats, or clears the canvas. |
+| `capture_canvas` | Captures an isolated headless PNG/JPEG screenshot of the overview or a named panel (never steals the live camera) for visual verification. |
 | `manage_boards` | Lists, saves, loads, or deletes named board snapshots under `~/.contextarium/boards/` with zero AI calls. |
 | `sync_pr` | Syncs the current branch's GitHub PR (or a target PR number/URL) via `gh` with zero AI calls. |
+
+When connected to a Copilot App or VS Code canvas (`capabilities.compose === true`), scripts and thin clients can also trigger non-blocking background composition via `POST /api/compose` (or `npx -y contextarium compose "<intent>"`).
 
 ## Bundled `/cx*` skills
 

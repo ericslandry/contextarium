@@ -139,8 +139,10 @@ test('VS Code extension.cjs exposes Marketplace metadata, 4 Language Model Tools
     'contextarium.deleteBoard',
     'contextarium.toggleBridge',
     'contextarium.setupAntigravity',
+    'contextarium.cancelComposition',
   ]);
   assert.equal(manifest.contributes.configuration.properties['contextarium.autoEnableBridge'].default, false);
+  assert.equal(manifest.contributes.configuration.properties['contextarium.asyncComposition'].default, true);
   assert.deepEqual(manifest.contributes.languageModelTools.map(t => t.name), [
     'contextarium_inspect_workspace',
     'contextarium_commit_workspace',
@@ -216,6 +218,7 @@ test('VS Code extension.cjs exposes Marketplace metadata, 4 Language Model Tools
       },
     },
     lm: {
+      selectChatModels: async () => lmModels,
       registerTool(name, handler) {
         tools.set(name, handler);
         return { dispose() { tools.delete(name); } };
@@ -230,7 +233,7 @@ test('VS Code extension.cjs exposes Marketplace metadata, 4 Language Model Tools
 
   try {
     await vscodeExt.activate({ subscriptions }, fakeVscode);
-    assert.equal(commands.size, 9);
+    assert.equal(commands.size, 10);
     assert.equal(tools.size, 4);
 
     // Inspect returns version + shared authoring guide even before opening a panel.
@@ -384,6 +387,9 @@ test('VS Code @contextarium Chat Participant handles /brief, /pr, /bridge, /clea
   class FakeTextPart { constructor(value) { this.value = value; } }
   class FakeToolResult { constructor(parts) { this.content = parts; } }
 
+  const asyncSetting = { value: true };
+  let lmModels = [];
+
   const makeFakeVscode = () => ({
     ViewColumn: { Beside: 2 },
     Uri: { joinPath: (base, part) => `${base}/${part}` },
@@ -392,6 +398,9 @@ test('VS Code @contextarium Chat Participant handles /brief, /pr, /bridge, /clea
     LanguageModelChatMessage: { User: text => ({ role: 'user', content: text }) },
     workspace: {
       workspaceFolders: [{ uri: { fsPath: regDir } }],
+      getConfiguration: () => ({
+        get: (key, fallback) => (key === 'asyncComposition' ? asyncSetting.value : fallback),
+      }),
       asRelativePath: uri => uri?.relative || 'src/auth.ts',
       openTextDocument: async uri => ({
         getText: () => (uri?.relative === 'PresetEditor.java'
@@ -445,6 +454,7 @@ test('VS Code @contextarium Chat Participant handles /brief, /pr, /bridge, /clea
       },
     },
     lm: {
+      selectChatModels: async () => lmModels,
       registerTool(name, handler) {
         tools.set(name, handler);
         return { dispose() { tools.delete(name); } };
@@ -493,7 +503,8 @@ test('VS Code @contextarium Chat Participant handles /brief, /pr, /bridge, /clea
     assert.equal(participantObj.id, 'contextarium.chat');
     assert.equal(participantObj.iconPath, 'ext://contextarium/icon.png');
 
-    // 1. @contextarium /brief uses request.model, commits panels + beats, and persists workspaceState.
+    // 1. @contextarium /brief defaults to non-blocking background queue (<1s) AND supports asyncComposition: false inline mode.
+    asyncSetting.value = false;
     const briefStream = makeStream();
     await chatHandler(
       {
@@ -626,6 +637,81 @@ test('VS Code @contextarium Chat Participant handles /brief, /pr, /bridge, /clea
     const boardDelStream = makeStream();
     await chatHandler({ command: 'boards', prompt: 'delete auth-deep-dive' }, {}, boardDelStream, {});
     assert.match(boardDelStream.events.markdown[0], /Deleted saved board `auth-deep-dive`/);
+
+    // 7. Async extension-host queue (default asyncComposition = true) unblocks chat immediately,
+    // commits in background, supersedes older jobs, and supports POST /api/compose.
+    asyncSetting.value = true;
+    const delayed1 = Promise.withResolvers();
+    const delayed2 = Promise.withResolvers();
+    let reqCount = 0;
+    const slowModel = {
+      async sendRequest(_messages, _opts, token) {
+        const idx = ++reqCount;
+        const gate = idx === 1 ? delayed1 : delayed2;
+        return {
+          text: (async function* () {
+            const aborted = await Promise.race([
+              gate.promise.then(() => false),
+              new Promise(resolve => {
+                if (token?.isCancellationRequested) resolve(true);
+                else token?.onCancellationRequested?.(() => resolve(true));
+              }),
+            ]);
+            if (aborted) return;
+            yield JSON.stringify({
+              upsert: [{ id: 'async-panel-' + idx, title: 'Async ' + idx, x: 0, y: 0, width: 420, height: 220, html: '<p>Async</p>' }],
+              focusId: 'async-panel-' + idx,
+              summary: 'Done ' + idx,
+            });
+          })(),
+        };
+      },
+    };
+    lmModels = [slowModel];
+    const asyncStream1 = makeStream();
+    await chatHandler({ command: '', prompt: 'First async graph', model: slowModel }, {}, asyncStream1, {});
+    assert.match(asyncStream1.events.markdown[0], /in the background/i);
+    assert.equal(asyncStream1.events.buttons[0].command, 'contextarium.openCanvas');
+    await new Promise(r => setTimeout(r, 20));
+
+    // Supersede job 1 with job 2 before job 1 finishes.
+    const asyncStream2 = makeStream();
+    await chatHandler({ command: '', prompt: 'Second async graph', model: slowModel }, {}, asyncStream2, {});
+    assert.match(asyncStream2.events.markdown[0], /in the background/i);
+    delayed1.resolve();
+    delayed2.resolve();
+    await poll(async () => {
+      const s = JSON.parse((await tools.get('contextarium_inspect_workspace').invoke({ input: {} })).content[0].value);
+      return s.workspace.compositions.some(c => c.id === 'async-panel-2');
+    }, 'second async job committed after superseding first');
+    const afterAsync = JSON.parse((await tools.get('contextarium_inspect_workspace').invoke({ input: {} })).content[0].value);
+    assert.equal(afterAsync.workspace.compositions.some(c => c.id === 'async-panel-1'), false);
+
+    // POST /api/compose triggers the VS Code background queue cleanly.
+    const bridgeInfo = JSON.parse((await tools.get('contextarium_configure_bridge').invoke({ input: { enabled: true } })).content[0].value);
+    lmModels = [{
+      async sendRequest() {
+        return {
+          text: (async function* () {
+            yield JSON.stringify({
+              upsert: [{ id: 'via-api-compose', title: 'Via Compose API', x: 600, y: 0, width: 380, height: 200, html: '<p>Composed</p>' }],
+              focusId: 'via-api-compose',
+            });
+          })(),
+        };
+      },
+    }];
+    const composeRes = await fetch(bridgeInfo.url + '/compose', {
+      method: 'POST',
+      headers: { Authorization: 'Bearer ' + bridgeInfo.token, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ intent: 'Map via compose API', command: 'brief' }),
+    });
+    assert.equal(composeRes.status, 202);
+    await poll(async () => {
+      const s = JSON.parse((await tools.get('contextarium_inspect_workspace').invoke({ input: {} })).content[0].value);
+      return s.workspace.compositions.some(c => c.id === 'via-api-compose');
+    }, 'POST /api/compose committed async panel');
+    await tools.get('contextarium_configure_bridge').invoke({ input: { enabled: false } });
   } finally {
     if (prevReg === undefined) delete process.env.CONTEXTARIUM_BRIDGE_REGISTRY;
     else process.env.CONTEXTARIUM_BRIDGE_REGISTRY = prevReg;

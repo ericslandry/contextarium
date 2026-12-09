@@ -440,6 +440,74 @@ test('browser renders both scenes, publishes without stealing the camera, and cl
       await evaluate("document.querySelector('[data-arrow-btn]').click()");
       assert.equal(await evaluate("document.querySelector('[data-arrow-btn]').textContent"), 'clicked', 'arrow-wrapped panel JS executes click handlers');
 
+      // Verify opt-in craft primitives (.ct-btn vs .ct-meta/.ct-tag), .ct-draw auto-measurement,
+      // and zero-JS declarative data-ct-stepper cross-panel sync.
+      assert.equal(await importDocument([
+        {
+          id: 'craft-a', title: 'Craft A', x: 0, y: 0, width: 420, height: 260,
+          html: `<section class="ct-plate" data-ct-stepper="craft-turn" data-initial="1">
+            <span class="ct-meta"><span class="ct-dot ct-dot--info"></span><span data-step-status>Step 1</span></span>
+            <span class="ct-tag">Read-only badge</span>
+            <div class="ct-btn-group">
+              <button type="button" class="ct-btn ct-btn--accent" data-step-btn="1" data-step-label="Step 1 · Seed">Turn 1</button>
+              <button type="button" class="ct-btn" data-step-btn="2" data-step-label="Step 2 · Enrich">Turn 2</button>
+            </div>
+            <p class="step1-box" data-step-min="1" data-step-dim-past>Base</p>
+            <p class="step2-box" data-step-show="2">Detail</p>
+            <svg width="120" height="24" viewBox="0 0 120 24">
+              <path class="ct-draw ct-signal-flow" d="M 4 12 L 116 12" stroke="var(--ct-info)" stroke-width="2" fill="none" />
+            </svg>
+          </section>`,
+          css: '', js: '',
+        },
+        {
+          id: 'craft-b', title: 'Craft B', x: 580, y: 0, width: 380, height: 220,
+          html: `<section class="ct-panel" data-ct-stepper="craft-turn" data-initial="1">
+            <span class="ct-meta" data-step-status>Synced 1</span>
+            <button type="button" class="ct-btn" data-step-btn="1" data-step-label="Synced 1">1</button>
+            <button type="button" class="ct-btn" data-step-btn="2" data-step-label="Synced 2">2</button>
+          </section>`,
+          css: '', js: '',
+        },
+      ], 6, 0), 200);
+      await eventually(() => present('#surface-craft-a .ct-draw.is-drawn'), 'ct-draw auto-measures and draws');
+      const craftCheck = await evaluate(`(() => {
+        const btn = document.querySelector('#surface-craft-a .ct-btn');
+        const meta = document.querySelector('#surface-craft-a .ct-meta');
+        const tag = document.querySelector('#surface-craft-a .ct-tag');
+        const path = document.querySelector('#surface-craft-a .ct-draw');
+        return {
+          btnBorder: parseFloat(getComputedStyle(btn).borderTopWidth),
+          btnCursor: getComputedStyle(btn).cursor,
+          metaBorder: parseFloat(getComputedStyle(meta).borderTopWidth),
+          metaCursor: getComputedStyle(meta).cursor,
+          tagBorder: parseFloat(getComputedStyle(tag).borderTopWidth),
+          pathLen: Number(path.style.getPropertyValue('--ct-path-len')),
+          step2Before: document.querySelector('#surface-craft-a .step2-box').getAttribute('data-step-state'),
+        };
+      })()`);
+      assert.ok(craftCheck.btnBorder >= 1 && craftCheck.btnCursor === 'pointer');
+      assert.equal(craftCheck.metaBorder, 0);
+      assert.equal(craftCheck.metaCursor, 'default');
+      assert.equal(craftCheck.tagBorder, 0);
+      assert.ok(craftCheck.pathLen >= 100);
+      assert.equal(craftCheck.step2Before, 'future');
+      await evaluate("document.querySelector('#surface-craft-a [data-step-btn=\"2\"]').click()");
+      const syncedCheck = await evaluate(`(() => ({
+        aPressed: document.querySelector('#surface-craft-a [data-step-btn="2"]').getAttribute('aria-pressed'),
+        aStatus: document.querySelector('#surface-craft-a [data-step-status]').textContent,
+        aBase: document.querySelector('#surface-craft-a .step1-box').getAttribute('data-step-state'),
+        aDetail: document.querySelector('#surface-craft-a .step2-box').getAttribute('data-step-state'),
+        bPressed: document.querySelector('#surface-craft-b [data-step-btn="2"]').getAttribute('aria-pressed'),
+        bStatus: document.querySelector('#surface-craft-b [data-step-status]').textContent,
+      }))()`);
+      assert.equal(syncedCheck.aPressed, 'true');
+      assert.equal(syncedCheck.aStatus, 'Step 2 · Enrich');
+      assert.equal(syncedCheck.aBase, 'past');
+      assert.equal(syncedCheck.aDetail, 'active');
+      assert.equal(syncedCheck.bPressed, 'true');
+      assert.equal(syncedCheck.bStatus, 'Synced 2');
+
       // Open the exported standalone HTML file directly via file:// with no server involved.
       await resize(1280, 800);
       await rpc('Page.navigate', { url: pathToFileURL(standalonePath).href });

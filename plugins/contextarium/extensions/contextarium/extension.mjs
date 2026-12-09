@@ -83,16 +83,110 @@ const schema = {
   },
 };
 
+const directorSchema = {
+  type: 'object',
+  required: ['panels', 'remove', 'focusId', 'beats', 'links'],
+  additionalProperties: false,
+  properties: {
+    panels: {
+      type: 'array',
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['id', 'title', 'x', 'y', 'width', 'height', 'scale', 'opacity', 'z', 'parent', 'brief'],
+        properties: {
+          ...Object.fromEntries(['id', 'title', 'brief'].map(key => [key, { type: 'string' }])),
+          ...Object.fromEntries(['x', 'y', 'width', 'height', 'scale', 'opacity'].map(key => [key, { type: 'number' }])),
+          z: { type: 'integer' },
+          parent: { type: ['string', 'null'] },
+        },
+      },
+    },
+    remove: { type: 'array', items: { type: 'string' } },
+    focusId: { type: ['string', 'null'] },
+    beats: schema.properties.beats,
+    links: schema.properties.links,
+  },
+};
+
+const panelSchema = {
+  type: 'object',
+  required: ['html', 'css', 'js'],
+  additionalProperties: false,
+  properties: {
+    html: { type: 'string' },
+    css: { type: 'string' },
+    js: { type: 'string' },
+  },
+};
+
 const workflow = defineWorkflow({
   meta: {
     name: 'contextarium-compose',
     description: 'Curate the Contextarium workspace in the background.',
     phases: [{ title: 'Compose the workspace' }],
-    limits: { timeoutSeconds: 330, maxTotalSubagents: 1 },
+    limits: { timeoutSeconds: 330, maxTotalSubagents: 8 },
   },
   async run(ctx) {
+    const { agentOptions, composeMode, directorOptions, workerOptions, ...input } = ctx.args;
+    if (composeMode === 'parallel') {
+      ctx.phase('Plan spatial layout');
+      const directorOpts = directorOptions ?? {};
+      const directorPrompt = guide +
+        '\n\nYou are the Smart Art Director. Plan the spatial layout (140-240px open terrain between panels, multiscale `scale` + `parent` where helpful, `beats` always starting with panel #1, `links`, and a focused `brief` for each panel). Do NOT author panel HTML/CSS/JS yet.\n\nCurrent session input (JSON):\n' +
+        JSON.stringify(input);
+      const plan = await ctx.agent(directorPrompt, {
+        schema: directorSchema,
+        timeoutSeconds: 180,
+        ...(directorOpts.model == null ? {} : { model: directorOpts.model }),
+        ...(directorOpts.reasoningEffort == null ? {} : { reasoningEffort: directorOpts.reasoningEffort }),
+        ...(directorOpts.contextTier == null ? {} : { contextTier: directorOpts.contextTier }),
+      });
+      const planned = Array.isArray(plan?.panels) ? plan.panels.slice(0, 6) : [];
+      if (!planned.length) {
+        return {
+          upsert: [],
+          remove: plan?.remove ?? [],
+          focusId: plan?.focusId ?? null,
+          beats: plan?.beats ?? null,
+          links: plan?.links ?? null,
+          followUp: null,
+        };
+      }
+      ctx.phase('Author panels in parallel');
+      const wOpts = workerOptions ?? {};
+      const authored = await Promise.all(planned.map(panel => {
+        const panelPrompt = guide +
+          '\n\nAuthor ONLY the HTML, plain local CSS (no @scope), and plain top-level JS for this single Contextarium panel. Use `.ct-plate` / `.ct-panel` / `.ct-sheet`, `.ct-btn`, `.ct-meta`, `.ct-tag`, `.ct-pulse`, `.ct-signal-flow`, `.ct-draw`, and `data-ct-stepper` where helpful.\n\nPanel assignment (JSON):\n' +
+          JSON.stringify({ panel, layout: planned.map(({ id, title, x, y, width, height, scale, parent }) => ({ id, title, x, y, width, height, scale, parent })), request: input.request });
+        return ctx.agent(panelPrompt, {
+          schema: panelSchema,
+          timeoutSeconds: 180,
+          ...(wOpts.model == null ? {} : { model: wOpts.model }),
+          ...(wOpts.reasoningEffort == null ? {} : { reasoningEffort: wOpts.reasoningEffort }),
+          ...(wOpts.contextTier == null ? {} : { contextTier: wOpts.contextTier }),
+        });
+      }));
+      const upsert = planned.map((panel, index) => {
+        const { brief, ...geom } = panel;
+        const body = authored[index] ?? {};
+        return {
+          ...geom,
+          html: typeof body.html === 'string' ? body.html : '',
+          css: typeof body.css === 'string' ? body.css : '',
+          js: typeof body.js === 'string' ? body.js : '',
+        };
+      });
+      return {
+        upsert,
+        remove: plan?.remove ?? [],
+        focusId: plan?.focusId ?? null,
+        beats: plan?.beats ?? null,
+        links: plan?.links ?? null,
+        followUp: null,
+      };
+    }
     ctx.phase('Compose the workspace');
-    const { agentOptions, ...input } = ctx.args;
     const { model, reasoningEffort, contextTier } = agentOptions ?? {};
     return ctx.agent(guide + '\n\nCurrent session input (JSON):\n' + JSON.stringify(input), {
       schema, timeoutSeconds: 300,
@@ -117,6 +211,7 @@ let lastWorkflow = null;
 let lastWorkflowFailure = null;
 let recentWorkflows = [];
 const fastDefault = Object.freeze({ mode: 'fast' });
+const hybridDefault = Object.freeze({ mode: 'hybrid' });
 let backgroundAgent = null;
 let cachedFastAgent = null;
 let cachedCatalogEmpty = false;
@@ -180,13 +275,13 @@ function warmFastModel() {
 
 async function configureBackgroundAgent({ model, reasoningEffort, contextTier, mode } = {}) {
   if (mode !== undefined) {
-    if (mode !== 'fast' || model !== undefined || reasoningEffort !== undefined || contextTier !== undefined) {
-      throw new Error('Supply only mode "fast" to restore automatic fast model selection');
+    if (!['fast', 'hybrid'].includes(mode) || model !== undefined || reasoningEffort !== undefined || contextTier !== undefined) {
+      throw new Error('Supply only mode "fast" or "hybrid" to configure automatic model selection');
     }
-    backgroundAgent = null;
+    backgroundAgent = mode === 'hybrid' ? { mode: 'hybrid' } : null;
     cachedFastAgent = null;
     catalogLoaded = false;
-    return { backgroundAgent: fastDefault };
+    return { backgroundAgent: mode === 'hybrid' ? hybridDefault : fastDefault };
   }
   if (model !== null && (typeof model !== 'string' || !model)) throw new Error('Supply a model ID or null to inherit');
   if (reasoningEffort != null && (typeof reasoningEffort !== 'string' || !reasoningEffort)) {
@@ -282,23 +377,40 @@ async function compose(input, signal, timing) {
   };
   try {
     signal.throwIfAborted();
-    if (agentOptions === null) {
+    const useParallel = input?.request?.strategy === 'parallel' || (input?.request?.strategy !== 'single' && backgroundAgent?.mode === 'hybrid');
+    if (agentOptions === null || useParallel) {
       if (warmingFastAgent) await warmingFastAgent;
       signal.throwIfAborted();
       if (!catalogLoaded) {
         await modelCatalog();
         signal.throwIfAborted();
       }
-      if (cachedFastAgent) {
+      if (useParallel) {
+        const workerOptions = cachedFastAgent ?? {};
+        const directorOptions = (backgroundAgent && !backgroundAgent.mode) ? backgroundAgent : {};
+        agentOptions = workerOptions;
+        if (!cachedFastAgent) {
+          fallback = cachedCatalogEmpty ? 'empty-model-catalog' : 'no-fast-candidate';
+        }
+        const admitting = performance.now();
+        run = await session.workflow.start(workflow, {
+          args: { ...compact, composeMode: 'parallel', directorOptions, workerOptions },
+          notifyOnComplete: false,
+          logPhaseNames: false,
+        });
+        admissionMs = Math.round(performance.now() - admitting);
+      } else if (cachedFastAgent) {
         agentOptions = cachedFastAgent;
       } else {
         agentOptions = {};
         fallback = cachedCatalogEmpty ? 'empty-model-catalog' : 'no-fast-candidate';
       }
     }
-    const admitting = performance.now();
-    run = await session.workflow.start(workflow, { args: { ...compact, agentOptions }, notifyOnComplete: false, logPhaseNames: false });
-    admissionMs = Math.round(performance.now() - admitting);
+    if (!run) {
+      const admitting = performance.now();
+      run = await session.workflow.start(workflow, { args: { ...compact, agentOptions }, notifyOnComplete: false, logPhaseNames: false });
+      admissionMs = Math.round(performance.now() - admitting);
+    }
     signal.addEventListener('abort', cancel, { once: true });
     if (signal.aborted) cancel();
     signal.throwIfAborted();
@@ -372,12 +484,12 @@ const canvas = createCanvas({
     },
     {
       name: 'set_background_model',
-      description: 'Set a canvas-only model override, explicitly inherit Copilot routing with model null, or restore automatic fast selection with mode fast. Only use on explicit user request.',
+      description: 'Set a canvas-only model override, explicitly inherit Copilot routing with model null, restore automatic fast selection with mode fast, or enable Art Director -> parallel fast workers with mode hybrid. Only use on explicit user request.',
       inputSchema: {
         type: 'object', additionalProperties: false,
         properties: {
           model: { type: ['string', 'null'] }, reasoningEffort: { type: ['string', 'null'] },
-          contextTier: { enum: ['default', 'long_context', null] }, mode: { enum: ['fast'] },
+          contextTier: { enum: ['default', 'long_context', null] }, mode: { enum: ['fast', 'hybrid'] },
         },
       },
       handler: ({ input }) => configureBackgroundAgent(input),
@@ -387,14 +499,22 @@ const canvas = createCanvas({
       description: 'Only on an explicit user visualization request, queue a Contextarium background composition.',
       inputSchema: {
         type: 'object', additionalProperties: false, required: ['intent'],
-        properties: { intent: { type: 'string' }, context: { type: 'string' } },
+        properties: {
+          intent: { type: 'string' },
+          context: { type: 'string' },
+          strategy: { enum: ['auto', 'single', 'parallel'] },
+        },
       },
       handler: async ({ input }) => {
-        const { intent, context } = input ?? {};
+        const { intent, context, strategy } = input ?? {};
         if (typeof intent !== 'string' || !intent.trim()) throw new Error('Provide a visualization intent');
         activated = true;
         observer?.markHandled();
-        coordinator.request(intent.trim().slice(0, 4_000), typeof context === 'string' ? context.slice(0, 7_000) : '');
+        coordinator.request(
+          intent.trim().slice(0, 4_000),
+          typeof context === 'string' ? context.slice(0, 7_000) : '',
+          ...(strategy ? [{ strategy }] : []),
+        );
         return { status: 'queued' };
       },
     },
@@ -606,6 +726,12 @@ const canvas = createCanvas({
         onExternalCommit: () => { activity = { text: 'Workspace updated', kind: 'notice' }; },
         onExternalStatus: value => { activity = value; },
         onExternalControl: ({ action }) => { if (action === 'clear') coordinator.reset('Workspace cleared'); },
+        onCompose: ({ intent, context, strategy }) => {
+          activated = true;
+          observer?.markHandled();
+          coordinator.request(intent, context, { strategy });
+          return { status: 'queued' };
+        },
         onViewConnect: connectedInstanceId => {
           unclosedBeforeReset.delete(connectedInstanceId);
           recordLifecycle('sse-connect');

@@ -820,38 +820,40 @@ test('PR watcher distinguishes GitHub 401/404 from bridge closure and paginates 
 });
 
 test('all bundled SKILL.md files have valid YAML frontmatter and expose only the cx* slash family', async () => {
-  const skillsRoot = new URL('../skills/', import.meta.url);
-  const dirs = (await readdir(skillsRoot, { withFileTypes: true })).filter(d => d.isDirectory()).map(d => d.name).sort();
-  assert.ok(dirs.includes('cx'), 'cx skill must exist');
-  const userInvocable = [];
-  for (const dir of dirs) {
-    const raw = await readFile(new URL(dir + '/SKILL.md', skillsRoot), 'utf8');
-    const match = raw.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n/);
-    assert.ok(match, `${dir}/SKILL.md must start with YAML frontmatter`);
-    const fields = {};
-    for (const line of match[1].split(/\r?\n/)) {
-      if (!line.trim()) continue;
-      const kv = line.match(/^([a-zA-Z0-9_-]+):\s*(.*)$/);
-      assert.ok(kv, `${dir}/SKILL.md has malformed frontmatter line: ${line}`);
-      const [, key, rawVal] = kv;
-      const quoted = (rawVal.startsWith('"') && rawVal.endsWith('"')) || (rawVal.startsWith("'") && rawVal.endsWith("'"));
-      if (!quoted) {
-        assert.ok(!rawVal.includes(': '), `${dir}/SKILL.md frontmatter key "${key}" contains unquoted ": " which breaks YAML parsers`);
+  for (const rel of ['../skills/', '../.agents/skills/']) {
+    const skillsRoot = new URL(rel, import.meta.url);
+    const dirs = (await readdir(skillsRoot, { withFileTypes: true })).filter(d => d.isDirectory()).map(d => d.name).sort();
+    assert.ok(dirs.includes('cx'), `${rel}cx skill must exist`);
+    const userInvocable = [];
+    for (const dir of dirs) {
+      const raw = await readFile(new URL(dir + '/SKILL.md', skillsRoot), 'utf8');
+      const match = raw.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n/);
+      assert.ok(match, `${rel}${dir}/SKILL.md must start with YAML frontmatter`);
+      const fields = {};
+      for (const line of match[1].split(/\r?\n/)) {
+        if (!line.trim()) continue;
+        const kv = line.match(/^([a-zA-Z0-9_-]+):\s*(.*)$/);
+        assert.ok(kv, `${rel}${dir}/SKILL.md has malformed frontmatter line: ${line}`);
+        const [, key, rawVal] = kv;
+        const quoted = (rawVal.startsWith('"') && rawVal.endsWith('"')) || (rawVal.startsWith("'") && rawVal.endsWith("'"));
+        if (!quoted) {
+          assert.ok(!rawVal.includes(': '), `${rel}${dir}/SKILL.md frontmatter key "${key}" contains unquoted ": " which breaks YAML parsers`);
+        }
+        fields[key] = quoted ? rawVal.slice(1, -1) : rawVal;
       }
-      fields[key] = quoted ? rawVal.slice(1, -1) : rawVal;
+      assert.equal(fields.name, dir, `${rel}${dir}/SKILL.md name must match directory`);
+      assert.ok(fields.description && fields.description.length > 10, `${rel}${dir}/SKILL.md must have a description`);
+      if (raw.includes('open_canvas')) {
+        assert.ok(raw.includes('canvasOpen') && raw.includes('recommendedInstanceId'),
+          `${rel}${dir}/SKILL.md must check canvasOpen and reuse recommendedInstanceId to prevent duplicate canvas tabs`);
+      }
+      if (fields['user-invocable'] !== 'false') userInvocable.push(fields.name);
     }
-    assert.equal(fields.name, dir, `${dir}/SKILL.md name must match directory`);
-    assert.ok(fields.description && fields.description.length > 10, `${dir}/SKILL.md must have a description`);
-    if (raw.includes('open_canvas')) {
-      assert.ok(raw.includes('canvasOpen') && raw.includes('recommendedInstanceId'),
-        `${dir}/SKILL.md must check canvasOpen and reuse recommendedInstanceId to prevent duplicate canvas tabs`);
-    }
-    if (fields['user-invocable'] !== 'false') userInvocable.push(fields.name);
+    assert.ok(userInvocable.every(name => name === 'cx' || name.startsWith('cx-')),
+      `Only the cx* family should be user-invocable in ${rel}: ` + JSON.stringify(userInvocable));
+    assert.ok(userInvocable.includes('cx'));
+    assert.ok(!dirs.includes('contextarium'), `redundant ${rel}contextarium directory should be removed`);
   }
-  assert.ok(userInvocable.every(name => name === 'cx' || name.startsWith('cx-')),
-    'Only the cx* family should be user-invocable in slash autocomplete: ' + JSON.stringify(userInvocable));
-  assert.ok(userInvocable.includes('cx'));
-  assert.ok(!dirs.includes('contextarium'), 'redundant skills/contextarium directory should be removed');
   const guideText = await readFile(new URL('../runtime/AUTHORING.md', import.meta.url), 'utf8');
   assert.match(guideText, /^# Author a Contextarium workspace/);
 });
@@ -1074,5 +1076,101 @@ test('environment.mjs keeps calm dust dots on manual zoom and restricts streaks 
     else globalThis.devicePixelRatio = prevDpr;
     if (prevDoc === undefined) delete globalThis.document;
     else globalThis.document = prevDoc;
+  }
+});
+
+test('external loopback bridge supports /api/compose, /api/capture auth/origin guards, and 501 when unconfigured', async () => {
+  const { startWorkspaceServer } = await import('../runtime/server.mjs');
+  const wsUnconfigured = new Workspace('compose-501');
+  const srvUnconfigured = await startWorkspaceServer({
+    workspace: wsUnconfigured,
+    activity: () => ({ text: 'Ready', kind: 'idle' }),
+    onImport: () => {},
+    onPresentation: () => {},
+  });
+  const unconfBridge = srvUnconfigured.configureBridge(true);
+  try {
+    const info501 = await (await fetch(unconfBridge.url + '/workspace', {
+      headers: { Authorization: 'Bearer ' + unconfBridge.token },
+    })).json();
+    assert.deepEqual(info501.capabilities, { capture: true, compose: false });
+
+    const res501 = await fetch(unconfBridge.url + '/compose', {
+      method: 'POST',
+      headers: { Authorization: 'Bearer ' + unconfBridge.token, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ intent: 'Draw architecture' }),
+    });
+    assert.equal(res501.status, 501);
+  } finally {
+    srvUnconfigured.close();
+    wsUnconfigured.close();
+  }
+
+  const ws = new Workspace('compose-ok');
+  const composeCalls = [];
+  const srv = await startWorkspaceServer({
+    workspace: ws,
+    activity: () => ({ text: 'Ready', kind: 'idle' }),
+    onImport: () => {},
+    onPresentation: () => {},
+    onCompose: req => {
+      composeCalls.push(req);
+      return { jobId: 'job-1' };
+    },
+    composeStatus: () => ({ busy: true, label: 'Draw architecture' }),
+    captureView: async ({ targetId, width, height, format }) => ({
+      format, mimeType: 'image/' + format, width, height, targetId, bytes: 12, dataBase64: 'AAAA', consoleErrors: [],
+    }),
+  });
+  const bridge = srv.configureBridge(true);
+  try {
+    const info = await (await fetch(bridge.url + '/workspace', {
+      headers: { Authorization: 'Bearer ' + bridge.token },
+    })).json();
+    assert.deepEqual(info.capabilities, { capture: true, compose: true });
+    assert.deepEqual(info.compose, { busy: true, label: 'Draw architecture' });
+
+    assert.equal((await fetch(bridge.url + '/compose', {
+      method: 'POST',
+      headers: { Authorization: 'Bearer ' + bridge.token, 'Content-Type': 'application/json', Origin: 'http://evil.local' },
+      body: JSON.stringify({ intent: 'Blocked' }),
+    })).status, 403);
+    assert.equal((await fetch(bridge.url + '/compose', {
+      method: 'POST',
+      headers: { Authorization: 'Bearer wrong', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ intent: 'Blocked' }),
+    })).status, 401);
+    assert.equal((await fetch(bridge.url + '/compose', {
+      method: 'POST',
+      headers: { Authorization: 'Bearer ' + bridge.token, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ intent: '   ' }),
+    })).status, 400);
+
+    const queued = await fetch(bridge.url + '/compose', {
+      method: 'POST',
+      headers: { Authorization: 'Bearer ' + bridge.token, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ intent: 'Draw architecture', command: 'brief', strategy: 'parallel' }),
+    });
+    assert.equal(queued.status, 202);
+    assert.deepEqual(await queued.json(), { status: 'queued', jobId: 'job-1' });
+    assert.deepEqual(composeCalls[0], { intent: 'Draw architecture', context: '', command: 'brief', strategy: 'parallel' });
+
+    const capRes = await fetch(bridge.url + '/capture', {
+      method: 'POST',
+      headers: { Authorization: 'Bearer ' + bridge.token, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ width: 640, height: 420, format: 'png' }),
+    });
+    assert.equal(capRes.status, 200);
+    assert.equal((await capRes.json()).bytes, 12);
+
+    srv.configureBridge(false);
+    assert.equal((await fetch(bridge.url + '/compose', {
+      method: 'POST',
+      headers: { Authorization: 'Bearer ' + bridge.token, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ intent: 'After close' }),
+    })).status, 404);
+  } finally {
+    srv.close();
+    ws.close();
   }
 });

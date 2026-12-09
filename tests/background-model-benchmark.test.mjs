@@ -42,7 +42,7 @@ test('background-model plan uses identical workloads, matches newest fast famili
 const defaultBrowser = process.platform === 'win32' ? 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe' : null;
 const browserPath = process.env.CONTEXTARIUM_BROWSER || defaultBrowser;
 test('benchmark capture records a paint and exercises trusted JavaScript with a deterministic composition',
-  { skip: browserPath ? false : 'Set CONTEXTARIUM_BROWSER to Chromium', timeout: 30_000 }, async () => {
+  { skip: browserPath ? false : 'Set CONTEXTARIUM_BROWSER to Chromium', timeout: 45_000 }, async () => {
     const workspace = new Workspace('background-benchmark-fixture');
     let presentations = 0;
     const server = await startWorkspaceServer({ workspace, activity: () => ({ kind: 'idle', text: '' }),

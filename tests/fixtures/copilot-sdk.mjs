@@ -23,13 +23,18 @@ export async function joinSession({ canvases, workflows }) {
         const runId = String(fixture.runs.size + 1);
         const controller = new AbortController();
         const plan = fixture.plans.get(options.args.request.intent) ?? {};
-        const job = { runId, controller, args: options.args, options, plan, cancelCount: 0 };
+        const job = { runId, controller, args: options.args, options, plan, cancelCount: 0, calls: [] };
         fixture.jobs.push(job);
         job.run = workflow.run({
           args: options.args, phase() {},
           async agent(prompt, options) {
+            const callIndex = job.calls.length;
+            job.calls.push({ prompt, agent: options });
             Object.assign(job, { prompt, agent: options });
             await delay(plan.delayMs ?? 60, undefined, { signal: plan.ignoreCancellation ? undefined : controller.signal });
+            if (typeof plan.agentHandler === 'function') {
+              return plan.agentHandler({ prompt, options, runId, callIndex });
+            }
             if (plan.result) return typeof plan.result === 'function' ? plan.result(runId) : plan.result;
             return {
               remove: [], focusId: null, beats: null, links: null, followUp: plan.followUp ?? null, upsert: [{

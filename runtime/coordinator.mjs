@@ -149,10 +149,16 @@ export class Coordinator {
     if (this.#active?.kind === 'conversation') this.#active.controller.abort(new Error('Superseded by a newer conversation turn'));
   }
 
-  request(intent, context = '') {
+  request(intent, context = '', options = {}) {
     if (this.#closed) return false;
     this.workspace.advanceContext();
-    this.#pending = { request: { kind: 'explicit', intent, context }, queuedAt: Date.now() };
+    const strategy = options?.strategy && ['auto', 'single', 'parallel'].includes(options.strategy)
+      ? options.strategy
+      : null;
+    this.#pending = {
+      request: { kind: 'explicit', intent, context, ...(strategy ? { strategy } : {}) },
+      queuedAt: Date.now(),
+    };
     this.#active?.controller.abort(new Error('Superseded by a newer visualization request'));
     this.#schedule(0);
     return true;

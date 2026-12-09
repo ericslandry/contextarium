@@ -2,6 +2,13 @@
 
 All notable changes to Contextarium (both the GitHub Copilot app plugin and the Visual Studio Code extension) are documented here. Each `v*` release automatically publishes its matching section to [GitHub Releases](https://github.com/ericslandry/contextarium/releases).
 
+## 0.5.44
+
+- **Non-blocking async & parallel composition across surfaces:** Moved VS Code `@contextarium` visual authoring onto a fire-and-forget extension-host queue (`contextarium.asyncComposition`, default `true`) with a clickable status-bar spinner (`contextarium.cancelComposition`), added hybrid Art Director → parallel fast worker orchestration (`strategy: "parallel"` / `mode: "hybrid"`) in the GitHub Copilot app plugin, added `POST /api/compose` (and `contextarium compose` CLI) on the opt-in loopback bridge, and updated Antigravity/MCP `/cx*` skills to delegate multi-panel builds off the foreground chat thread (`< 5s` blocked).
+- **Opt-in runtime craft & motion primitives (`runtime/spatial.css`, `runtime/spatial.mjs`):** Added zero-override `.ct-btn` variants vs. quiet flat `.ct-meta`/`.ct-tag`/`.ct-dot` annotations, reduced-motion-safe `.ct-pulse`, `.ct-signal-flow`, `.ct-signal-dot`, and auto-measured `.ct-draw` SVG stroke reveals, plus declarative `data-ct-stepper` (zero JS) and `lifecycle.stepper()` synced panel steppers—all working identically in live sessions and standalone HTML exports.
+- **`capture_canvas` over MCP & staged panel-by-panel commits (`runtime/mcp.mjs`, `runtime/server.mjs`):** Exposed `capture_canvas` (returning native MCP multimodal image + diagnostics via isolated headless capture) in both `ide-bridge` (`POST /api/capture`) and `local-browser` modes, and added server-side partial `merge` + `status` HUD updates on `commit_workspace` and `POST /api/commit`.
+- **Upgraded craft guidance (`runtime/AUTHORING.md`, `/cx*` skills):** Encoded borderless `.ct-plate` terrain, wired-button vs. quiet-label separation, lean primitive usage, and pre-finish `capture_canvas` visual verification.
+
 ## 0.5.43
 
 - **Auto-invoke arrow/function-wrapped panel scripts (`runtime/spatial.mjs`):** Panels whose `js` is authored as `(root, lifecycle) => { ... }` or `function(root, lifecycle) { ... }` now execute automatically instead of evaluating as an uninvoked expression that silently left buttons dead.

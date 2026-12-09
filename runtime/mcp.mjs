@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { execFile } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { realpathSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { createInterface } from 'node:readline';
@@ -7,8 +8,9 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { deleteBoard, listBoards, loadBoard, saveBoard } from './boards.mjs';
 import { readActiveBridge } from './bridges.mjs';
+import { captureCanvasView } from './capture.mjs';
 import { apiRequest } from './push.mjs';
-import { startWorkspaceServer } from './server.mjs';
+import { findComposition, mergeUpsertEntries, startWorkspaceServer } from './server.mjs';
 import { Workspace } from './workspace.mjs';
 
 const execFileAsync = promisify(execFile);
@@ -36,29 +38,6 @@ async function loadGuide() {
   return cachedGuide;
 }
 
-function escapeHtml(text) {
-  return String(text)
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;');
-}
-
-function replaceFirstHeading(html, nextTitle) {
-  return html.replace(/(<h[12]\b[^>]*>)([\s\S]*?)(<\/h[12]>)/i, `$1${escapeHtml(nextTitle)}$3`);
-}
-
-function findComposition(compositions, query) {
-  const trimmed = typeof query === 'string' ? query.trim() : '';
-  if (!trimmed) return null;
-  const lower = trimmed.toLowerCase();
-  return compositions.find(item => item.id === trimmed)
-    ?? compositions.find(item => item.id.toLowerCase() === lower)
-    ?? compositions.find(item => item.title.toLowerCase() === lower)
-    ?? compositions.find(item => item.title.toLowerCase().includes(lower) || item.id.toLowerCase().includes(lower))
-    ?? null;
-}
-
 export const MCP_TOOLS = [
   {
     name: 'inspect_workspace',
@@ -67,7 +46,7 @@ export const MCP_TOOLS = [
   },
   {
     name: 'commit_workspace',
-    description: 'Create, update, rename, or remove panels, Story Beats, and curved spatial links in the live Contextarium canvas. Partial upserts preserve existing geometry and source unless replaced.',
+    description: 'Create, update, rename, or remove panels, Story Beats, and curved spatial links in the live Contextarium canvas. Partial upserts merge onto existing panels by ID (preserving geometry and source unless replaced) and support optional status updates for staged panel-by-panel authoring.',
     inputSchema: {
       type: 'object',
       additionalProperties: false,
@@ -156,6 +135,15 @@ export const MCP_TOOLS = [
             },
           },
         },
+        status: {
+          type: ['object', 'null'],
+          additionalProperties: false,
+          properties: {
+            text: { type: 'string' },
+            kind: { type: 'string', enum: ['idle', 'busy', 'notice', 'error'] },
+            detail: { type: ['string', 'null'] },
+          },
+        },
       },
     },
   },
@@ -170,6 +158,20 @@ export const MCP_TOOLS = [
         action: { type: 'string', enum: ['focus', 'overview', 'play', 'pause', 'step', 'clear'] },
         targetId: { type: ['string', 'null'] },
         beatIndex: { type: ['integer', 'null'] },
+      },
+    },
+  },
+  {
+    name: 'capture_canvas',
+    description: 'Capture a bounded PNG or JPEG screenshot of the current Contextarium overview or a named panel via isolated headless Chromium/Edge (never disturbs live camera) so you can visually verify framing, contrast, overflow, and hierarchy.',
+    inputSchema: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        targetId: { type: ['string', 'null'] },
+        width: { type: 'integer', minimum: 320, maximum: 1280 },
+        height: { type: 'integer', minimum: 320, maximum: 900 },
+        format: { type: 'string', enum: ['png', 'jpeg'] },
       },
     },
   },
@@ -204,6 +206,7 @@ export function createMcpHandler({
   bridgeRegistryPath = null,
   boardsDir = null,
   runPrSync = null,
+  captureView = captureCanvasView,
 } = {}) {
   let localWorkspace = null;
   let localServer = null;
@@ -252,32 +255,6 @@ export function createMcpHandler({
     return ensureLocalFallback();
   }
 
-  function mergeUpserts(rawUpsert, existingCompositions) {
-    const byId = new Map((existingCompositions ?? []).map(item => [item.id, item]));
-    return (Array.isArray(rawUpsert) ? rawUpsert : []).map(entry => {
-      if (!entry || typeof entry !== 'object') throw new Error('Each upsert entry must be an object');
-      const existing = byId.get(entry.id) ?? findComposition(existingCompositions ?? [], entry.id);
-      if (existing) {
-        const nextTitle = typeof entry.title === 'string' && entry.title.trim() ? entry.title.trim() : existing.title;
-        const htmlProvided = typeof entry.html === 'string';
-        const nextHtml = htmlProvided
-          ? entry.html
-          : (nextTitle !== existing.title ? replaceFirstHeading(existing.html, nextTitle) : existing.html);
-        return { ...existing, ...entry, id: existing.id, title: nextTitle, html: nextHtml };
-      }
-      return {
-        scale: 1,
-        opacity: 1,
-        z: 0,
-        parent: null,
-        html: '',
-        css: '',
-        js: '',
-        ...entry,
-      };
-    });
-  }
-
   async function callTool(name, args = {}) {
     if (name === 'inspect_workspace') {
       const target = await resolveTarget();
@@ -289,6 +266,8 @@ export function createMcpHandler({
         workspace: state.workspace,
         presentation: state.presentation ?? localPresentation ?? null,
         diagnostics: state.diagnostics ?? [],
+        capabilities: state.capabilities ?? { capture: true, compose: false },
+        ...(state.compose ? { compose: state.compose } : {}),
         savedBoards: listBoards({ boardsDir }).map(({ name: bName, title, savedAt, panelCount, beatCount }) => ({
           name: bName, title, savedAt, panelCount, beatCount,
         })),
@@ -299,22 +278,28 @@ export function createMcpHandler({
     if (name === 'commit_workspace') {
       const target = await resolveTarget();
       const state = target.state ?? await apiRequest(target.url, target.token, 'workspace');
-      const upsert = mergeUpserts(args.upsert, state.workspace?.compositions ?? []);
+      const upsert = mergeUpsertEntries(args.upsert, state.workspace?.compositions ?? []);
       const payload = {
         upsert,
+        merge: true,
         remove: Array.isArray(args.remove) ? args.remove : [],
         ...(Array.isArray(args.removeIfPresent) ? { removeIfPresent: args.removeIfPresent } : {}),
         ignoreMissingRemovals: true,
         ...(args.focusId !== undefined ? { focusId: args.focusId } : {}),
         ...(args.beats !== undefined ? { beats: args.beats } : {}),
         ...(args.links !== undefined ? { links: args.links } : {}),
+        ...(args.status !== undefined ? { status: args.status } : {}),
       };
       const result = await apiRequest(target.url, target.token, 'commit', payload);
+      const updated = await apiRequest(target.url, target.token, 'workspace');
       return {
         ok: true,
         mode: target.mode,
         ...(target.canvasUrl ? { canvasUrl: target.canvasUrl } : {}),
         ...result,
+        panelCount: updated.workspace?.compositions?.length ?? 0,
+        beatCount: updated.workspace?.beats?.length ?? 0,
+        linkCount: updated.workspace?.links?.length ?? 0,
       };
     }
 
@@ -326,6 +311,53 @@ export function createMcpHandler({
         ...(args.beatIndex !== undefined ? { beatIndex: args.beatIndex } : {}),
       });
       return { mode: target.mode, ...result };
+    }
+
+    if (name === 'capture_canvas') {
+      const format = args.format === undefined ? 'png' : args.format;
+      if (!['png', 'jpeg'].includes(format)) {
+        throw new Error('format must be "png" or "jpeg"');
+      }
+      const width = args.width ?? 960;
+      const height = args.height ?? 600;
+      const target = await resolveTarget();
+      if (target.mode === 'ide-bridge') {
+        const shot = await apiRequest(target.url, target.token, 'capture', {
+          targetId: args.targetId ?? null,
+          width,
+          height,
+          format,
+        });
+        return { mode: target.mode, ...shot };
+      }
+      const snapshot = localWorkspace.snapshot();
+      let resolvedTarget = null;
+      if (args.targetId != null && String(args.targetId).trim()) {
+        const query = String(args.targetId).trim();
+        resolvedTarget = findComposition(snapshot.compositions, query);
+        if (!resolvedTarget) throw new Error('No matching composition found for: ' + query);
+      }
+      const captureInstanceId = 'capture-' + randomUUID();
+      const captureUrl = localServer.open(captureInstanceId);
+      try {
+        const shot = await captureView({
+          url: captureUrl,
+          targetId: resolvedTarget?.id ?? null,
+          expectedCount: snapshot.compositions.length,
+          width,
+          height,
+          format,
+        });
+        return {
+          mode: target.mode,
+          canvasUrl: target.canvasUrl,
+          ...shot,
+          targetTitle: resolvedTarget?.title ?? null,
+          diagnostics: localServer.diagnostics(),
+        };
+      } finally {
+        localServer.closeView(captureInstanceId);
+      }
     }
 
     if (name === 'manage_boards') {
@@ -421,6 +453,19 @@ export function createMcpHandler({
         const toolName = params?.name;
         const toolArgs = params?.arguments ?? {};
         const output = await callTool(toolName, toolArgs);
+        if (toolName === 'capture_canvas' && typeof output?.dataBase64 === 'string' && output?.mimeType) {
+          const { dataBase64, ...meta } = output;
+          return {
+            jsonrpc: '2.0',
+            id,
+            result: {
+              content: [
+                { type: 'image', data: dataBase64, mimeType: output.mimeType },
+                { type: 'text', text: JSON.stringify(meta, null, 2) },
+              ],
+            },
+          };
+        }
         return {
           jsonrpc: '2.0',
           id,

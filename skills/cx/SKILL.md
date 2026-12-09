@@ -8,7 +8,7 @@ argument-hint: "<topic, layout change, or canvas instruction>"
 
 Interpret the user's plain-English request. First check `inspect_workspace`: if `canvasOpen` is `false`, call `open_canvas` using `recommendedInstanceId` (`"contextarium"`); if `canvasOpen` is already `true`, do **not** open a new canvas instance (only focus using `openInstanceIds[0]` if needed, and never invent a fresh `instanceId`). Then call the matching Contextarium Canvas tool directly, keeping your chat confirmation concise:
 
-- **Visualize, map, explain, diagram, or tidy:** Call `request_visualization` with a clear `intent` and relevant `context` from the current conversation.
+- **Visualize, map, explain, diagram, or tidy:** Call `request_visualization` with a clear `intent`, relevant `context` from the current conversation, and `strategy: "parallel"` for multi-panel architectures/walkthroughs/comparisons (or omit/`"auto"` for single-panel requests).
 - **Direct canvas control (clear, focus, overview, play/pause/step):** Call `control_canvas` immediately without starting a background model run.
 - **Named board snapshots (save, list, load, or delete boards):** Call `manage_boards` immediately without starting a background model run.
 - **Automatic composition mode (`off`, `smart`, `always`):** Call `set_automatic_composition`.
