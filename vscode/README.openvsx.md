@@ -2,7 +2,7 @@
 
 [![Contextarium: A living planetarium for your AI sessions.](https://raw.githubusercontent.com/ericslandry/contextarium/main/docs/social-preview.jpg)](https://ericslandry.github.io/contextarium/docs/explainer.html)
 
-**Contextarium Canvas** adds a zoomable HTML/CSS/SVG/JS spatial canvas inside **Antigravity IDE**, **Cursor**, **Windsurf**, **VSCodium**, and other Open VSX–compatible IDEs. Instead of losing explanations, architecture maps, and live updates in linear chat scrollback, Contextarium keeps them arranged on a living board while *you* control the camera. Your board persists automatically per workspace.
+**Contextarium Canvas** adds a zoomable spatial canvas beside your AI chat inside **Antigravity IDE**, **Cursor**, **Windsurf**, **VSCodium**, and other Open VSX–compatible IDEs. Instead of losing explanations, architecture maps, and live updates in linear chat scrollback, Contextarium keeps them arranged on a living board while *you* control the camera. Your board persists automatically per workspace.
 
 > **Using official Visual Studio Code?** Install from the [Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=ericslandry.contextarium).
 

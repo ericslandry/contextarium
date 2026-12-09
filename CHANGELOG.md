@@ -2,6 +2,10 @@
 
 All notable changes to Contextarium (both the GitHub Copilot app plugin and the Visual Studio Code extension) are documented here. Each `v*` release automatically publishes its matching section to [GitHub Releases](https://github.com/ericslandry/contextarium/releases).
 
+## 0.5.49
+
+- **More approachable marketplace & registry bylines (`vscode/package.json`, `vscode/README.md`, `vscode/README.openvsx.md`, `package.json`, `plugin.json`, `.github/plugin/marketplace.json`):** Updated extension, walkthrough, npm, and Copilot plugin descriptions to lead with approachable developer value (*"a zoomable spatial canvas beside your AI chat to keep your understanding from scrolling away"*) instead of implementation jargon, and trimmed completed items from `docs/ROADMAP.md`.
+
 ## 0.5.48
 
 - **Tailored per-registry extension listings (`vscode/README.md`, `vscode/README.openvsx.md`, `.github/workflows/publish-vscode.yml`):** Packaged separate marketplace READMEs in CI—VS Code + GitHub Copilot Chat first for Visual Studio Marketplace (`contextarium.vsix`) and Antigravity / Cursor / Windsurf / VSCodium + MCP first for Open VSX (`contextarium-openvsx.vsix`), each with a concise cross-registry pointer.

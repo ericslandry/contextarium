@@ -6,7 +6,7 @@
   "plugins": [
     {
       "name": "contextarium",
-      "description": "Open and compose Contextarium spatial workspaces in GitHub Copilot Canvas.",
+      "description": "A living planetarium for your AI sessions: a zoomable spatial canvas beside Copilot chat to keep your understanding from scrolling away.",
       "source": "."
     }
   ]

@@ -1,7 +1,7 @@
 {
   "name": "contextarium",
-  "version": "0.5.48",
-  "description": "A living spatial workspace with agent-authored compositions in GitHub Copilot Canvas.",
+  "version": "0.5.49",
+  "description": "A living planetarium for your AI sessions: a zoomable spatial canvas beside Copilot chat to keep your understanding from scrolling away.",
   "repository": "https://github.com/ericslandry/contextarium",
   "extensions": "plugins/contextarium/extensions/",
   "skills": "./skills"

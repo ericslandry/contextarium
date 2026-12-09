@@ -2,7 +2,7 @@
 
 [![Contextarium: A living planetarium for your AI sessions.](https://raw.githubusercontent.com/ericslandry/contextarium/main/docs/social-preview.jpg)](https://ericslandry.github.io/contextarium/docs/explainer.html)
 
-**Contextarium Canvas** adds a zoomable HTML/CSS/SVG/JS spatial canvas inside **Visual Studio Code**. Instead of losing explanations, architecture maps, and live updates in linear chat scrollback, Contextarium keeps them arranged on a living board beside Copilot Chat while *you* control the camera. Your board persists automatically per workspace.
+**Contextarium Canvas** adds a zoomable spatial canvas beside your AI chat inside **Visual Studio Code**. Instead of losing explanations, architecture maps, and live updates in linear chat scrollback, Contextarium keeps them arranged on a living board beside Copilot Chat while *you* control the camera. Your board persists automatically per workspace.
 
 > **Using Antigravity, Cursor, Windsurf, or VSCodium?** Install from the [Open VSX Registry](https://open-vsx.org/extension/ericslandry/contextarium).
 

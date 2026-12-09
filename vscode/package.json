@@ -1,8 +1,8 @@
 {
   "name": "contextarium",
   "displayName": "Contextarium Canvas",
-  "description": "A living planetarium for your AI sessions: a zoomable HTML/CSS/SVG/JS spatial canvas for VS Code, Open VSX IDEs, and MCP agents.",
-  "version": "0.5.48",
+  "description": "A living planetarium for your AI sessions: a zoomable spatial canvas beside your AI chat to keep your understanding from scrolling away.",
+  "version": "0.5.49",
   "publisher": "ericslandry",
   "license": "MIT",
   "icon": "icon.png",
@@ -281,7 +281,7 @@
       {
         "id": "contextarium.gettingStarted",
         "title": "Get Started with Contextarium Canvas",
-        "description": "Add a zoomable HTML/CSS/SVG/JS spatial canvas beside chat and MCP agents.",
+        "description": "Add a zoomable spatial canvas beside your AI chat so explanations and diagrams stay in sight.",
         "steps": [
           {
             "id": "contextarium.walkthrough.example",
