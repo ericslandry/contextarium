@@ -13,11 +13,12 @@ function resolveAsset(bundledRel, repoRel) {
   return existsSync(bundled) ? bundled : new URL(repoRel, import.meta.url);
 }
 
-const [{ Workspace }, { findComposition, mergeUpsertEntries, startWorkspaceServer }, { sanitizeCandidate }, boardsApi] = await Promise.all([
+const [{ Workspace }, { findComposition, mergeUpsertEntries, startWorkspaceServer }, { sanitizeCandidate }, boardsApi, { parsePrCommandInput }] = await Promise.all([
   import(resolveAsset('./bundled/runtime/workspace.mjs', '../runtime/workspace.mjs').href),
   import(resolveAsset('./bundled/runtime/server.mjs', '../runtime/server.mjs').href),
   import(resolveAsset('./bundled/runtime/coordinator.mjs', '../runtime/coordinator.mjs').href),
   import(resolveAsset('./bundled/runtime/boards.mjs', '../runtime/boards.mjs').href),
+  import(resolveAsset('./bundled/runtime/push.mjs', '../runtime/push.mjs').href),
 ]);
 
 const defaultExampleUrl = resolveAsset('./bundled/examples/about-contextarium.json', '../docs/examples/about-contextarium.json');
@@ -142,6 +143,7 @@ export function createVscodeController({
   let activity = { text: 'Ready', kind: 'idle' };
   let cachedGuide = null;
   let activePrWatch = null;
+  let prAutoEnabledBridge = false;
   let activeJob = null;
   let pendingJob = null;
   let queueTimer = null;
@@ -253,11 +255,18 @@ export function createVscodeController({
     };
   }
 
+  function releasePrAutoBridge() {
+    if (!prAutoEnabledBridge) return;
+    prAutoEnabledBridge = false;
+    server?.configureBridge(false);
+  }
+
   function stopActivePrWatch() {
     if (!activePrWatch) return false;
     const current = activePrWatch;
     activePrWatch = null;
     try { current.stop(); } catch {}
+    releasePrAutoBridge();
     return true;
   }
 
@@ -493,64 +502,82 @@ export function createVscodeController({
       await ensureStarted();
       if (enabled === undefined) return server.bridgeStatus();
       if (typeof enabled !== 'boolean') throw new Error('Provide a boolean enabled value or omit to check status');
+      prAutoEnabledBridge = false;
       const result = server.configureBridge(enabled);
-      return enabled ? { ...result, pushScript: pushScriptPath, nodeExecutable: process.execPath } : result;
+      return enabled
+        ? { enabled: true, url: result.url, registryPath: bridgeRegistryPath, pushScript: pushScriptPath, nodeExecutable: process.execPath }
+        : { enabled: false, url: null };
     },
 
     async syncPr({ target = '', cwd = process.cwd() } = {}) {
       await ensureStarted();
-      const bridge = server.configureBridge(true);
-      const args = [pushScriptPath, 'pr'];
-      const trimmed = String(target ?? '').trim();
-      if (trimmed) args.push(...trimmed.split(/\s+/).filter(Boolean));
+      const parsed = parsePrCommandInput(target, { allowOnce: true, allowInterval: false });
+      const args = [pushScriptPath, 'pr', ...parsed.argv];
       if (!args.includes('--once')) args.push('--once');
-      if (runPrSync) {
-        return runPrSync({ args, cwd, url: bridge.url, token: bridge.token });
+      const wasEnabled = server.bridgeStatus().enabled;
+      const bridge = server.configureBridge(true);
+      try {
+        if (runPrSync) {
+          return await runPrSync({ args, cwd, url: bridge.url, token: bridge.token });
+        }
+        const { stdout } = await execFileAsync(process.execPath, args, {
+          cwd,
+          env: { ...process.env, ELECTRON_RUN_AS_NODE: '1', CONTEXTARIUM_URL: bridge.url, CONTEXTARIUM_TOKEN: bridge.token },
+          timeout: 30_000,
+        });
+        return JSON.parse(stdout.trim());
+      } finally {
+        if (!wasEnabled && !activePrWatch) server.configureBridge(false);
       }
-      const { stdout } = await execFileAsync(process.execPath, args, {
-        cwd,
-        env: { ...process.env, ELECTRON_RUN_AS_NODE: '1', CONTEXTARIUM_URL: bridge.url, CONTEXTARIUM_TOKEN: bridge.token },
-        timeout: 30_000,
-      });
-      return JSON.parse(stdout.trim());
     },
 
     async startPrWatch({ target = '', cwd = process.cwd(), intervalSec = 15, onUpdate = null, onExit = null } = {}) {
       await ensureStarted();
+      const parsed = parsePrCommandInput(target, { allowOnce: false, allowInterval: true });
+      const parsedInterval = Math.max(5, Math.round(Number(parsed.intervalSec ?? intervalSec) || 15));
+      const args = [pushScriptPath, 'pr', ...parsed.argv.filter(t => t !== '--once')];
+      if (!args.includes('--interval')) args.push('--interval', String(parsedInterval));
+      const wasEnabledBeforeStop = server.bridgeStatus().enabled && !prAutoEnabledBridge;
       stopActivePrWatch();
       const bridge = server.configureBridge(true);
-      const parsedInterval = Math.max(5, Math.round(Number(intervalSec) || 15));
-      const tokens = String(target ?? '').trim().split(/\s+/).filter(Boolean).filter(t => t !== '--once');
-      const args = [pushScriptPath, 'pr', ...tokens];
-      if (!args.includes('--interval')) args.push('--interval', String(parsedInterval));
+      prAutoEnabledBridge = !wasEnabledBeforeStop;
 
       if (spawnPrWatch) {
         let stopped = false;
-        const handle = await spawnPrWatch({
-          args,
-          cwd,
-          intervalSec: parsedInterval,
-          url: bridge.url,
-          token: bridge.token,
-          onUpdate: info => {
-            if (activePrWatch && activePrWatch.handle === handle) {
-              activePrWatch.pr = info.pr ?? activePrWatch.pr;
-              activePrWatch.repo = info.repo ?? activePrWatch.repo;
-            }
-            onUpdate?.(info);
-          },
-          onExit: info => {
-            if (activePrWatch && activePrWatch.handle === handle) activePrWatch = null;
-            onExit?.(info);
-          },
-        });
+        let handle;
+        try {
+          handle = await spawnPrWatch({
+            args,
+            cwd,
+            intervalSec: parsedInterval,
+            url: bridge.url,
+            token: bridge.token,
+            onUpdate: info => {
+              if (activePrWatch && activePrWatch.handle === handle) {
+                activePrWatch.pr = info.pr ?? activePrWatch.pr;
+                activePrWatch.repo = info.repo ?? activePrWatch.repo;
+              }
+              onUpdate?.(info);
+            },
+            onExit: info => {
+              if (activePrWatch && activePrWatch.handle === handle) {
+                activePrWatch = null;
+                releasePrAutoBridge();
+              }
+              onExit?.(info);
+            },
+          });
+        } catch (error) {
+          releasePrAutoBridge();
+          throw error;
+        }
         const initial = handle?.initial ?? {};
         activePrWatch = {
           handle,
           pr: initial.pr ?? null,
           repo: initial.repo ?? null,
           intervalSec: parsedInterval,
-          target: tokens.join(' '),
+          target: parsed.argv.join(' '),
           stop() {
             if (stopped) return;
             stopped = true;
@@ -575,7 +602,7 @@ export function createVscodeController({
           pr: null,
           repo: null,
           intervalSec: parsedInterval,
-          target: tokens.join(' '),
+          target: parsed.argv.join(' '),
           stop() {
             try { child.kill(); } catch {}
           },
@@ -619,7 +646,10 @@ export function createVscodeController({
 
         child.on('error', err => {
           clearTimeout(startupTimer);
-          if (activePrWatch === watchRecord) activePrWatch = null;
+          if (activePrWatch === watchRecord) {
+            activePrWatch = null;
+            releasePrAutoBridge();
+          }
           if (!settled) {
             settled = true;
             reject(err);
@@ -630,7 +660,10 @@ export function createVscodeController({
 
         child.on('exit', code => {
           clearTimeout(startupTimer);
-          if (activePrWatch === watchRecord) activePrWatch = null;
+          if (activePrWatch === watchRecord) {
+            activePrWatch = null;
+            releasePrAutoBridge();
+          }
           if (!settled) {
             settled = true;
             reject(new Error(stderrBuf.trim() || `PR watcher exited with code ${code ?? 1}`));

@@ -797,6 +797,7 @@ function syncAudioClock() {
     if (targetBeat.id === null) overview(false, true);
     else focus(targetBeat.id, false, null, targetBeat);
     applyBeatReveal(targetBeat);
+    applyBeatStep(targetBeat);
     beatDetached = false;
     updateStory();
     syncPanelNarratingBadge();
@@ -882,6 +883,7 @@ function startNarratedPlayback(startIndex) {
   if (targetBeat.id === null) overview(true, true);
   else focus(targetBeat.id, true, null, targetBeat);
   applyBeatReveal(targetBeat);
+  applyBeatStep(targetBeat);
   beatDetached = false;
   playing = true;
   beatPlay.setAttribute('aria-pressed', 'true');
@@ -979,6 +981,7 @@ function startSpeechBeat(index) {
   if (beat.id === null) overview(true, true);
   else focus(beat.id, true, null, beat);
   applyBeatReveal(beat);
+  applyBeatStep(beat);
   clearTimeout(playTimer);
   playTimer = 0;
   stopSpeech();
@@ -1492,6 +1495,35 @@ function focus(id, manual, onArrive = null, beat = null) {
   fly(beat ? fitSubregion(item, beat) : fit([item]), true, onArrive);
 }
 
+function hasBalancedCssBraces(css) {
+  const text = String(css ?? '');
+  let depth = 0;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (ch === '"' || ch === "'") {
+      i++;
+      while (i < text.length) {
+        if (text[i] === '\\') { i += 2; continue; }
+        if (text[i] === ch) break;
+        i++;
+      }
+      continue;
+    }
+    if (ch === '/' && text[i + 1] === '*') {
+      const end = text.indexOf('*/', i + 2);
+      if (end === -1) return false;
+      i = end + 1;
+      continue;
+    }
+    if (ch === '{') depth++;
+    else if (ch === '}') {
+      depth--;
+      if (depth < 0) return false;
+    }
+  }
+  return depth === 0;
+}
+
 function unwrapRedundantScope(css, scopeId, itemId) {
   let text = String(css ?? '');
   if (!/@scope\b/i.test(text)) return text;
@@ -1782,16 +1814,20 @@ function applyMount(item, { animate = false } = {}) {
   cssErrors.delete(item.id);
   if (item.css) {
     const normalizedCss = unwrapRedundantScope(item.css, node.id, item.id);
-    const style = document.createElement('style');
-    style.textContent = '@scope (#' + node.id + ') {\n' + normalizedCss + '\n}';
-    node.prepend(style);
-    if (normalizedCss.replace(/\/\*[\s\S]*?\*\//g, '').trim()) {
-      try {
-        const outer = style.sheet?.cssRules?.[0];
-        if (!outer || (outer.cssRules && outer.cssRules.length === 0)) {
-          cssErrors.set(item.id, 'Composition CSS produced no valid rules');
-        }
-      } catch {}
+    if (!hasBalancedCssBraces(normalizedCss)) {
+      cssErrors.set(item.id, 'Composition CSS contains unbalanced braces');
+    } else {
+      const style = document.createElement('style');
+      style.textContent = '@scope (#' + node.id + ') {\n' + normalizedCss + '\n}';
+      node.prepend(style);
+      if (normalizedCss.replace(/\/\*[\s\S]*?\*\//g, '').trim()) {
+        try {
+          const outer = style.sheet?.cssRules?.[0];
+          if (!outer || (outer.cssRules && outer.cssRules.length === 0)) {
+            cssErrors.set(item.id, 'Composition CSS produced no valid rules');
+          }
+        } catch {}
+      }
     }
   }
   entry.dispose = () => {
@@ -2607,7 +2643,7 @@ if (quickJump && quickJumpInput) {
 window.addEventListener('pointerdown', event => { if (menu.open && !menu.contains(event.target)) closeMenu(); });
 
 window.addEventListener('keydown', event => {
-  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+  if ((event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey && event.key.toLowerCase() === 'k') {
     event.preventDefault();
     if (quickJump && !quickJump.hidden) closeQuickJump();
     else openQuickJump();

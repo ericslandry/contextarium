@@ -1,6 +1,6 @@
 
 import assert from 'node:assert/strict';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { registerHooks } from 'node:module';
 import { tmpdir } from 'node:os';
@@ -285,17 +285,20 @@ test('native adapter publishes workflow results, reports failures, and recovers 
     assert.equal(fixture.jobs.length, jobsBeforeControl);
     assert.deepEqual(await invoke('set_automatic_composition', { mode: 'off' }), { automatic: false, mode: 'off' });
 
-    // Opt-in external bridge enables token-gated local push and disables cleanly.
+    // Opt-in external bridge enables token-gated local push without leaking the raw token into LLM tool output.
     assert.deepEqual(await invoke('configure_external_bridge', {}), { enabled: false, url: null });
     const bridge = await invoke('configure_external_bridge', { enabled: true });
     assert.equal(bridge.enabled, true);
+    assert.equal('token' in bridge, false, 'LLM tool output must not expose raw bearer token');
+    assert.equal(bridge.registryPath, regFile);
     assert.equal(existsSync(regFile), true);
-    assert.ok(bridge.url.endsWith('/api') && bridge.token.length >= 64);
+    const activeReg = JSON.parse(readFileSync(regFile, 'utf8'));
+    assert.ok(bridge.url.endsWith('/api') && activeReg.token.length >= 64);
     assert.ok(bridge.pushScript.endsWith('push.mjs') && bridge.nodeExecutable.length > 0);
     assert.equal((await inspect()).externalBridge.enabled, true);
     const pushed = await fetch(bridge.url + '/commit', {
       method: 'POST',
-      headers: { Authorization: 'Bearer ' + bridge.token, 'Content-Type': 'application/json' },
+      headers: { Authorization: 'Bearer ' + activeReg.token, 'Content-Type': 'application/json' },
       body: JSON.stringify({
         upsert: [{ id: 'ext-card', title: 'External card', x: 0, y: 0, width: 320, height: 180, html: '<p>From script</p>' }],
         remove: [], focusId: 'ext-card',
@@ -314,9 +317,9 @@ test('native adapter publishes workflow results, reports failures, and recovers 
     assert.ok(shot.bytes > 500);
     assert.deepEqual([...Buffer.from(shot.dataBase64, 'base64').subarray(0, 4)], [0x89, 0x50, 0x4e, 0x47]);
     assert.deepEqual(shot.consoleErrors, []);
-    assert.deepEqual(await invoke('configure_external_bridge', { enabled: false }), { enabled: false, url: null, token: null });
+    assert.deepEqual(await invoke('configure_external_bridge', { enabled: false }), { enabled: false, url: null });
     assert.equal(existsSync(regFile), false);
-    assert.equal((await fetch(bridge.url + '/workspace', { headers: { Authorization: 'Bearer ' + bridge.token } })).status, 404);
+    assert.equal((await fetch(bridge.url + '/workspace', { headers: { Authorization: 'Bearer ' + activeReg.token } })).status, 404);
 
     // Staged hybrid Art Director -> parallel fast workers (strategy: "parallel" & mode: "hybrid"), plus /api/compose.
     assert.deepEqual(await invoke('set_background_model', { mode: 'hybrid' }), { backgroundAgent: { mode: 'hybrid' } });
@@ -350,6 +353,7 @@ test('native adapter publishes workflow results, reports failures, and recovers 
     assert.deepEqual(await invoke('set_background_model', { mode: 'fast' }), { backgroundAgent: { mode: 'fast' } });
 
     const composeBridge = await invoke('configure_external_bridge', { enabled: true });
+    const composeReg = JSON.parse(readFileSync(regFile, 'utf8'));
     fixture.plans.set('Via native compose', {
       result: {
         upsert: [{ id: 'native-compose-1', title: 'Native Compose', x: 0, y: 0, width: 320, height: 180, scale: 1, opacity: 1, z: 0, parent: null, html: '<p>Hi</p>', css: '', js: '' }],
@@ -358,7 +362,7 @@ test('native adapter publishes workflow results, reports failures, and recovers 
     });
     const composeResp = await fetch(composeBridge.url + '/compose', {
       method: 'POST',
-      headers: { Authorization: 'Bearer ' + composeBridge.token, 'Content-Type': 'application/json' },
+      headers: { Authorization: 'Bearer ' + composeReg.token, 'Content-Type': 'application/json' },
       body: JSON.stringify({ intent: 'Via native compose' }),
     });
     assert.equal(composeResp.status, 202);

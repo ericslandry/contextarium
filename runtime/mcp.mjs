@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { existsSync, realpathSync } from 'node:fs';
+import { existsSync, realpathSync, statSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
@@ -9,7 +9,7 @@ import { promisify } from 'node:util';
 import { deleteBoard, listBoards, loadBoard, saveBoard } from './boards.mjs';
 import { readActiveBridge } from './bridges.mjs';
 import { captureCanvasView } from './capture.mjs';
-import { apiRequest } from './push.mjs';
+import { apiRequest, parsePrCommandInput } from './push.mjs';
 import { findComposition, mergeUpsertEntries, startWorkspaceServer } from './server.mjs';
 import { Workspace } from './workspace.mjs';
 
@@ -216,6 +216,12 @@ export function createMcpHandler({
   let localBridge = null;
   let localPresentation = null;
   let localActivity = { text: 'Ready', kind: 'idle' };
+  let captureQueue = Promise.resolve();
+  const enqueueCapture = task => {
+    const run = captureQueue.then(task, task);
+    captureQueue = run.then(() => {}, () => {});
+    return run;
+  };
 
   async function tryIdeBridge() {
     const reg = readActiveBridge({ registryPath: bridgeRegistryPath });
@@ -341,27 +347,29 @@ export function createMcpHandler({
         resolvedTarget = findComposition(snapshot.compositions, query);
         if (!resolvedTarget) throw new Error('No matching composition found for: ' + query);
       }
-      const captureInstanceId = 'capture-' + randomUUID();
-      const captureUrl = localServer.open(captureInstanceId);
-      try {
-        const shot = await captureView({
-          url: captureUrl,
-          targetId: resolvedTarget?.id ?? null,
-          expectedCount: snapshot.compositions.length,
-          width,
-          height,
-          format,
-        });
-        return {
-          mode: target.mode,
-          canvasUrl: target.canvasUrl,
-          ...shot,
-          targetTitle: resolvedTarget?.title ?? null,
-          diagnostics: localServer.diagnostics(),
-        };
-      } finally {
-        localServer.closeView(captureInstanceId);
-      }
+      return enqueueCapture(async () => {
+        const captureInstanceId = 'capture-' + randomUUID();
+        const captureUrl = localServer.open(captureInstanceId);
+        try {
+          const shot = await captureView({
+            url: captureUrl,
+            targetId: resolvedTarget?.id ?? null,
+            expectedCount: snapshot.compositions.length,
+            width,
+            height,
+            format,
+          });
+          return {
+            mode: target.mode,
+            canvasUrl: target.canvasUrl,
+            ...shot,
+            targetTitle: resolvedTarget?.title ?? null,
+            diagnostics: localServer.diagnostics(),
+          };
+        } finally {
+          localServer.closeView(captureInstanceId);
+        }
+      });
     }
 
     if (name === 'manage_boards') {
@@ -412,10 +420,11 @@ export function createMcpHandler({
     if (name === 'sync_pr') {
       const target = await resolveTarget();
       const cwd = typeof args.cwd === 'string' && args.cwd.trim() ? args.cwd.trim() : process.cwd();
-      const prArgs = [pushScriptPath, 'pr'];
-      const targetStr = String(args.target ?? '').trim();
-      if (targetStr) prArgs.push(...targetStr.split(/\s+/).filter(Boolean));
-      if (!prArgs.includes('--once')) prArgs.push('--once');
+      if (!existsSync(cwd) || !statSync(cwd).isDirectory()) {
+        throw new Error('Working directory does not exist: ' + cwd);
+      }
+      const parsed = parsePrCommandInput(args.target ?? '', { allowOnce: false, allowInterval: false });
+      const prArgs = [pushScriptPath, 'pr', ...parsed.argv, '--once'];
       if (runPrSync) {
         const res = await runPrSync({ args: prArgs, cwd, url: target.url, token: target.token });
         return { mode: target.mode, ...res };

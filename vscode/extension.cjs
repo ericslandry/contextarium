@@ -293,9 +293,13 @@ function detectIdeHost(appName) {
 
 function buildWebviewHtml({ url, origin, theme = 'dark' }) {
   const parsed = new URL(String(url));
+  const resolvedOrigin = origin ? new URL(String(origin)).origin : parsed.origin;
+  if (!/^http:\/\/127\.0\.0\.1:\d+$/.test(parsed.origin) || parsed.origin !== resolvedOrigin) {
+    throw new Error('Refusing to render non-loopback Contextarium canvas origin: ' + parsed.origin);
+  }
   if (theme && theme !== 'dark') parsed.searchParams.set('theme', theme);
   const safeUrl = parsed.href.replaceAll('"', '&quot;');
-  const safeOrigin = String(origin).replaceAll('"', '');
+  const safeOrigin = resolvedOrigin;
   const bg = theme === 'light' ? '#f5f2eb'
     : theme === 'high-contrast-light' ? '#ffffff'
       : theme === 'high-contrast' ? '#000000'
@@ -568,10 +572,11 @@ async function activate(context, vscodeOverride, controllerOptions = {}) {
     panel = vscode.window.createWebviewPanel(
       'contextariumCanvas',
       'Contextarium',
-      vscode.ViewColumn.Beside,
+      vscode.ViewColumn.Active,
       {
         enableScripts: true,
         retainContextWhenHidden: true,
+        localResourceRoots: [],
         portMapping: [{ webviewPort: opened.port, extensionHostPort: opened.port }],
       },
     );
@@ -761,10 +766,19 @@ async function activate(context, vscodeOverride, controllerOptions = {}) {
       }),
       vscode.lm.registerTool('contextarium_configure_bridge', {
         prepareInvocation(options) {
-          const state = options?.input?.enabled === true ? 'Enabling'
+          const enabling = options?.input?.enabled === true;
+          const state = enabling ? 'Enabling'
             : options?.input?.enabled === false ? 'Disabling'
               : 'Checking';
-          return { invocationMessage: `${state} Contextarium loopback bridge` };
+          return {
+            invocationMessage: `${state} Contextarium loopback bridge`,
+            ...(enabling ? {
+              confirmationMessages: {
+                title: 'Enable Contextarium Loopback Bridge?',
+                message: 'Allows local MCP clients and CLI watchers on this machine to read and update the open Contextarium canvas via 127.0.0.1 (~/.contextarium/active-bridge.json).',
+              },
+            } : {}),
+          };
         },
         async invoke(options) {
           if (options?.input?.enabled === true) await ensurePanel(false);

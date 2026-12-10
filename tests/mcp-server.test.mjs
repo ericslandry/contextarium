@@ -143,6 +143,20 @@ test('MCP server falls back cleanly to local loopback browser mode when no IDE b
     assert.equal(committed.mode, 'local-browser');
     const after = await mcp.callTool('inspect_workspace', {});
     assert.equal(after.workspace.compositions.length, 1);
+
+    // sync_pr rejects injected CLI flags and non-existent working directories.
+    await assert.rejects(
+      () => mcp.callTool('sync_pr', { target: '42 --url http://127.0.0.1:9999' }),
+      /Unsupported PR option: --url/,
+    );
+    await assert.rejects(
+      () => mcp.callTool('sync_pr', { target: '42 --cwd /tmp' }),
+      /Unsupported PR option: --cwd/,
+    );
+    await assert.rejects(
+      () => mcp.callTool('sync_pr', { target: '42', cwd: join(dir, 'no-such-dir') }),
+      /Working directory does not exist/,
+    );
   } finally {
     mcp.dispose();
     await rm(dir, { recursive: true, force: true }).catch(() => {});

@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { isAbsolute, join, relative, resolve } from 'node:path';
 
 export function defaultBoardsDir() {
   if (process.env.CONTEXTARIUM_BOARDS_DIR) return resolve(process.env.CONTEXTARIUM_BOARDS_DIR);
@@ -28,7 +28,8 @@ export function sanitizeBoardName(rawName) {
 function boardFilePath(slug, boardsDir) {
   const dir = resolve(boardsDir || defaultBoardsDir());
   const filePath = resolve(dir, `${slug}.board.json`);
-  if (!filePath.startsWith(dir)) throw new Error('Invalid board path');
+  const rel = relative(dir, filePath);
+  if (!rel || rel.startsWith('..') || isAbsolute(rel)) throw new Error('Invalid board path');
   return { dir, filePath };
 }
 

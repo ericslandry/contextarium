@@ -699,7 +699,7 @@ test('browser renders both scenes, publishes without stealing the camera, and cl
         assert.doesNotMatch(await evaluate("document.querySelector('#export-narrate-note').textContent"), /\/cx-narrate/);
 
         await evaluate("document.querySelector('#load-example').click()");
-        await eventually(() => evaluate("document.querySelectorAll('#world .composition').length === 5 && document.querySelector('#empty').hidden === true"), '1-click Load example canvas mounts about-contextarium');
+        await eventually(() => evaluate(`document.querySelectorAll('#world .composition').length === ${aboutDoc.compositions.length} && document.querySelector('#empty').hidden === true`), '1-click Load example canvas mounts about-contextarium');
       } finally {
         hostServer.close();
         emptyWs.close();

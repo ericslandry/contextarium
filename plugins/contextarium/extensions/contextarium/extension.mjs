@@ -220,6 +220,13 @@ let catalogLoaded = false;
 let warmingFastAgent = null;
 let shutDown = false;
 let activated = false;
+let captureQueue = Promise.resolve();
+const enqueueCapture = task => {
+  const run = captureQueue.then(task, task);
+  captureQueue = run.then(() => {}, () => {});
+  return run;
+};
+const bridgeRegistryPath = () => process.env.CONTEXTARIUM_BRIDGE_REGISTRY || join(process.env.CONTEXTARIUM_HOME || join(homedir(), '.contextarium'), 'active-bridge.json');
 
 function setStatus(text, kind = 'notice', detail = null) {
   activity = detail ? { text, kind, detail } : { text, kind };
@@ -607,25 +614,27 @@ const canvas = createCanvas({
             ?? snapshot.compositions.find(item => item.title.toLowerCase().includes(lower) || item.id.toLowerCase().includes(lower));
           if (!resolvedTarget) throw new Error('No matching composition found for: ' + query);
         }
-        const captureInstanceId = 'capture-' + randomUUID();
-        const captureUrl = server.open(captureInstanceId);
-        try {
-          const shot = await captureCanvasView({
-            url: captureUrl,
-            targetId: resolvedTarget?.id ?? null,
-            expectedCount: snapshot.compositions.length,
-            width,
-            height,
-            format,
-          });
-          return {
-            ...shot,
-            targetTitle: resolvedTarget?.title ?? null,
-            diagnostics: server.diagnostics(),
-          };
-        } finally {
-          server?.closeView(captureInstanceId);
-        }
+        return enqueueCapture(async () => {
+          const captureInstanceId = 'capture-' + randomUUID();
+          const captureUrl = server.open(captureInstanceId);
+          try {
+            const shot = await captureCanvasView({
+              url: captureUrl,
+              targetId: resolvedTarget?.id ?? null,
+              expectedCount: snapshot.compositions.length,
+              width,
+              height,
+              format,
+            });
+            return {
+              ...shot,
+              targetTitle: resolvedTarget?.title ?? null,
+              diagnostics: server.diagnostics(),
+            };
+          } finally {
+            server?.closeView(captureInstanceId);
+          }
+        });
       },
     },
     {
@@ -674,7 +683,9 @@ const canvas = createCanvas({
         if (typeof enabled !== 'boolean') throw new Error('Provide a boolean enabled value');
         if (!server) throw new Error('Open the Contextarium canvas before enabling the external bridge');
         const result = server.configureBridge(enabled);
-        return result.enabled ? { ...result, pushScript, nodeExecutable: process.execPath } : result;
+        return result.enabled
+          ? { enabled: true, url: result.url, registryPath: bridgeRegistryPath(), pushScript, nodeExecutable: process.execPath }
+          : { enabled: false, url: null };
       },
     },
     {
@@ -723,7 +734,7 @@ const canvas = createCanvas({
         workspace, activity: () => activity,
         host: 'copilot-app',
         loadExample: async () => JSON.parse(await load('../../../../docs/examples/about-contextarium.json')),
-        bridgeRegistryPath: process.env.CONTEXTARIUM_BRIDGE_REGISTRY || join(process.env.CONTEXTARIUM_HOME || join(homedir(), '.contextarium'), 'active-bridge.json'),
+        bridgeRegistryPath: bridgeRegistryPath(),
         onImport: () => { coordinator.reset(); setStatus('Workspace imported'); },
         onPresentation: value => { presentation = value; },
         onExternalCommit: () => { activity = { text: 'Workspace updated', kind: 'notice' }; },

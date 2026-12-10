@@ -26,7 +26,7 @@ Contextarium's opt-in loopback bridge (`127.0.0.1` + 256-bit bearer token at `~/
   npx -y contextarium graph data.json
   ```
 
-Persistent `.bridge.json` manifests reconnect automatically across canvas restarts and can target Contextarium's built-in hybrid graph, table, and timeline renderers.
+Persistent `.bridge.json` manifests reconnect automatically across canvas restarts and can target Contextarium's built-in hybrid graph, table, and timeline renderers. Personal manifests under `~/.contextarium/bridges/` always take precedence over repo-scoped `.contextarium/bridges/*.bridge.json` manifests; running a repo-scoped manifest by name requires explicit `--allow-repo-bridge` opt-in after inspecting its command.
 
 ## Named board snapshots (`~/.contextarium/boards/`)
 
@@ -45,7 +45,7 @@ From the canvas **`⋯`** menu:
 - **Export JSON** / **Import workspace…** saves and reloads `.json` workspace files (imports prompt for confirmation because workspace files can contain executable HTML/CSS/JS).
 - **Export playable HTML…** packs the entire board, bundled fonts, and Story Play mode into one offline HTML file with either **Silent** playback or built-in **Browser voice (robotic)**.
 
-For studio-quality neural MP3 voiceover synced to Story Beats (no `ffmpeg` required, works on Windows, macOS, and Linux via Python 3.10+ and `pip install edge-tts`):
+For studio-quality neural MP3 voiceover synced to Story Beats (no `ffmpeg` required, works on Windows, macOS, and Linux via Python 3.10+ and `pip install edge-tts`; note that `narrate.py` sends beat narration and caption text to Microsoft Edge's cloud TTS service):
 
 - **Copilot app / Antigravity:** run `/cx-narrate` in chat to auto-export and narrate the live canvas.
 - **VS Code / Cursor / Windsurf / CLI:** export a silent HTML file (via **`⋯ → Export playable HTML…`** or `npx -y contextarium export-html explainer.html`) and run:

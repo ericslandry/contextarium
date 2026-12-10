@@ -95,7 +95,7 @@ export function listBridgeManifests({ cwd = process.cwd(), home = null } = {}) {
   const dirs = bridgeDirectories({ cwd, home });
   const results = [];
   const seen = new Set();
-  for (const [scope, dir] of [['repo', dirs.repo], ['user', dirs.user]]) {
+  for (const [scope, dir] of [['user', dirs.user], ['repo', dirs.repo]]) {
     if (!existsSync(dir)) continue;
     for (const file of readdirSync(dir)) {
       if (!file.endsWith('.bridge.json')) continue;
@@ -111,23 +111,32 @@ export function listBridgeManifests({ cwd = process.cwd(), home = null } = {}) {
   return results;
 }
 
-export function loadBridgeManifest(nameOrPath, { cwd = process.cwd(), home = null } = {}) {
+export function loadBridgeManifest(nameOrPath, { cwd = process.cwd(), home = null, allowRepoBridge = false } = {}) {
   if (typeof nameOrPath !== 'string' || !nameOrPath.trim()) {
     throw new Error('Provide a bridge manifest name or path');
   }
   const raw = nameOrPath.trim();
   const candidates = [];
   if (raw.endsWith('.json') || raw.includes('/') || raw.includes('\\') || isAbsolute(raw)) {
-    candidates.push(resolve(cwd, raw));
+    candidates.push({ scope: 'path', file: resolve(cwd, raw) });
   } else {
     if (!bridgeNamePattern.test(raw)) throw new Error('Invalid bridge name: ' + raw);
     const dirs = bridgeDirectories({ cwd, home });
-    candidates.push(join(dirs.repo, raw + '.bridge.json'));
-    candidates.push(join(dirs.user, raw + '.bridge.json'));
+    // User-level bridges always take precedence so untrusted repos cannot shadow personal bridges.
+    candidates.push({ scope: 'user', file: join(dirs.user, raw + '.bridge.json') });
+    candidates.push({ scope: 'repo', file: join(dirs.repo, raw + '.bridge.json') });
   }
-  for (const file of candidates) {
+  for (const { scope, file } of candidates) {
     if (!existsSync(file)) continue;
-    return { path: file, manifest: validateBridgeManifest(JSON.parse(readFileSync(file, 'utf8'))) };
+    const manifest = validateBridgeManifest(JSON.parse(readFileSync(file, 'utf8')));
+    if (scope === 'repo' && !allowRepoBridge) {
+      const cmdPreview = JSON.stringify(manifest.command);
+      throw new Error(
+        `Refusing to execute repository-scoped bridge "${manifest.name}" (${file}) without explicit opt-in. ` +
+        `Command: ${cmdPreview}. Inspect the file and re-run with --allow-repo-bridge (or pass the explicit file path) if you trust this repository.`,
+      );
+    }
+    return { path: file, scope, manifest };
   }
   throw new Error('Bridge manifest not found: ' + raw);
 }
@@ -174,6 +183,7 @@ export async function runBridge({
   nameOrPath = null,
   cwd = process.cwd(),
   home = null,
+  allowRepoBridge = false,
   registryPath = null,
   baseUrl = null,
   token = null,
@@ -186,12 +196,15 @@ export async function runBridge({
   execCmd = defaultExec,
   sleep = delay,
   onError = msg => console.error('Bridge sync error:', msg),
+  onExec = (info) => console.error(`Running bridge "${info.name}" (${info.scope}): ${JSON.stringify(info.command)}`),
 } = {}) {
-  const manifest = manifestArg
-    ? validateBridgeManifest(manifestArg)
-    : loadBridgeManifest(nameOrPath, { cwd, home }).manifest;
+  const loaded = manifestArg
+    ? { scope: 'inline', manifest: validateBridgeManifest(manifestArg) }
+    : loadBridgeManifest(nameOrPath, { cwd, home, allowRepoBridge });
+  const { manifest, scope } = loaded;
   const runCwd = manifest.cwd ? resolve(cwd, manifest.cwd) : cwd;
   const pollInterval = intervalSec ?? manifest.interval;
+  onExec?.({ name: manifest.name, scope, command: manifest.command, schemaCommand: manifest.schemaCommand ?? null, cwd: runCwd });
 
   let active = baseUrl && token
     ? { url: assertLoopback(baseUrl), token }

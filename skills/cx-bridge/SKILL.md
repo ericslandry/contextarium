@@ -12,14 +12,14 @@ argument-hint: "[on|off | list | run <name> | <cli or source> <what to track> [-
 - **`on`:** Check `inspect_workspace` first; if `canvasOpen` is `false`, call `open_canvas` with `instanceId: recommendedInstanceId` (`"contextarium"`, never inventing a fresh `instanceId`). Then call `configure_external_bridge({ "enabled": true })` to enable the loopback bridge (which also updates `~/.contextarium/active-bridge.json` for automatic discovery/reconnection).
 - **`off`:** Call `configure_external_bridge({ "enabled": false })` to disable the bridge, revoke the session token, and clear the active bridge registry entry.
 - **`list`:** Run `node "<pushScript>" bridge list` to show saved user-scope (`~/.contextarium/bridges/*.bridge.json`) and repo-scope (`.contextarium/bridges/*.bridge.json`) manifests.
-- **`run <name> [--once] [--interval <s>]`:** Check `inspect_workspace` first; if `canvasOpen` is `false`, call `open_canvas` with `instanceId: recommendedInstanceId` (`"contextarium"`, never inventing a fresh `instanceId`). Ensure the bridge is enabled (`configure_external_bridge({ "enabled": true })`), run a `--once` verification via `node "<pushScript>" bridge run <name> --once`, and unless `--once` was requested, launch `node "<pushScript>" bridge run <name>` in the background (it auto-discovers the active bridge and auto-reconnects if the canvas server restarts).
+- **`run <name> [--once] [--interval <s>] [--allow-repo-bridge]`:** Check `inspect_workspace` first; if `canvasOpen` is `false`, call `open_canvas` with `instanceId: recommendedInstanceId` (`"contextarium"`, never inventing a fresh `instanceId`). Ensure the bridge is enabled (`configure_external_bridge({ "enabled": true })`), run a `--once` verification via `node "<pushScript>" bridge run <name> --once` (user bridges in `~/.contextarium/bridges/` take precedence; repo-scoped `.contextarium/bridges/*.bridge.json` manifests require explicit `--allow-repo-bridge` opt-in after inspecting the command), and unless `--once` was requested, launch `node "<pushScript>" bridge run <name>` in the background (it auto-discovers the active bridge and auto-reconnects if the canvas server restarts).
 
 ## Data-shape-first CLI / system-of-record bridge (`<cli or source> <what to track>`)
 
 Follow this four-step workflow to wire up a reusable, zero-AI live bridge:
 
 ### 1. Inspect schema/ontology AND sample data to classify the data shape
-- Check `inspect_workspace` first; if `canvasOpen` is `false`, call `open_canvas` with `instanceId: recommendedInstanceId` (`"contextarium"`, never inventing a fresh `instanceId`). Then enable the bridge via `configure_external_bridge({ "enabled": true })` to obtain `{ url, token, pushScript, nodeExecutable }`.
+- Check `inspect_workspace` first; if `canvasOpen` is `false`, call `open_canvas` with `instanceId: recommendedInstanceId` (`"contextarium"`, never inventing a fresh `instanceId`). Then enable the bridge via `configure_external_bridge({ "enabled": true })` to obtain `{ url, registryPath, pushScript, nodeExecutable }` (`push.mjs` reads the bearer token directly from `~/.contextarium/active-bridge.json`).
 - Run read-only commands (`<cli> --help`, subcommand help, **any schema/ontology command** such as `<cli> schema --json`, and a read-only sample query) under normal Copilot approval. Never run destructive or mutating commands.
 - **Inspect the schema even when the live store is empty or sparse** so you model the real entity and relationship types instead of falling back to flat status cards.
 - Classify the data shape: **graph** (entities + relationships), **tabular** (rows/columns), **timeline** (chronological events), or **custom** spatial architecture.
@@ -70,6 +70,6 @@ Follow this four-step workflow to wire up a reusable, zero-AI live bridge:
   - `POST <url>/control` → `{ "action": "focus" | "overview" | "play" | "pause" | "step" | "clear", "targetId"?, "beatIndex"? }`
 
 ### 4. Verify with `--once`, check diagnostics, and start live background watcher automatically
-- Run a `--once` sync immediately (`"<nodeExecutable>" "<pushScript>" bridge run <name> --once`, or run the custom script with `--once` passing `CONTEXTARIUM_URL` / `CONTEXTARIUM_TOKEN` via env vars without echoing the raw token).
+- Run a `--once` sync immediately (`"<nodeExecutable>" "<pushScript>" bridge run <name> --once`, which auto-discovers `~/.contextarium/active-bridge.json` without exposing the bearer token).
 - Call `inspect_workspace` and verify `diagnostics` is empty (no script errors, broken `data-focus` targets, or severe overflow).
 - **Unless the user passed `--once`**, launch the live watcher automatically in the background (matching `/cx-pr` zero-copy ergonomics; do not just print a manual command for the user to copy). Report the saved manifest path, rendered summary, and how to re-attach later (`/cx-bridge run <name>`).

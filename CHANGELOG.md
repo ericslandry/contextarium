@@ -2,6 +2,20 @@
 
 All notable changes to Contextarium (both the GitHub Copilot app plugin and the Visual Studio Code extension) are documented here. Each `v*` release automatically publishes its matching section to [GitHub Releases](https://github.com/ericslandry/contextarium/releases).
 
+## 0.5.50
+
+- **End-to-end security hardening across loopback bridge, Webview CSP, MCP server, and standalone HTML exports:**
+  - Enforced a strict offline `Content-Security-Policy` on the live canvas (`connect-src 'self'`, `img-src 'self' data: blob:`, no remote scripts/iframes) and standalone HTML exports (`connect-src 'none'`) plus `<meta name="referrer" content="no-referrer">`, and fixed `$`-pattern replacement callbacks in HTML title/heading updates.
+  - Hardened the VS Code Webview shell with `localResourceRoots: []`, strict `127.0.0.1` origin validation, and a script-free outer CSP with zero `postMessage` relay.
+  - Added strict allowlisted `parsePrCommandInput()` validation in `runtime/push.mjs` (used by MCP `sync_pr` and VS Code `@contextarium /pr`) to block CLI flag injection (`--url`, `--token`, `--cwd`), and validated MCP `cwd`.
+  - Reversed `.bridge.json` lookup order so personal manifests (`~/.contextarium/bridges/`) always take precedence over repo-scoped `.contextarium/bridges/*.bridge.json`, requiring explicit `--allow-repo-bridge` opt-in for repo manifests.
+  - Replaced `inspector.innerHTML` in `runtime/graph-renderer.mjs` with safe DOM API (`textContent`) construction.
+  - Omitted raw bridge bearer tokens from LLM tool outputs (`contextarium_configure_bridge`, `configure_external_bridge`; relying on `~/.contextarium/active-bridge.json` auto-discovery), added a VS Code confirmation prompt when enabling the bridge via tool call, and automatically revoked auto-enabled bridges after `/pr --once` or `/pr stop`.
+  - Serialized concurrent headless `capture_canvas` launches while blocking mutating canvas routes during capture, added `redirect: 'error'` on bridge `fetch()`, switched `active-bridge.json` writes to symlink-guarded atomic `0600` updates, added input/segment caps and a cloud TTS privacy notice to `runtime/narrate.py`, tightened `boards.mjs` path validation, and guarded `@scope` wrapping against unbalanced CSS braces.
+- **Rebuilt introductory `about-contextarium` explainer & narrated sub-beat stepping (`docs/examples/about-contextarium.html`, `runtime/spatial.mjs`):** Replaced the introductory example with a 6-panel, 10-beat narrated plain-English walkthrough covering Agent + Surface, temporal evolution, camera control, zoom layers, and curation/sharing, and fixed narrated `▶ Play` mode to advance explicit `beat.step` panel steppers.
+- **Polished deterministic `/pr` canvas layout (`runtime/push.mjs`):** Upgraded PR boards with `.ct-plate` header framing, `.ct-panel` checks/activity/file cards, generous terrain corridors, dynamic row packing, column-cascaded links, rotating `▸` diff chevrons, and tinted diff lines.
+- **VS Code tab ergonomics & transparent icons (`vscode/extension.cjs`, `vscode/icon.png`, `docs/logo.svg`):** Opened new Contextarium tabs in `ViewColumn.Active` instead of forcing a split view, and updated `vscode/icon.png` and `docs/logo.svg` to transparent backgrounds.
+
 ## 0.5.49
 
 - **More approachable marketplace & registry bylines (`vscode/package.json`, `vscode/README.md`, `vscode/README.openvsx.md`, `package.json`, `plugin.json`, `.github/plugin/marketplace.json`):** Updated extension, walkthrough, npm, and Copilot plugin descriptions to lead with approachable developer value (*"a zoomable spatial canvas beside your AI chat to keep your understanding from scrolling away"*) instead of implementation jargon, and trimmed completed items from `docs/ROADMAP.md`.

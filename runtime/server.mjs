@@ -1,7 +1,7 @@
 
 import { createServer } from 'node:http';
 import { randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
-import { mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, lstatSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { captureCanvasView } from './capture.mjs';
@@ -95,8 +95,21 @@ function escapeHtmlText(text) {
     .replaceAll('"', '&quot;');
 }
 
+const liveCanvasCsp =
+  "default-src 'none'; " +
+  "script-src 'self' 'unsafe-inline' 'unsafe-eval'; " +
+  "style-src 'self' 'unsafe-inline'; " +
+  "img-src 'self' data: blob:; " +
+  "font-src 'self' data:; " +
+  "media-src 'self' data: blob:; " +
+  "connect-src 'self'; " +
+  "object-src 'none'; " +
+  "base-uri 'none'; " +
+  "form-action 'none';";
+
 function replaceFirstHeading(html, nextTitle) {
-  return String(html ?? '').replace(/(<h[12]\b[^>]*>)([\s\S]*?)(<\/h[12]>)/i, `$1${escapeHtmlText(nextTitle)}$3`);
+  const safe = escapeHtmlText(nextTitle);
+  return String(html ?? '').replace(/(<h[12]\b[^>]*>)([\s\S]*?)(<\/h[12]>)/i, (_, open, _body, close) => open + safe + close);
 }
 
 export function findComposition(compositions, query) {
@@ -169,6 +182,12 @@ export async function startWorkspaceServer({
   let bridgeToken = null;
   let latestPresentation = null;
   let latestDiagnostics = [];
+  let captureQueue = Promise.resolve();
+  const enqueueCapture = task => {
+    const run = captureQueue.then(task, task);
+    captureQueue = run.then(() => {}, () => {});
+    return run;
+  };
   const closeViewById = instanceId => {
     for (const [id, view] of views) {
       if (view.instanceId !== instanceId) continue;
@@ -187,7 +206,11 @@ export async function startWorkspaceServer({
     try {
       if (enabled && bridgeToken && origin) {
         mkdirSync(dirname(bridgeRegistryPath), { recursive: true, mode: 0o700 });
-        writeFileSync(bridgeRegistryPath, JSON.stringify({
+        try {
+          if (lstatSync(bridgeRegistryPath).isSymbolicLink()) return;
+        } catch {}
+        const tmpPath = bridgeRegistryPath + '.' + process.pid + '.' + randomBytes(6).toString('hex') + '.tmp';
+        writeFileSync(tmpPath, JSON.stringify({
           format: 'contextarium-active-bridge',
           version: 1,
           url: origin + '/api',
@@ -195,7 +218,9 @@ export async function startWorkspaceServer({
           sessionId: workspace.sessionId,
           pid: process.pid,
           updatedAt: new Date().toISOString(),
-        }, null, 2) + '\n', { encoding: 'utf8', mode: 0o600 });
+        }, null, 2) + '\n', { encoding: 'utf8', mode: 0o600, flag: 'wx' });
+        try { chmodSync(tmpPath, 0o600); } catch {}
+        renameSync(tmpPath, bridgeRegistryPath);
       } else {
         let owns = true;
         try {
@@ -317,25 +342,27 @@ export async function startWorkspaceServer({
             resolvedTarget = findComposition(snapshot.compositions, query);
             if (!resolvedTarget) return json(response, 404, { error: 'No matching composition found for: ' + query });
           }
-          const captureId = 'capture-' + randomUUID();
-          const captureUrl = openView(captureId);
-          try {
-            const shot = await captureView({
-              url: captureUrl,
-              targetId: resolvedTarget?.id ?? null,
-              expectedCount: snapshot.compositions.length,
-              width,
-              height,
-              format,
-            });
-            return json(response, 200, {
-              ...shot,
-              targetTitle: resolvedTarget?.title ?? null,
-              diagnostics: structuredClone(latestDiagnostics),
-            });
-          } finally {
-            closeViewById(captureId);
-          }
+          const shot = await enqueueCapture(async () => {
+            const captureId = 'capture-' + randomUUID();
+            const captureUrl = openView(captureId);
+            try {
+              return await captureView({
+                url: captureUrl,
+                targetId: resolvedTarget?.id ?? null,
+                expectedCount: snapshot.compositions.length,
+                width,
+                height,
+                format,
+              });
+            } finally {
+              closeViewById(captureId);
+            }
+          });
+          return json(response, 200, {
+            ...shot,
+            targetTitle: resolvedTarget?.title ?? null,
+            diagnostics: structuredClone(latestDiagnostics),
+          });
         }
         if (apiRoute === 'compose') {
           if (!onCompose) {
@@ -438,6 +465,7 @@ export async function startWorkspaceServer({
           'Cache-Control': isFont ? 'private, max-age=3600' : 'no-store',
           'X-Content-Type-Options': 'nosniff',
           'Referrer-Policy': 'no-referrer',
+          ...(route === '' ? { 'Content-Security-Policy': liveCanvasCsp } : {}),
         });
         return response.end(data);
       }

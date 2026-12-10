@@ -4,6 +4,10 @@
 Works on Windows, macOS, and Linux with Python 3.10+ and `pip install edge-tts`
 (no ffmpeg or Node.js required).
 
+Privacy notice: Narration and beat caption text is sent over the network to
+Microsoft Edge's cloud text-to-speech service (`edge-tts`). Do not run this
+script on confidential boards unless cloud TTS egress is acceptable.
+
 Usage:
   python runtime/narrate.py contextarium-explainer.html
   python runtime/narrate.py contextarium-explainer.html --out narrated.html
@@ -23,6 +27,10 @@ from pathlib import Path
 DEFAULT_VOICE = "en-US-AvaMultilingualNeural"
 DEFAULT_RATE = "+4%"
 MAX_RETRIES = 5
+MAX_SEGMENTS = 64
+MAX_INPUT_BYTES = 20_000_000
+VOICE_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{1,63}$")
+RATE_RE = re.compile(r"^[+-]\d{1,3}%$")
 
 MPEG1_L3_BITRATES = (0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320, 0)
 MPEG2_L3_BITRATES = (0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160, 0)
@@ -230,6 +238,15 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--gap", type=float, default=0.6, help="Silence gap between beats in seconds (default: 0.6)")
     args = parser.parse_args(argv)
 
+    if not VOICE_RE.match(args.voice):
+        raise ValueError(f"Invalid voice identifier: {args.voice!r}")
+    if not RATE_RE.match(args.rate):
+        raise ValueError(f"Invalid speech rate (expected e.g. +4% or -10%): {args.rate!r}")
+    if not (0.0 <= args.gap <= 10.0):
+        raise ValueError("Silence gap must be between 0 and 10 seconds.")
+    if args.input.stat().st_size > MAX_INPUT_BYTES:
+        raise ValueError(f"Input file exceeds {MAX_INPUT_BYTES} byte limit.")
+
     suffix = args.input.suffix.lower()
     if suffix == ".html":
         html = args.input.read_text(encoding="utf-8")
@@ -250,6 +267,8 @@ def main(argv: list[str] | None = None) -> int:
     total_segments = len(beats) + extra_panel_count
     if total_segments == 0:
         raise ValueError("Workspace has no Story Beats or panel narrations to narrate.")
+    if total_segments > MAX_SEGMENTS:
+        raise ValueError(f"Workspace has {total_segments} narration segments (max {MAX_SEGMENTS}).")
 
     print(f"Synthesizing {total_segments} segments with {args.voice} ({args.rate})...", file=sys.stderr)
     mp3_bytes, timeline = asyncio.run(stitch_beats(beats, args.voice, args.rate, args.gap, compositions=compositions))

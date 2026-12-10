@@ -46,9 +46,3 @@ Pick the guide for the tool you already use. Each one starts with an offline sam
 - [**Advanced features**](docs/ADVANCED.md): Live GitHub PR watching, persistent CLI bridges, saved named boards, and offline HTML export.
 - [**Why Contextarium exists**](docs/INTENT.md): The design principles behind human camera control and spatial context.
 - [**Architecture**](docs/ARCHITECTURE.md): How the loopback server, renderer, and host trust boundaries fit together.
-
----
-
-Spatial UX inspired by Intuition Machine's [Who Holds the Loop](https://intuitionmachine.com/explainers/Who%20Holds%20the%20Loop/index.html).
-
-[Security](SECURITY.md) · [Changelog](CHANGELOG.md) · [Roadmap](docs/ROADMAP.md) · [MIT License](LICENSE)

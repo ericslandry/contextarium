@@ -32,6 +32,18 @@ async function inlineCssFonts(css) {
   return result;
 }
 
+const standaloneCsp =
+  "default-src 'none'; " +
+  "script-src 'unsafe-inline' 'unsafe-eval'; " +
+  "style-src 'unsafe-inline'; " +
+  "img-src 'self' data: blob:; " +
+  "font-src 'self' data:; " +
+  "media-src 'self' data: blob:; " +
+  "connect-src 'none'; " +
+  "object-src 'none'; " +
+  "base-uri 'none'; " +
+  "form-action 'none';";
+
 export async function exportStandaloneHtml(workspaceDocument, narration = null) {
   const [template, rawCss, rawEnv, rawSpatial] = await Promise.all([
     readFile(new URL('./index.html', import.meta.url), 'utf8'),
@@ -50,7 +62,8 @@ export async function exportStandaloneHtml(workspaceDocument, narration = null) 
     : '<!-- CONTEXTARIUM_NARRATION_SLOT -->';
 
   return template
-    .replace(/<title>[\s\S]*?<\/title>/, `<title>${escapeHtml(title)}</title>`)
+    .replace(/<meta\s+charset="utf-8"\s*\/?>/i, m => `${m}\n  <meta http-equiv="Content-Security-Policy" content="${standaloneCsp}">`)
+    .replace(/<title>[\s\S]*?<\/title>/, () => `<title>${escapeHtml(title)}</title>`)
     .replace(/<link\s+rel="stylesheet"\s+href="spatial\.css"\s*\/?>/, () => `<style>\n${css}\n</style>`)
     .replace(
       /<script\s+type="module"\s+src="spatial\.mjs"><\/script>/,

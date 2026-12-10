@@ -206,6 +206,21 @@ class NarrateTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     narrate.main([str(bad_ext)])
 
+                # Security validation: invalid voice, rate, gap, and segment count
+                with self.assertRaises(ValueError):
+                    narrate.main([str(html_in), "--voice", "bad voice; rm -rf"])
+                with self.assertRaises(ValueError):
+                    narrate.main([str(html_in), "--rate", "fast"])
+                with self.assertRaises(ValueError):
+                    narrate.main([str(html_in), "--gap", "99"])
+                too_many = root / "too-many.json"
+                too_many.write_text(
+                    json.dumps({**doc, "beats": [{"id": None, "caption": f"B{i}"} for i in range(narrate.MAX_SEGMENTS + 1)]}),
+                    encoding="utf-8",
+                )
+                with self.assertRaises(ValueError):
+                    narrate.main([str(too_many)])
+
     def test_stitch_beats_with_per_panel_narration_and_extra_branch_panels(self):
         frame = make_mp3_frame(version=3, bitrate_idx=9, rate_idx=0) * 4
         spoken_calls = []

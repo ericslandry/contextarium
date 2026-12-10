@@ -48,7 +48,7 @@ Want to see how it moves first? Open a [live example in your browser](https://er
 ### Commands
 
 - **`Contextarium: Setup Antigravity (MCP & /cx* Skills)`**: One-click setup for Antigravity IDE, App, and `agy` CLI.
-- **`Contextarium: Open Canvas`**: Open the workspace canvas beside your editor or chat (automatically restores your saved board for this workspace).
+- **`Contextarium: Open Canvas`**: Open the workspace canvas in your active editor group (automatically restores your saved board for this workspace, and lets you drag or split the tab anywhere you like).
 - **`Contextarium: Open Example Canvas`**: Load the interactive self-explainer workspace (`about-contextarium.json`).
 - **`Contextarium: Toggle Loopback Bridge`**: Enable or disable the opt-in loopback `/api` bridge (`~/.contextarium/active-bridge.json`) so local MCP servers and CLI watchers can drive your open Contextarium tab.
 - **`Contextarium: Save Named Board`** / **`Contextarium: Switch Named Board`** / **`Contextarium: Delete Named Board`**: Manage persistent named boards under `~/.contextarium/boards/`.
@@ -57,6 +57,6 @@ Want to see how it moves first? Open a [live example in your browser](https://er
 
 ## Security & Trust Model
 
-- Serves the spatial renderer strictly on `127.0.0.1:<ephemeral-port>` inside a CSP-locked Webview `<iframe>` (`portMapping`) with exact `Host` (`421`) and `Origin` (`403`) checks.
+- Serves the spatial renderer strictly on `127.0.0.1:<ephemeral-port>` with a strict offline CSP (`connect-src 'self'`, no remote scripts or iframes) inside a script-free, `localResourceRoots: []` Webview `<iframe>` (`portMapping`) with exact `Host` (`421`) and `Origin` (`403`) checks.
 - Authored panels never receive IDE APIs, agent credentials, or native command dispatch.
-- The external `/api/*` bridge is disabled by default, requires a per-session 256-bit bearer token (`0600`), and rejects browser `Origin` headers (`403`).
+- The external `/api/*` bridge is disabled by default, requires a per-session 256-bit bearer token (`0600` in `~/.contextarium/active-bridge.json`, never echoed in LLM tool outputs), and rejects browser `Origin` headers (`403`).

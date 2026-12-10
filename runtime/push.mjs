@@ -34,6 +34,7 @@ function parseFlags(args) {
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
     if (arg === '--once') flags.once = true;
+    else if (arg === '--allow-repo-bridge') flags.allowRepoBridge = true;
     else if (arg.startsWith('--') && i + 1 < args.length) flags[arg.slice(2)] = args[++i];
     else rest.push(arg);
   }
@@ -74,6 +75,7 @@ export async function apiRequest(baseUrl, token, path, body) {
   const url = safeBase + '/' + path.replace(/^\/+/, '');
   const response = await fetch(url, {
     method: body === undefined ? 'GET' : 'POST',
+    redirect: 'error',
     headers: {
       Authorization: 'Bearer ' + token,
       ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
@@ -178,6 +180,49 @@ export function parsePrTarget(target, repoFlag = null) {
   throw new Error('Expected a PR number (e.g. 42), owner/repo#42, or GitHub PR URL');
 }
 
+export function parsePrCommandInput(input = '', { allowOnce = true, allowInterval = true } = {}) {
+  const tokens = String(input ?? '').trim().split(/\s+/).filter(Boolean);
+  let target = null;
+  let repoFlag = null;
+  let once = false;
+  let intervalSec = null;
+  for (let i = 0; i < tokens.length; i++) {
+    const tok = tokens[i];
+    if (tok === '--once') {
+      if (allowOnce) once = true;
+      continue;
+    }
+    if (tok === '--repo') {
+      if (i + 1 >= tokens.length) throw new Error('Expected owner/repo after --repo');
+      repoFlag = validateRepo(tokens[++i]);
+      continue;
+    }
+    if (tok === '--interval') {
+      if (i + 1 >= tokens.length) throw new Error('Expected seconds after --interval');
+      const val = Number(tokens[++i]);
+      if (!Number.isFinite(val) || val < 1 || val > 86400) {
+        throw new Error('Invalid --interval value (expected seconds between 1 and 86400)');
+      }
+      if (allowInterval) intervalSec = Math.max(5, Math.round(val));
+      continue;
+    }
+    if (tok.startsWith('-')) {
+      throw new Error('Unsupported PR option: ' + tok);
+    }
+    if (target !== null) {
+      throw new Error('Unexpected extra PR argument: ' + tok);
+    }
+    parsePrTarget(tok, repoFlag);
+    target = tok;
+  }
+  const argv = [];
+  if (target) argv.push(target);
+  if (repoFlag) argv.push('--repo', repoFlag);
+  if (once) argv.push('--once');
+  if (intervalSec !== null) argv.push('--interval', String(intervalSec));
+  return { target, repoFlag, once, intervalSec, argv };
+}
+
 export function resolvePrTarget({ target, repoFlag = null, cwd = process.cwd(), runGh = defaultRunGh } = {}) {
   if (typeof target === 'string' && target.trim()) {
     const parsed = parsePrTarget(target, repoFlag);
@@ -232,35 +277,50 @@ export function buildPrCandidate({ repo, pr, files = [], checkRuns = [], reviews
     if (previous.fileCount !== files.length) changeReasons.push('changed files updated');
   }
 
+  const stateTone = pr.merged_at ? 'merged' : pr.draft ? 'draft' : stateLabel === 'CLOSED' ? 'closed' : 'open';
   const ghLinkPill = prUrl
-    ? `<a class="ct-pill gh-link" href="${escapeHtml(prUrl)}" target="_blank" rel="noopener noreferrer">Open on GitHub ↗</a>`
+    ? `<a class="ct-btn ct-btn--info gh-link" href="${escapeHtml(prUrl)}" target="_blank" rel="noopener noreferrer">Open on GitHub ↗</a>`
     : '';
   const checkSummaryHtml = (checkRuns.length || ghLinkPill)
     ? `<div class="pills">` +
-      (failedChecks.length ? `<button class="ct-pill fail" type="button" data-focus="${prefix}checks">✕ ${failedChecks.length} failed</button>` : '') +
-      (runningChecks.length ? `<button class="ct-pill run" type="button" data-focus="${prefix}checks">● ${runningChecks.length} running</button>` : '') +
-      (passedChecks.length ? `<button class="ct-pill ok" type="button" data-focus="${prefix}checks">✓ ${passedChecks.length} passed</button>` : '') +
+      (failedChecks.length ? `<button class="ct-btn ct-btn--warn fail" type="button" data-focus="${prefix}checks">✕ ${failedChecks.length} failed</button>` : '') +
+      (runningChecks.length ? `<button class="ct-btn ct-btn--accent run" type="button" data-focus="${prefix}checks">● ${runningChecks.length} running</button>` : '') +
+      (passedChecks.length ? `<button class="ct-btn ct-btn--success ok" type="button" data-focus="${prefix}checks">✓ ${passedChecks.length} passed</button>` : '') +
       `${ghLinkPill}</div>`
     : '<p class="meta">No CI checks reported yet.</p>';
 
+  const summaryHeight = 300;
   const summary = {
     id: prefix + 'summary',
     title: `PR #${num}: ${pr.title ?? 'Pull request'}`.slice(0, 155),
-    x: 0, y: 0, width: 820, height: 290, scale: 1, opacity: 1, z: 0, parent: null,
-    html: `<section class="ct-stage pr-head">` +
-      `<span class="ct-eyebrow">${escapeHtml(repo ?? 'GITHUB PR')} · #${num} · ${escapeHtml(stateLabel)}</span>` +
+    x: 0, y: 0, width: 820, height: summaryHeight, scale: 1, opacity: 1, z: 0, parent: null,
+    html: `<section class="ct-plate pr-head">` +
+      `<div class="pr-top-row"><span class="ct-tag">${escapeHtml(repo ?? 'GITHUB PR')} · #${num}</span><span class="pr-state pr-state--${stateTone}">${escapeHtml(stateLabel)}</span></div>` +
       `<h1>${escapeHtml(pr.title ?? 'Pull request #' + num)}</h1>` +
-      `<p class="ct-lead"><strong>@${escapeHtml(author)}</strong> · <code>${escapeHtml(headRef)} → ${escapeHtml(baseRef)}</code> · <code>${escapeHtml(headSha || 'pending')}</code> · <span class="add">+${totalAdded}</span> / <span class="del">-${totalDeleted}</span> across ${files.length} file${files.length === 1 ? '' : 's'}</p>` +
+      `<div class="pr-meta-row">` +
+        `<span class="pr-author">@${escapeHtml(author)}</span>` +
+        `<code class="pr-branch">${escapeHtml(headRef)} → ${escapeHtml(baseRef)}</code>` +
+        `<code class="pr-sha">${escapeHtml(headSha || 'pending')}</code>` +
+        `<span class="pr-churn"><span class="add">+${totalAdded}</span> / <span class="del">-${totalDeleted}</span> · ${files.length} file${files.length === 1 ? '' : 's'}</span>` +
+      `</div>` +
       `${checkSummaryHtml}</section>`,
-    css: '.pr-head h1 { font-size: 46px; margin: 10px 0 12px; letter-spacing: -.035em; line-height: 1.04; } ' +
-      '.ct-lead { font-size: 16px; } .add { color: var(--ct-ok); } .del { color: var(--ct-earth); } ' +
-      '.pills { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; align-items: center; } ' +
-      '.ct-pill.ok { color: var(--ct-ok); border-color: #5ccb8a66; background: #5ccb8a14; } ' +
-      '.ct-pill.fail { color: var(--ct-earth); border-color: #d27a4588; background: #d27a451c; } ' +
-      '.ct-pill.run { color: var(--ct-signal); } ' +
-      '.ct-pill.gh-link { text-decoration: none; color: var(--ct-sense); border-color: #7fb0da55; background: #7fb0da14; } ' +
-      '.ct-pill.gh-link:hover { border-color: var(--ct-sense); } ' +
-      '.meta { margin: 14px 0 0; font: 400 13px var(--ct-mono); color: var(--ct-muted); }',
+    css: '.pr-head { padding: 24px 28px; display: flex; flex-direction: column; justify-content: space-between; gap: 12px; box-sizing: border-box; width: 100%; height: 100%; } ' +
+      '.pr-top-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; } ' +
+      '.pr-state { font: 700 11px/1 var(--ct-mono); letter-spacing: .1em; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--ct-border); background: rgba(18, 26, 38, 0.85); color: var(--ct-fg-muted); } ' +
+      '.pr-state--open { color: var(--ct-success); border-color: rgba(92, 203, 138, 0.48); background: rgba(92, 203, 138, 0.14); } ' +
+      '.pr-state--draft { color: var(--ct-info); border-color: rgba(127, 176, 218, 0.45); background: rgba(127, 176, 218, 0.14); } ' +
+      '.pr-state--merged { color: #c4a7ff; border-color: rgba(196, 167, 255, 0.45); background: rgba(196, 167, 255, 0.14); } ' +
+      '.pr-state--closed { color: var(--ct-warn); border-color: rgba(229, 142, 115, 0.45); background: rgba(229, 142, 115, 0.14); } ' +
+      '.pr-head h1 { font-size: 36px; margin: 0; letter-spacing: -.03em; line-height: 1.08; color: var(--ct-fg); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; } ' +
+      '.pr-meta-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; font-size: 13.5px; color: var(--ct-fg-muted); } ' +
+      '.pr-author { font-weight: 700; color: var(--ct-fg); } ' +
+      '.pr-branch, .pr-sha { font: 500 12px/1.2 var(--ct-mono); padding: 3px 8px; border-radius: 6px; background: rgba(18, 26, 38, 0.9); border: 1px solid rgba(141, 151, 168, 0.24); color: var(--ct-fg); } ' +
+      '.pr-sha { color: var(--ct-accent); } ' +
+      '.pr-churn { font: 500 12.5px/1.2 var(--ct-mono); color: var(--ct-fg-muted); } ' +
+      '.add { color: var(--ct-success); font-weight: 600; } .del { color: var(--ct-warn); font-weight: 600; } ' +
+      '.pills { display: flex; flex-wrap: wrap; gap: 8px; padding-top: 10px; border-top: 1px solid rgba(141, 151, 168, 0.18); align-items: center; } ' +
+      '.pills .ct-btn { min-height: 30px; padding: 5px 12px; font: 600 12px/1.2 var(--ct-mono); text-decoration: none; } ' +
+      '.meta { margin: 6px 0 0; font: 400 13px var(--ct-mono); color: var(--ct-fg-muted); }',
     js: '',
   };
 
@@ -270,31 +330,52 @@ export function buildPrCandidate({ repo, pr, files = [], checkRuns = [], reviews
     const ok = c.status === 'completed' && !failed;
     const cls = failed ? 'fail' : ok ? 'ok' : 'run';
     const mark = failed ? '✕' : ok ? '✓' : '●';
-    const statusText = c.status === 'completed' ? (c.conclusion || 'done') : c.status;
+    const statusText = c.status === 'completed' ? (c.conclusion || 'done') : c.status.replace(/_/g, ' ');
     const checkUrl = safeUrl(c.html_url ?? c.details_url);
     const nameHtml = checkUrl
       ? `<a class="cname" href="${escapeHtml(checkUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(c.name)} ↗</a>`
       : `<span class="cname">${escapeHtml(c.name)}</span>`;
-    return `<li class="${cls}"><span class="mark">${mark}</span>${nameHtml}<span class="cstate">${escapeHtml(statusText)}</span></li>`;
-  }).join('') || '<li class="empty">No check runs yet</li>';
+    return `<li class="${cls}"><span class="mark${cls === 'run' ? ' ct-pulse' : ''}">${mark}</span>${nameHtml}<span class="cstate">${escapeHtml(statusText)}</span></li>`;
+  }).join('') || '<li class="empty">No check runs reported yet.</li>';
   const moreChecks = orderedChecks.length > 8 ? `<p class="more">+${orderedChecks.length - 8} more checks</p>` : '';
 
+  const checksTone = failedChecks.length ? 'has-fail' : runningChecks.length ? 'has-run' : 'has-ok';
+  const checksHeading = failedChecks.length
+    ? `${failedChecks.length} failing`
+    : runningChecks.length
+      ? `${runningChecks.length} in progress`
+      : passedChecks.length
+        ? `${passedChecks.length} passing`
+        : 'Checks healthy';
   const checksCard = {
     id: prefix + 'checks',
     title: `PR #${num} checks`,
-    x: 870, y: 0, width: 420, height: Math.min(380, 134 + Math.max(1, Math.min(orderedChecks.length, 8)) * 28 + (moreChecks ? 22 : 0)),
+    x: 1000, y: 0, width: 460,
+    height: Math.min(420, 120 + Math.max(1, Math.min(orderedChecks.length, 8)) * 38 + (moreChecks ? 26 : 0)),
     scale: 1, opacity: 1, z: 0, parent: prefix + 'summary',
-    html: `<section class="${failedChecks.length ? 'ct-callout checks has-fail' : 'ct-callout checks'}">` +
-      `<span class="ct-eyebrow">CI CHECKS · ${checkRuns.length}</span>` +
-      `<h2>${failedChecks.length ? failedChecks.length + ' failing' : runningChecks.length ? runningChecks.length + ' in progress' : 'Checks healthy'}</h2>` +
+    html: `<section class="ct-panel checks ${checksTone}">` +
+      `<header class="card-head"><span class="ct-tag">CI CHECKS · ${checkRuns.length}</span><span class="status-pill">${escapeHtml(checksHeading)}</span></header>` +
+      `<h2>${escapeHtml(checksHeading)}</h2>` +
       `<ul>${checkRows}</ul>${moreChecks}</section>`,
-    css: '.checks { padding: 18px 22px; } .checks.has-fail { border-left-color: var(--ct-earth); } ' +
-      'h2 { font-size: 26px; margin: 8px 0 12px; } ul { list-style: none; padding: 0; margin: 0; display: grid; gap: 7px; font: 400 12px/1.3 var(--ct-mono); } ' +
-      'li { display: grid; grid-template-columns: 16px 1fr auto; gap: 8px; align-items: center; } ' +
-      '.cname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: inherit; text-decoration: none; } ' +
-      'a.cname:hover { text-decoration: underline; color: var(--ct-fg); } ' +
-      'li.ok .mark, li.ok .cstate { color: var(--ct-ok); } li.fail .mark, li.fail .cstate { color: var(--ct-earth); } li.run .mark, li.run .cstate { color: var(--ct-signal); } li.empty { color: var(--ct-muted); } ' +
-      '.more { margin: 8px 0 0; font: 400 11px var(--ct-mono); color: var(--ct-muted); }',
+    css: '.checks { padding: 18px 20px; box-sizing: border-box; width: 100%; height: 100%; display: flex; flex-direction: column; gap: 10px; } ' +
+      '.checks.has-fail { border-color: rgba(229, 142, 115, 0.55); } ' +
+      '.checks.has-run { border-color: rgba(240, 180, 76, 0.45); } ' +
+      '.checks.has-ok { border-color: rgba(92, 203, 138, 0.4); } ' +
+      '.card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; } ' +
+      '.status-pill { font: 600 10.5px/1 var(--ct-mono); padding: 3px 8px; border-radius: 999px; background: rgba(92, 203, 138, 0.14); color: var(--ct-success); border: 1px solid rgba(92, 203, 138, 0.4); } ' +
+      '.has-fail .status-pill { background: rgba(229, 142, 115, 0.16); color: var(--ct-warn); border-color: rgba(229, 142, 115, 0.48); } ' +
+      '.has-run .status-pill { background: rgba(240, 180, 76, 0.16); color: var(--ct-accent); border-color: rgba(240, 180, 76, 0.48); } ' +
+      'h2 { font-size: 22px; margin: 0; letter-spacing: -.02em; color: var(--ct-fg); } ' +
+      'ul { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; font: 500 12.5px/1.3 var(--ct-mono); } ' +
+      'li { display: grid; grid-template-columns: 18px 1fr auto; gap: 8px; align-items: center; padding: 7px 10px; border-radius: 8px; background: rgba(11, 15, 22, 0.72); border: 1px solid rgba(141, 151, 168, 0.16); } ' +
+      'li.fail { border-color: rgba(229, 142, 115, 0.4); background: rgba(229, 142, 115, 0.08); } ' +
+      'li.run { border-color: rgba(240, 180, 76, 0.32); } ' +
+      'li.empty { grid-template-columns: 1fr; color: var(--ct-fg-muted); } ' +
+      '.cname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ct-fg); text-decoration: none; } ' +
+      'a.cname:hover { text-decoration: underline; color: var(--ct-accent); } ' +
+      '.cstate { font-size: 11px; padding: 2px 7px; border-radius: 999px; background: rgba(18, 26, 38, 0.9); } ' +
+      'li.ok .mark, li.ok .cstate { color: var(--ct-success); } li.fail .mark, li.fail .cstate { color: var(--ct-warn); } li.run .mark, li.run .cstate { color: var(--ct-accent); } ' +
+      '.more { margin: 2px 0 0; font: 400 11.5px var(--ct-mono); color: var(--ct-fg-muted); }',
     js: '',
   };
 
@@ -329,24 +410,30 @@ export function buildPrCandidate({ repo, pr, files = [], checkRuns = [], reviews
   const eventRows = recentEvents.map(e => {
     const tagHtml = e.url
       ? `<a class="ev-link" href="${escapeHtml(e.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(e.tag)} ↗</a>`
-      : `<span>${escapeHtml(e.tag)}</span>`;
+      : `<span class="ev-tag">${escapeHtml(e.tag)}</span>`;
     return `<li><div class="ev-top"><strong>@${escapeHtml(e.who)}</strong>${tagHtml}</div><p>${escapeHtml(e.text)}</p></li>`;
   }).join('') || '<li class="empty">No reviews or comments yet.</li>';
 
   const pulseBanner = changeReasons.length
-    ? `<div class="pulse">Live update: ${escapeHtml(changeReasons.join(' · '))}</div>` : '';
+    ? `<div class="pulse">Live update · ${escapeHtml(changeReasons.join(' · '))}</div>` : '';
 
   const activityCard = {
     id: prefix + 'activity',
     title: `PR #${num} review activity`,
-    x: 870, y: checksCard.height + 44, width: 420, height: Math.min(430, 150 + Math.max(1, recentEvents.length) * 48),
+    x: 1000, y: checksCard.height + 120, width: 460,
+    height: Math.min(480, 128 + (pulseBanner ? 40 : 0) + Math.max(1, recentEvents.length) * 66),
     scale: 1, opacity: 1, z: 0, parent: prefix + 'summary',
-    html: `<section class="ct-callout act"><span class="ct-eyebrow">LIVE REVIEW STREAM</span><h2>Reviews &amp; comments</h2>${pulseBanner}<ul>${eventRows}</ul></section>`,
-    css: '.act { padding: 18px 22px; border-left-color: var(--ct-signal); } h2 { font-size: 26px; margin: 8px 0 10px; } ' +
-      '.pulse { margin: 0 0 10px; padding: 5px 9px; border-radius: 6px; background: #f0b44c1c; border: 1px solid #f0b44c66; color: var(--ct-signal); font: 500 11px/1.3 var(--ct-mono); } ' +
-      'ul { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; } .ev-top { display: flex; justify-content: space-between; gap: 8px; font: 500 12px/1.2 var(--ct-mono); color: var(--ct-sense); } ' +
-      '.ev-link { color: var(--ct-signal); text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .ev-link:hover { text-decoration: underline; } ' +
-      'li p { margin: 3px 0 0; font-size: 13px; line-height: 1.35; color: #c4cfde; } li.empty { font: 400 13px var(--ct-mono); color: var(--ct-muted); }',
+    html: `<section class="ct-panel act"><header class="card-head"><span class="ct-tag">LIVE REVIEW STREAM</span><span class="ct-meta">${totalActivity} total</span></header><h2>Reviews &amp; comments</h2>${pulseBanner}<ul>${eventRows}</ul></section>`,
+    css: '.act { padding: 18px 20px; box-sizing: border-box; width: 100%; height: 100%; display: flex; flex-direction: column; gap: 10px; border-color: rgba(240, 180, 76, 0.32); } ' +
+      '.card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; } ' +
+      'h2 { font-size: 22px; margin: 0; letter-spacing: -.02em; color: var(--ct-fg); } ' +
+      '.pulse { padding: 6px 10px; border-radius: 8px; background: rgba(240, 180, 76, 0.14); border: 1px solid rgba(240, 180, 76, 0.45); color: var(--ct-accent); font: 600 11.5px/1.3 var(--ct-mono); } ' +
+      'ul { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; } ' +
+      'li { padding: 9px 11px; border-radius: 9px; background: rgba(11, 15, 22, 0.72); border: 1px solid rgba(141, 151, 168, 0.18); } ' +
+      '.ev-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; font: 600 12px/1.2 var(--ct-mono); color: var(--ct-info); } ' +
+      '.ev-link, .ev-tag { font-size: 11px; padding: 2px 7px; border-radius: 999px; background: rgba(240, 180, 76, 0.12); border: 1px solid rgba(240, 180, 76, 0.35); color: var(--ct-accent); text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } ' +
+      '.ev-link:hover { border-color: var(--ct-accent); text-decoration: underline; } ' +
+      'li p { margin: 5px 0 0; font-size: 12.5px; line-height: 1.4; color: #d4dce8; } li.empty { font: 400 12.5px var(--ct-mono); color: var(--ct-fg-muted); }',
     js: '',
   };
 
@@ -381,46 +468,78 @@ export function buildPrCandidate({ repo, pr, files = [], checkRuns = [], reviews
   ];
 
   const areaIds = [];
-  groups.forEach(([group, groupFiles], index) => {
-    const col = index % 2;
+  const rowHeights = [];
+  const preparedAreas = groups.map(([group, groupFiles], index) => {
     const row = Math.floor(index / 2);
+    const hasMore = groupFiles.length > 6;
+    const height = Math.min(350, 102 + Math.max(1, Math.min(groupFiles.length, 6)) * 42 + (hasMore ? 26 : 0));
+    rowHeights[row] = Math.max(rowHeights[row] ?? 0, height);
+    return { group, groupFiles, index, row, col: index % 2, height, hasMore };
+  });
+
+  const rowTopY = [];
+  let cursorY = summaryHeight + 140;
+  for (let r = 0; r < rowHeights.length; r++) {
+    rowTopY[r] = cursorY;
+    cursorY += rowHeights[r] + 92;
+  }
+
+  for (const item of preparedAreas) {
+    const { group, groupFiles, index, row, col, height, hasMore } = item;
     const id = slugId(prefix + 'area-', group);
     areaIds.push(id);
+    const displayGroup = group === '(root)' ? 'Repository root' : group;
     const ga = groupFiles.reduce((s, f) => s + f.added, 0);
     const gd = groupFiles.reduce((s, f) => s + f.deleted, 0);
+    let anyDiff = false;
     const rows = groupFiles.slice(0, 6).map(f => {
       const pct = Math.max(8, Math.round(((f.added + f.deleted) / maxChurn) * 100));
       const extLink = f.url ? `<a class="flink" href="${escapeHtml(f.url)}" target="_blank" rel="noopener noreferrer" aria-label="Open ${escapeHtml(f.name)} on GitHub">↗</a>` : '';
-      const header = `<span class="fname">${escapeHtml(f.name)}</span><span class="fstat">+${f.added}/-${f.deleted}</span>${extLink}<span class="fbar"><i style="width:${pct}%"></i></span>`;
       const patchHtml = formatPatchHtml(f.patch);
       if (patchHtml) {
+        anyDiff = true;
+        const header = `<span class="chev" aria-hidden="true">▸</span><span class="fname">${escapeHtml(f.name)}</span><span class="fstat"><span class="add">+${f.added}</span>/<span class="del">-${f.deleted}</span></span>${extLink}<span class="fbar"><i style="width:${pct}%"></i></span>`;
         return `<li class="has-diff"><details class="fdiff"><summary>${header}</summary>${patchHtml}</details></li>`;
       }
+      const header = `<span class="chev chev--plain" aria-hidden="true">·</span><span class="fname">${escapeHtml(f.name)}</span><span class="fstat"><span class="add">+${f.added}</span>/<span class="del">-${f.deleted}</span></span>${extLink}<span class="fbar"><i style="width:${pct}%"></i></span>`;
       return `<li class="plain">${header}</li>`;
     }).join('');
-    const more = groupFiles.length > 6 ? `<p class="more">+${groupFiles.length - 6} more files</p>` : '';
+    const more = hasMore ? `<p class="more">+${groupFiles.length - 6} more files</p>` : '';
+    const diffHint = anyDiff ? '<span class="ct-meta">Click file to inspect diff</span>' : '';
     upsert.push({
-      id, title: `${group} (${groupFiles.length})`, x: col * 420, y: 340 + row * 340,
-      width: 390, height: Math.min(310, 128 + Math.min(groupFiles.length, 6) * 30),
+      id, title: `${displayGroup} (${groupFiles.length})`, x: col * 430, y: rowTopY[row],
+      width: 390, height,
       scale: 1, opacity: 1, z: 0, parent: summary.id,
-      html: `<section class="ct-callout area"><span class="ct-eyebrow">${escapeHtml(group)}</span><h2>${groupFiles.length} file${groupFiles.length === 1 ? '' : 's'} <small>+${ga} / -${gd}</small></h2><ul>${rows}</ul>${more}</section>`,
-      css: '.area { padding: 16px 20px; min-height: 100%; height: auto; } h2 { font-size: 24px; margin: 6px 0 10px; display: flex; justify-content: space-between; align-items: baseline; } ' +
-        'h2 small { font: 500 12px var(--ct-mono); color: var(--ct-muted); } ul { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; font: 400 12px/1.25 var(--ct-mono); } ' +
-        'li.plain, .fdiff > summary { display: grid; grid-template-columns: 1fr auto auto; gap: 2px 6px; align-items: center; } ' +
+      html: `<section class="ct-panel area"><header class="area-head"><span class="ct-tag">${escapeHtml(displayGroup)}</span>${diffHint}</header><h2>${groupFiles.length} file${groupFiles.length === 1 ? '' : 's'} <small><span class="add">+${ga}</span> / <span class="del">-${gd}</span></small></h2><ul>${rows}</ul>${more}</section>`,
+      css: '.area { padding: 16px 18px; min-height: 100%; height: auto; box-sizing: border-box; display: flex; flex-direction: column; gap: 8px; } ' +
+        '.area-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; } ' +
+        'h2 { font-size: 20px; margin: 0; display: flex; justify-content: space-between; align-items: baseline; color: var(--ct-fg); } ' +
+        'h2 small { font: 600 12px var(--ct-mono); color: var(--ct-fg-muted); } ' +
+        '.add { color: var(--ct-success); } .del { color: var(--ct-warn); } ' +
+        'ul { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; font: 500 12px/1.3 var(--ct-mono); } ' +
+        'li { padding: 7px 9px; border-radius: 8px; background: rgba(11, 15, 22, 0.72); border: 1px solid rgba(141, 151, 168, 0.16); transition: border-color 140ms ease; } ' +
+        'li.has-diff:hover { border-color: rgba(127, 176, 218, 0.48); } ' +
+        'li.plain, .fdiff > summary { display: grid; grid-template-columns: 12px 1fr auto auto; gap: 4px 6px; align-items: center; } ' +
         '.fdiff > summary { list-style: none; cursor: pointer; } .fdiff > summary::-webkit-details-marker { display: none; } ' +
+        '.chev { color: var(--ct-info); font-size: 11px; transition: transform 140ms ease; display: inline-block; } ' +
+        '.chev--plain { color: var(--ct-fg-muted); } ' +
+        '.fdiff[open] > summary .chev { transform: rotate(90deg); color: var(--ct-accent); } ' +
         '.fdiff > summary:hover .fname { color: var(--ct-fg); text-decoration: underline; } ' +
-        '.fname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } ' +
-        '.fstat { color: var(--ct-signal); } .flink { color: var(--ct-sense); text-decoration: none; padding: 0 2px; } .flink:hover { color: var(--ct-signal); } ' +
-        '.fbar { grid-column: 1 / -1; height: 3px; border-radius: 99px; background: #28334688; overflow: hidden; } ' +
-        '.fbar i { display: block; height: 100%; background: linear-gradient(90deg, var(--ct-ok), var(--ct-signal)); } ' +
-        '.patch { margin: 6px 0 2px; padding: 8px 10px; border-radius: 6px; background: #0a0f17; border: 1px solid var(--ct-line); font: 400 11px/1.35 var(--ct-mono); max-height: 190px; overflow: auto; white-space: pre; } ' +
-        '.dl.add { color: var(--ct-ok); } .dl.del { color: var(--ct-earth); } .dl.hunk { color: var(--ct-sense); } .dl.more { color: var(--ct-muted); } ' +
-        '.more { margin: 8px 0 0; font: 400 11px var(--ct-mono); color: var(--ct-muted); }',
+        '.fname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ct-fg); } ' +
+        '.fstat { font-size: 11px; color: var(--ct-fg-muted); } .flink { color: var(--ct-info); text-decoration: none; padding: 0 2px; } .flink:hover { color: var(--ct-accent); } ' +
+        '.fbar { grid-column: 1 / -1; height: 3px; border-radius: 99px; background: rgba(40, 51, 70, 0.7); overflow: hidden; margin-top: 2px; } ' +
+        '.fbar i { display: block; height: 100%; background: linear-gradient(90deg, var(--ct-success), var(--ct-accent)); } ' +
+        '.patch { margin: 8px 0 2px; padding: 8px 10px; border-radius: 7px; background: #080c13; border: 1px solid rgba(141, 151, 168, 0.22); font: 400 11px/1.4 var(--ct-mono); max-height: 200px; overflow: auto; white-space: pre; } ' +
+        '.dl.add { display: inline-block; min-width: 100%; background: rgba(92, 203, 138, 0.1); color: var(--ct-success); } ' +
+        '.dl.del { display: inline-block; min-width: 100%; background: rgba(229, 142, 115, 0.1); color: var(--ct-warn); } ' +
+        '.dl.hunk { color: var(--ct-info); } .dl.more { color: var(--ct-fg-muted); } ' +
+        '.more { margin: 2px 0 0; font: 400 11px var(--ct-mono); color: var(--ct-fg-muted); }',
       js: '',
     });
-    links.push({ from: summary.id, to: id, label: `+${ga}/-${gd}` });
-    if (index < 2) beats.push({ id, caption: `${group}: ${groupFiles.length} changed file${groupFiles.length === 1 ? '' : 's'} (+${ga} / -${gd}).` });
-  });
+    const linkFrom = row === 0 ? summary.id : areaIds[index - 2];
+    links.push({ from: linkFrom, to: id, label: `+${ga}/-${gd}` });
+    if (index < 2) beats.push({ id, caption: `${displayGroup}: ${groupFiles.length} changed file${groupFiles.length === 1 ? '' : 's'} (+${ga} / -${gd}).` });
+  }
 
   const remove = previous ? previous.areaIds.filter(id => !areaIds.includes(id)) : [];
   let focusId = null;
@@ -650,6 +769,7 @@ export async function runPushCli(argv = process.argv.slice(2)) {
       await runBridge({
         nameOrPath: target,
         cwd,
+        allowRepoBridge: Boolean(flags.allowRepoBridge),
         baseUrl: explicitUrl,
         token: explicitToken,
         once: Boolean(flags.once),
@@ -767,6 +887,7 @@ export async function runPushCli(argv = process.argv.slice(2)) {
     const outPath = resolve(rest[0] ?? 'contextarium-explainer.html');
     const safeBase = assertLoopbackUrl(baseUrl);
     const response = await fetch(safeBase + '/export.html', {
+      redirect: 'error',
       headers: { Authorization: 'Bearer ' + token },
     });
     if (!response.ok) throw new Error('HTML export failed (' + response.status + ')');

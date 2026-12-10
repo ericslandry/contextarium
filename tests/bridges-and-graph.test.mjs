@@ -113,6 +113,14 @@ test('ontology resolver, hybrid graph/table/timeline renderers, and persistent i
   assert.equal(workspace.commit(workspace.ticket(), second.candidate).status, 'committed');
   assert.equal(workspace.export().compositions.some(c => c.id === 'kg-type-Database'), false);
 
+  const xssGraph = buildGraphCandidate({
+    nodes: [{ id: 'x1', type: '<img src=x onerror=alert(1)>', name: '<b>Bad</b>', summary: '<script>evil()</script>' }],
+    edges: [],
+  }, { namespace: 'xss', title: 'XSS Check' });
+  const xssHero = xssGraph.candidate.upsert.find(c => c.id === 'xss-hero');
+  assert.doesNotMatch(xssHero.js, /inspector\.innerHTML\s*=/, 'renderInspector must use DOM APIs instead of innerHTML');
+  assert.doesNotMatch(xssHero.html, /<img\s+src=x/i, 'node type must be HTML-escaped in hero markup');
+
   // Table & timeline renderers produce valid workspace commits with recency tags.
   const t1 = buildTableCandidate({ rows: [{ id: 'r1', name: 'Alpha', status: 'ok' }] }, { title: 'Services' });
   const t2 = buildTableCandidate({ rows: [{ id: 'r1', name: 'Alpha', status: 'ok' }, { id: 'r2', name: 'Beta', status: 'warn' }] }, { title: 'Services' }, t1.meta);
@@ -150,10 +158,21 @@ test('persistent bridge manifests, opt-in registry discovery, and automatic reco
   assert.equal(existsSync(savedUser.path), true);
   assert.equal(listBridgeManifests({ cwd: repoDir, home: homeDir }).length, 1);
 
-  // Repo scope overrides user scope when both exist.
+  // User scope always takes precedence over repo scope so cloned repos cannot shadow personal bridges.
   saveBridgeManifest({ ...manifest, title: 'Repo KG Demo' }, { scope: 'repo', cwd: repoDir, home: homeDir });
   const loaded = loadBridgeManifest('kg-demo', { cwd: repoDir, home: homeDir });
-  assert.equal(loaded.manifest.title, 'Repo KG Demo');
+  assert.equal(loaded.scope, 'user');
+  assert.equal(loaded.manifest.title, 'KG Demo');
+
+  // Repo-only manifests require explicit --allow-repo-bridge opt-in.
+  saveBridgeManifest({ ...manifest, name: 'repo-only', title: 'Repo Only' }, { scope: 'repo', cwd: repoDir, home: homeDir });
+  assert.throws(
+    () => loadBridgeManifest('repo-only', { cwd: repoDir, home: homeDir }),
+    /Refusing to execute repository-scoped bridge.*--allow-repo-bridge/,
+  );
+  const allowedRepo = loadBridgeManifest('repo-only', { cwd: repoDir, home: homeDir, allowRepoBridge: true });
+  assert.equal(allowedRepo.scope, 'repo');
+  assert.equal(allowedRepo.manifest.title, 'Repo Only');
 
   const ws1 = new Workspace('session-1');
   const s1 = await startWorkspaceServer({
@@ -254,7 +273,7 @@ test('browser supports lifecycle linked-brushing bus, semantic CSS tokens, and p
           {
             id: 'broken', title: 'Broken', x: 0, y: 280, width: 320, height: 180,
             html: '<button data-focus="does-not-exist">Dead link</button>',
-            css: '@definitely-not-a-valid-rule;',
+            css: '} body { display: none !important; }',
             js: 'throw new Error("boom in panel script");',
           },
           {
@@ -336,6 +355,8 @@ test('browser supports lifecycle linked-brushing bus, semantic CSS tokens, and p
       assert.equal(diagResponse.diagnostics.find(d => d.kind === 'script-error').id, 'broken');
       assert.match(diagResponse.diagnostics.find(d => d.kind === 'script-error').message, /boom in panel script/);
       assert.equal(diagResponse.diagnostics.find(d => d.kind === 'css-error').id, 'broken');
+      assert.match(diagResponse.diagnostics.find(d => d.kind === 'css-error').message, /unbalanced braces/i);
+      assert.notEqual(await browser.evaluate("getComputedStyle(document.body).display"), 'none', 'unbalanced CSS must not escape @scope');
       assert.equal(diagResponse.diagnostics.find(d => d.kind === 'overflow').id, 'boxed-top');
       assert.ok(!diagResponse.diagnostics.some(d => d.id === 'tall-auto'), 'auto-fitted panel should not report overflow');
       assert.equal(diagResponse.diagnostics.find(d => d.kind === 'missing-focus-target').target, 'does-not-exist');

@@ -25,11 +25,11 @@ test('VS Code controller updates panels live over SSE without stealing manual ca
   try {
     const opened = await controller.openExample('vscode-test');
     assert.ok(opened.url.startsWith('http://127.0.0.1:'));
-    assert.equal(opened.panels.length, 5);
+    assert.equal(opened.panels.length, 6);
 
     await browser.resize(1280, 800);
     await browser.evaluate(`location.href = ${JSON.stringify(opened.url)}`);
-    await poll(() => browser.evaluate('document.querySelectorAll("#world .composition").length === 5'), 'about-contextarium mounted');
+    await poll(() => browser.evaluate('document.querySelectorAll("#world .composition").length === 6'), 'about-contextarium mounted');
 
     // Manually zoom to claim human camera control (follow turns off).
     await browser.evaluate(`(() => {
@@ -40,12 +40,12 @@ test('VS Code controller updates panels live over SSE without stealing manual ca
     await browser.evaluate('new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))');
 
     const beforeTransform = await browser.evaluate('document.querySelector("#world").style.transform');
-    await browser.evaluate('document.querySelector("#surface-toolkit").dataset.marker = "same-node"');
+    await browser.evaluate('document.querySelector("#surface-temporal-evolution").dataset.marker = "same-node"');
 
-    // Partial upsert renames toolkit in place AND adds a new composition in one atomic commit.
+    // Partial upsert renames temporal-evolution in place AND adds a new composition in one atomic commit.
     const committed = await controller.commitWorkspace({
       upsert: [
-        { id: 'toolkit', title: 'Command Deck' },
+        { id: 'temporal-evolution', title: 'Living Timeline' },
         {
           id: 'vscode-note', title: 'VS Code Note', x: 1480, y: 14, width: 320, height: 220,
           html: '<section class="ct-panel"><h2>Live from VS Code</h2><p>Added via Language Model Tool.</p></section>',
@@ -55,19 +55,19 @@ test('VS Code controller updates panels live over SSE without stealing manual ca
     });
     assert.equal(committed.ok, true);
     assert.equal(committed.revision, 1);
-    assert.equal(committed.compositions.length, 6);
+    assert.equal(committed.compositions.length, 7);
 
     await poll(
-      () => browser.evaluate('document.querySelector("#surface-toolkit h2")?.textContent === "Command Deck" && Boolean(document.querySelector("#surface-vscode-note"))'),
+      () => browser.evaluate('document.querySelector("#surface-temporal-evolution h2")?.textContent === "Living Timeline" && Boolean(document.querySelector("#surface-vscode-note"))'),
       'renamed heading and new panel rendered live via SSE delta',
     );
 
     const afterState = await browser.evaluate(`(() => {
-      const article = document.querySelector('#surface-toolkit');
-      const jumpOption = [...document.querySelectorAll('#jump option')].find(o => o.value === 'toolkit');
+      const article = document.querySelector('#surface-temporal-evolution');
+      const jumpOption = [...document.querySelectorAll('#jump option')].find(o => o.value === 'temporal-evolution');
       const worldTransform = document.querySelector('#world').style.transform;
-      document.querySelector('#surface-toolkit [data-cmd="bridge"]').click();
-      const bridgeSelected = document.querySelector('#surface-live-feeds [data-pane="feed:bridge"]').classList.contains('selected');
+      document.querySelector('#surface-temporal-evolution [data-step-btn="2"]').click();
+      const step2Active = document.querySelector('#surface-temporal-evolution [data-step-btn="2"]').getAttribute('aria-pressed') === 'true';
       document.querySelector('#beat-next').click();
       const beatCaption = document.querySelector('#beat-caption').textContent;
       return {
@@ -75,16 +75,16 @@ test('VS Code controller updates panels live over SSE without stealing manual ca
         ariaLabel: article.getAttribute('aria-label'),
         jumpText: jumpOption?.textContent,
         worldTransform,
-        bridgeSelected,
+        step2Active,
         beatCaption,
       };
     })()`);
 
     assert.equal(afterState.marker, 'same-node', 'panel updated in place without reloading or recreating DOM article');
-    assert.equal(afterState.ariaLabel, 'Command Deck');
-    assert.equal(afterState.jumpText, 'Command Deck');
+    assert.equal(afterState.ariaLabel, 'Living Timeline');
+    assert.equal(afterState.jumpText, 'Living Timeline');
     assert.equal(afterState.worldTransform, beforeTransform, 'manual camera transform was not stolen');
-    assert.equal(afterState.bridgeSelected, true, 'interactive panel tabs and linked brushing still work after update');
+    assert.equal(afterState.step2Active, true, 'interactive panel stepper still works after update');
     assert.ok(afterState.beatCaption.length > 0, 'Story Beat stepping still works after update');
 
     // Live VS Code theme sync updates documentElement.dataset.theme over SSE without stealing camera.
@@ -103,15 +103,15 @@ test('VS Code controller updates panels live over SSE without stealing manual ca
     await poll(() => browser.evaluate('!document.documentElement.dataset.theme'), 'live dark theme restored over SSE');
 
     // Pinning a panel in VS Code Webview protects it from removal in controller.commitWorkspace().
-    await browser.evaluate('document.querySelector("#surface-toolkit .curation-pin").click()');
-    await poll(() => controller.inspectWorkspace().then(s => s.presentation?.pinnedIds?.includes('toolkit')), 'VS Code presentation received pinnedIds');
+    await browser.evaluate('document.querySelector("#surface-temporal-evolution .curation-pin").click()');
+    await poll(() => controller.inspectWorkspace().then(s => s.presentation?.pinnedIds?.includes('temporal-evolution')), 'VS Code presentation received pinnedIds');
     const pinProtected = await controller.commitWorkspace({
       upsert: [],
-      remove: ['toolkit', 'vscode-note'],
+      remove: ['temporal-evolution', 'vscode-note'],
     });
     assert.equal(pinProtected.ok, true);
-    assert.deepEqual(pinProtected.pinnedSkipped, ['toolkit']);
-    assert.ok(pinProtected.compositions.some(c => c.id === 'toolkit'), 'pinned toolkit panel survived removal');
+    assert.deepEqual(pinProtected.pinnedSkipped, ['temporal-evolution']);
+    assert.ok(pinProtected.compositions.some(c => c.id === 'temporal-evolution'), 'pinned temporal-evolution panel survived removal');
     assert.ok(!pinProtected.compositions.some(c => c.id === 'vscode-note'), 'unpinned vscode-note was removed');
   } finally {
     await browser.close();
@@ -189,7 +189,15 @@ test('VS Code extension.cjs exposes Marketplace metadata, 4 Language Model Tools
   assert.equal(vscodeExt.mapColorThemeKind(2), 'dark');
   assert.equal(vscodeExt.mapColorThemeKind(3), 'high-contrast');
   assert.equal(vscodeExt.mapColorThemeKind(4), 'high-contrast-light');
-  assert.match(vscodeExt.buildWebviewHtml({ url: 'http://127.0.0.1:4321/abc/', origin: 'http://127.0.0.1:4321', theme: 'light' }), /\?theme=light/);
+  const lightHtml = vscodeExt.buildWebviewHtml({ url: 'http://127.0.0.1:4321/abc/', origin: 'http://127.0.0.1:4321', theme: 'light' });
+  assert.match(lightHtml, /\?theme=light/);
+  assert.match(lightHtml, /content="default-src 'none'; style-src 'unsafe-inline'; frame-src http:\/\/127\.0\.0\.1:4321;"/);
+  assert.doesNotMatch(lightHtml, /<script\b/i);
+  assert.doesNotMatch(lightHtml, /acquireVsCodeApi|postMessage|contextarium:keydown/);
+  assert.throws(
+    () => vscodeExt.buildWebviewHtml({ url: 'https://evil.example/abc/', origin: 'https://evil.example' }),
+    /non-loopback/i,
+  );
 
   const commands = new Map();
   const tools = new Map();
@@ -203,7 +211,7 @@ test('VS Code extension.cjs exposes Marketplace metadata, 4 Language Model Tools
   class FakeToolResult { constructor(parts) { this.content = parts; } }
 
   const fakeVscode = {
-    ViewColumn: { Beside: 2 },
+    ViewColumn: { Active: -1, Beside: 2 },
     LanguageModelTextPart: FakeTextPart,
     LanguageModelToolResult: FakeToolResult,
     commands: {
@@ -271,6 +279,8 @@ test('VS Code extension.cjs exposes Marketplace metadata, 4 Language Model Tools
     assert.equal(created.ok, true);
     assert.equal(panels.length, 1);
     const port = panels[0].options.portMapping[0].extensionHostPort;
+    assert.deepEqual(panels[0].options.localResourceRoots, [], 'Webview must explicitly set localResourceRoots: []');
+    assert.equal(panels[0].column, fakeVscode.ViewColumn.Active, 'new canvas opens in the active column instead of forcing a split');
     assert.match(panels[0].webview.html, new RegExp(`frame-src http://127\\.0\\.0\\.1:${port};`));
 
     // Repeating an identical commit succeeds as unchanged without throwing, and never calls panel.reveal(ViewColumn.Beside) on a visible panel.
@@ -291,10 +301,15 @@ test('VS Code extension.cjs exposes Marketplace metadata, 4 Language Model Tools
     const playing = await callTool('contextarium_control_canvas', { action: 'play' });
     assert.equal(playing.status, 'playing');
 
-    // Bridge tool enables and disables token-gated loopback API cleanly.
+    // Bridge tool prompts for confirmation on enable, omits raw token from LLM output, and cleans up registry on disable.
+    const prepEnable = tools.get('contextarium_configure_bridge').prepareInvocation({ input: { enabled: true } });
+    assert.ok(prepEnable.confirmationMessages?.title, 'enabling bridge via LLM tool must request confirmation');
+    const prepCheck = tools.get('contextarium_configure_bridge').prepareInvocation({ input: {} });
+    assert.equal(prepCheck.confirmationMessages, undefined, 'checking bridge status should not prompt');
     const bridgeOn = await callTool('contextarium_configure_bridge', { enabled: true });
     assert.equal(bridgeOn.enabled, true);
-    assert.ok(bridgeOn.url.endsWith('/api') && bridgeOn.token.length >= 64);
+    assert.equal('token' in bridgeOn, false, 'LLM tool output must not expose raw bearer token');
+    assert.ok(bridgeOn.url.endsWith('/api') && bridgeOn.registryPath.endsWith('active-bridge.json'));
     assert.ok(existsSync(join(regDir, 'active-bridge.json')));
     const bridgeOff = await callTool('contextarium_configure_bridge', { enabled: false });
     assert.equal(bridgeOff.enabled, false);
@@ -412,7 +427,7 @@ test('VS Code @contextarium Chat Participant handles /brief, /pr, /bridge, /clea
   let lmModels = [];
 
   const makeFakeVscode = () => ({
-    ViewColumn: { Beside: 2 },
+    ViewColumn: { Active: -1, Beside: 2 },
     Uri: { joinPath: (base, part) => `${base}/${part}` },
     LanguageModelTextPart: FakeTextPart,
     LanguageModelToolResult: FakeToolResult,
@@ -611,7 +626,18 @@ test('VS Code @contextarium Chat Participant handles /brief, /pr, /bridge, /clea
     assert.ok(prCalls[0].args.includes('--once'));
     assert.match(prOnceStream.events.markdown[0], /PR #42/);
 
-    // 3. @contextarium /bridge on, status, off.
+    // Reject injected CLI flags in @contextarium /pr.
+    const prBadFlagStream = makeStream();
+    await chatHandler({ command: 'pr', prompt: '42 --url http://127.0.0.1:9999 --once' }, {}, prBadFlagStream, {});
+    assert.match(prBadFlagStream.events.markdown[0], /Unsupported PR option: --url/);
+
+    // 3. /pr auto-cleanup leaves the loopback bridge disabled; @contextarium /bridge on, status, off works cleanly.
+    const bridgeAfterPrStream = makeStream();
+    await chatHandler({ command: 'bridge', prompt: '' }, {}, bridgeAfterPrStream, {});
+    assert.match(bridgeAfterPrStream.events.markdown[0], /disabled/i);
+    const bridgeOnStream = makeStream();
+    await chatHandler({ command: 'bridge', prompt: 'on' }, {}, bridgeOnStream, {});
+    assert.match(bridgeOnStream.events.markdown[0], /enabled/i);
     const bridgeStatusStream = makeStream();
     await chatHandler({ command: 'bridge', prompt: '' }, {}, bridgeStatusStream, {});
     assert.match(bridgeStatusStream.events.markdown[0], /enabled/i);
@@ -710,6 +736,7 @@ test('VS Code @contextarium Chat Participant handles /brief, /pr, /bridge, /clea
 
     // POST /api/compose triggers the VS Code background queue cleanly.
     const bridgeInfo = JSON.parse((await tools.get('contextarium_configure_bridge').invoke({ input: { enabled: true } })).content[0].value);
+    const bridgeReg = JSON.parse(await readFile(bridgeInfo.registryPath, 'utf8'));
     lmModels = [{
       async sendRequest() {
         return {
@@ -724,7 +751,7 @@ test('VS Code @contextarium Chat Participant handles /brief, /pr, /bridge, /clea
     }];
     const composeRes = await fetch(bridgeInfo.url + '/compose', {
       method: 'POST',
-      headers: { Authorization: 'Bearer ' + bridgeInfo.token, 'Content-Type': 'application/json' },
+      headers: { Authorization: 'Bearer ' + bridgeReg.token, 'Content-Type': 'application/json' },
       body: JSON.stringify({ intent: 'Map via compose API', command: 'brief' }),
     });
     assert.equal(composeRes.status, 202);

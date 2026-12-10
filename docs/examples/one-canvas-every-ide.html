@@ -3,6 +3,8 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval'; style-src 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; media-src 'self' data: blob:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none';">
+  <meta name="referrer" content="no-referrer">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>One Canvas, Every IDE — Contextarium</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230b0f16'/%3E%3Cpath d='M12 43 A20 24 0 0 1 52 43' fill='none' stroke='%23ece5d6' stroke-width='3' stroke-linecap='round'/%3E%3Cpath d='M16 36 L24 25 L32 20 L40 25 L48 36 M24 25 L40 25 M32 20 L24 32 M32 20 L40 32' fill='none' stroke='%237fb0da' stroke-width='1.8' stroke-linejoin='round'/%3E%3Cellipse cx='32' cy='45' rx='21' ry='4.5' fill='none' stroke='%23f0b44c' stroke-width='2.8'/%3E%3Cpath d='M22 38 Q32 29 42 36' fill='none' stroke='%23f0b44c' stroke-width='2.2' stroke-linecap='round'/%3E%3Ccircle cx='22' cy='38' r='2.8' fill='%23f0b44c'/%3E%3Ccircle cx='32' cy='32.5' r='3.1' fill='%23f0b44c'/%3E%3Ccircle cx='42' cy='36' r='2.8' fill='%23f0b44c'/%3E%3C/svg%3E">
@@ -1982,6 +1984,7 @@ function syncAudioClock() {
     if (targetBeat.id === null) overview(false, true);
     else focus(targetBeat.id, false, null, targetBeat);
     applyBeatReveal(targetBeat);
+    applyBeatStep(targetBeat);
     beatDetached = false;
     updateStory();
     syncPanelNarratingBadge();
@@ -2067,6 +2070,7 @@ function startNarratedPlayback(startIndex) {
   if (targetBeat.id === null) overview(true, true);
   else focus(targetBeat.id, true, null, targetBeat);
   applyBeatReveal(targetBeat);
+  applyBeatStep(targetBeat);
   beatDetached = false;
   playing = true;
   beatPlay.setAttribute('aria-pressed', 'true');
@@ -2164,6 +2168,7 @@ function startSpeechBeat(index) {
   if (beat.id === null) overview(true, true);
   else focus(beat.id, true, null, beat);
   applyBeatReveal(beat);
+  applyBeatStep(beat);
   clearTimeout(playTimer);
   playTimer = 0;
   stopSpeech();
@@ -2677,6 +2682,35 @@ function focus(id, manual, onArrive = null, beat = null) {
   fly(beat ? fitSubregion(item, beat) : fit([item]), true, onArrive);
 }
 
+function hasBalancedCssBraces(css) {
+  const text = String(css ?? '');
+  let depth = 0;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (ch === '"' || ch === "'") {
+      i++;
+      while (i < text.length) {
+        if (text[i] === '\\') { i += 2; continue; }
+        if (text[i] === ch) break;
+        i++;
+      }
+      continue;
+    }
+    if (ch === '/' && text[i + 1] === '*') {
+      const end = text.indexOf('*/', i + 2);
+      if (end === -1) return false;
+      i = end + 1;
+      continue;
+    }
+    if (ch === '{') depth++;
+    else if (ch === '}') {
+      depth--;
+      if (depth < 0) return false;
+    }
+  }
+  return depth === 0;
+}
+
 function unwrapRedundantScope(css, scopeId, itemId) {
   let text = String(css ?? '');
   if (!/@scope\b/i.test(text)) return text;
@@ -2967,16 +3001,20 @@ function applyMount(item, { animate = false } = {}) {
   cssErrors.delete(item.id);
   if (item.css) {
     const normalizedCss = unwrapRedundantScope(item.css, node.id, item.id);
-    const style = document.createElement('style');
-    style.textContent = '@scope (#' + node.id + ') {\n' + normalizedCss + '\n}';
-    node.prepend(style);
-    if (normalizedCss.replace(/\/\*[\s\S]*?\*\//g, '').trim()) {
-      try {
-        const outer = style.sheet?.cssRules?.[0];
-        if (!outer || (outer.cssRules && outer.cssRules.length === 0)) {
-          cssErrors.set(item.id, 'Composition CSS produced no valid rules');
-        }
-      } catch {}
+    if (!hasBalancedCssBraces(normalizedCss)) {
+      cssErrors.set(item.id, 'Composition CSS contains unbalanced braces');
+    } else {
+      const style = document.createElement('style');
+      style.textContent = '@scope (#' + node.id + ') {\n' + normalizedCss + '\n}';
+      node.prepend(style);
+      if (normalizedCss.replace(/\/\*[\s\S]*?\*\//g, '').trim()) {
+        try {
+          const outer = style.sheet?.cssRules?.[0];
+          if (!outer || (outer.cssRules && outer.cssRules.length === 0)) {
+            cssErrors.set(item.id, 'Composition CSS produced no valid rules');
+          }
+        } catch {}
+      }
     }
   }
   entry.dispose = () => {
@@ -3792,7 +3830,7 @@ if (quickJump && quickJumpInput) {
 window.addEventListener('pointerdown', event => { if (menu.open && !menu.contains(event.target)) closeMenu(); });
 
 window.addEventListener('keydown', event => {
-  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+  if ((event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey && event.key.toLowerCase() === 'k') {
     event.preventDefault();
     if (quickJump && !quickJump.hidden) closeQuickJump();
     else openQuickJump();

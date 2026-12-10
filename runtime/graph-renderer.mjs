@@ -428,16 +428,34 @@ const syncEdges = () => {
 
 const renderInspector = id => {
   const n = nodeMap.get(id);
+  inspector.replaceChildren();
   if (!n) {
-    inspector.innerHTML = '<span>Click any node to highlight across panels · Drag nodes to arrange · Double-click to inspect panel</span>';
+    const hint = document.createElement('span');
+    hint.textContent = 'Click any node to highlight across panels · Drag nodes to arrange · Double-click to inspect panel';
+    inspector.append(hint);
     return;
   }
-  const jump = n.panelId ? \`<button type="button" class="ct-pill jump-btn" data-jump-panel>Open \${n.type} panel →</button>\` : '';
-  inspector.innerHTML = \`<span class="ins-title"><strong style="color:\${n.color}">\${n.type}</strong> · \${n.title.replace(/</g, '&lt;')}</span>\` +
-    (n.summary ? \`<span class="ins-sum">\${n.summary.replace(/</g, '&lt;')}</span>\` : '') + jump;
-  const btn = inspector.querySelector('[data-jump-panel]');
-  if (btn && n.panelId) {
+  const titleSpan = document.createElement('span');
+  titleSpan.className = 'ins-title';
+  const typeEl = document.createElement('strong');
+  typeEl.style.color = n.color;
+  typeEl.textContent = n.type;
+  titleSpan.append(typeEl, document.createTextNode(' · ' + n.title));
+  inspector.append(titleSpan);
+  if (n.summary) {
+    const sumEl = document.createElement('span');
+    sumEl.className = 'ins-sum';
+    sumEl.textContent = n.summary;
+    inspector.append(sumEl);
+  }
+  if (n.panelId) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'ct-pill jump-btn';
+    btn.setAttribute('data-jump-panel', '');
+    btn.textContent = 'Open ' + n.type + ' panel →';
     btn.addEventListener('click', () => lifecycle.focus(n.panelId, { select: n.id }), { signal: lifecycle.signal });
+    inspector.append(btn);
   }
 };
 

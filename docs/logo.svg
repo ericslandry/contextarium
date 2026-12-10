@@ -1,10 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" role="img" aria-label="Contextarium Planetarium Dome logo">
   <defs>
-    <radialGradient id="cx-bg" cx="46%" cy="40%" r="60%">
-      <stop offset="0%" stop-color="#111b2b"/>
-      <stop offset="68%" stop-color="#0a101b"/>
-      <stop offset="100%" stop-color="#080c15"/>
-    </radialGradient>
     <linearGradient id="cx-glass-lit" x1="0%" y1="0%" x2="100%" y2="100%">
       <stop offset="0%" stop-color="#96c0e2" stop-opacity="0.9"/>
       <stop offset="100%" stop-color="#5d89b2" stop-opacity="0.72"/>
@@ -45,9 +40,7 @@
     </clipPath>
   </defs>
 
-  <!-- Rounded dark app badge -->
-  <rect x="2" y="2" width="124" height="124" rx="28" fill="url(#cx-bg)" stroke="#2a384c" stroke-width="1.8"/>
-
+  <g transform="translate(64 64) scale(1.12) translate(-64 -64)">
   <!-- Brushed gold pedestal base (front cylindrical rim & top bezel) -->
   <path d="M 13 80 L 13 87 C 13 98, 36 105.5, 64 105.5 C 92 105.5, 115 98, 115 87 L 115 80 C 115 91.5, 92 98.5, 64 98.5 C 36 98.5, 13 91.5, 13 80 Z"
         fill="url(#cx-brass-body)" stroke="#d9b76a" stroke-width="1.6" stroke-linejoin="round"/>
@@ -119,4 +112,5 @@
         fill="none" stroke="#eef1ea" stroke-width="2.2" stroke-linecap="round"/>
   <path d="M 16 79 C 16 90, 37 96.5, 64 96.5 C 91 96.5, 112 90, 112 79"
         fill="none" stroke="#e9cf8b" stroke-width="1.6" stroke-linecap="round"/>
+  </g>
 </svg>

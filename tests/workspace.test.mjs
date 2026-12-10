@@ -12,7 +12,8 @@ import { observeForeground } from '../runtime/foreground.mjs';
 import { startWorkspaceServer } from '../runtime/server.mjs';
 import { exportStandaloneHtml } from '../runtime/export-html.mjs';
 import { createBackdrop, interpolateCamera, planFlight } from '../runtime/environment.mjs';
-import { apiRequest, assertLoopbackUrl, buildGitDiffCandidate, buildPrCandidate, ghApiGet, parsePrTarget, resolvePrTarget, watchPr } from '../runtime/push.mjs';
+import { createServer } from 'node:http';
+import { apiRequest, assertLoopbackUrl, buildGitDiffCandidate, buildPrCandidate, ghApiGet, parsePrCommandInput, parsePrTarget, resolvePrTarget, watchPr } from '../runtime/push.mjs';
 
 const card = (id, props = {}) => ({ id, title: id, x: 0, y: 0, width: 200, height: 120, html: '<h1>' + id + '</h1>', ...props });
 const document = (...compositions) => ({ format: 'contextarium-workspace', version: 1, compositions });
@@ -367,13 +368,54 @@ test('security hardening rejects non-loopback bridge URLs, invalid repo paths, a
   assert.throws(() => parsePrTarget('42', 'owner/repo?foo=bar'), /Invalid GitHub repository/);
   assert.throws(() => parsePrTarget('owner/..#42'), /Invalid GitHub repository/);
 
-  // Bridge rejects non-object JSON payloads and sets hardening headers on /api/export.html.
-  const workspace = new Workspace('sec', document(card('one')));
-  const server = await startWorkspaceServer({
-    workspace, activity: () => ({ text: 'Ready', kind: 'idle' }), onImport: () => {}, onPresentation: () => {},
+  // Reject CLI argument injection in PR command input.
+  assert.deepEqual(parsePrCommandInput('42 --repo acme/app --once').argv, ['42', '--repo', 'acme/app', '--once']);
+  assert.throws(() => parsePrCommandInput('42 --url http://127.0.0.1:9999'), /Unsupported PR option: --url/);
+  assert.throws(() => parsePrCommandInput('42 --token stolen'), /Unsupported PR option: --token/);
+  assert.throws(() => parsePrCommandInput('42 --cwd /etc'), /Unsupported PR option: --cwd/);
+
+  // apiRequest refuses HTTP redirects (redirect: 'error').
+  const redirectServer = createServer((_req, res) => {
+    res.writeHead(302, { Location: 'https://evil.example/steal' });
+    res.end();
   });
-  server.open('view');
+  await new Promise(resolve => redirectServer.listen(0, '127.0.0.1', resolve));
   try {
+    const port = redirectServer.address().port;
+    await assert.rejects(() => apiRequest(`http://127.0.0.1:${port}/api`, 'tok', 'workspace'));
+  } finally {
+    redirectServer.close();
+  }
+
+  // Bridge rejects non-object JSON payloads, sends offline CSP on live canvas and standalone exports,
+  // serializes concurrent captures, and avoids $-pattern expansion in titles.
+  let activeCaptures = 0;
+  let maxConcurrentCaptures = 0;
+  const workspace = new Workspace('sec', document(card('one', { title: "Price $& $' Test" })));
+  const server = await startWorkspaceServer({
+    workspace,
+    activity: () => ({ text: 'Ready', kind: 'idle' }),
+    onImport: () => {},
+    onPresentation: () => {},
+    captureView: async ({ width, height, format }) => {
+      activeCaptures++;
+      maxConcurrentCaptures = Math.max(maxConcurrentCaptures, activeCaptures);
+      await wait(40);
+      activeCaptures--;
+      return { format, mimeType: 'image/png', width, height, bytes: 4, dataBase64: 'AAAA', consoleErrors: [] };
+    },
+  });
+  const viewUrl = server.open('view');
+  try {
+    const liveHtmlRes = await fetch(viewUrl);
+    assert.equal(liveHtmlRes.status, 200);
+    const liveCsp = liveHtmlRes.headers.get('content-security-policy') || '';
+    assert.match(liveCsp, /default-src 'none'/);
+    assert.match(liveCsp, /connect-src 'self'/);
+    assert.match(liveCsp, /img-src 'self' data: blob:/);
+    assert.match(liveCsp, /object-src 'none'/);
+    assert.equal(liveHtmlRes.headers.get('referrer-policy'), 'no-referrer');
+
     const bridge = server.configureBridge(true);
     const badPayload = await fetch(bridge.url + '/commit', {
       method: 'POST',
@@ -389,6 +431,19 @@ test('security hardening rejects non-loopback bridge URLs, invalid repo paths, a
     assert.equal(exported.status, 200);
     assert.equal(exported.headers.get('x-content-type-options'), 'nosniff');
     assert.equal(exported.headers.get('referrer-policy'), 'no-referrer');
+    const exportedText = await exported.text();
+    assert.match(exportedText, /<meta http-equiv="Content-Security-Policy" content="[^"]*connect-src 'none'[^"]*">/);
+    assert.match(exportedText, /<meta name="referrer" content="no-referrer">/);
+    assert.match(exportedText, /<title>Price \$&amp; \$&#39; Test — Contextarium<\/title>/);
+
+    // Concurrent /api/capture requests are serialized (never launch overlapping browsers).
+    const [cap1, cap2] = await Promise.all([
+      apiRequest(bridge.url, bridge.token, 'capture', { format: 'png' }),
+      apiRequest(bridge.url, bridge.token, 'capture', { format: 'png' }),
+    ]);
+    assert.equal(cap1.mimeType, 'image/png');
+    assert.equal(cap2.mimeType, 'image/png');
+    assert.equal(maxConcurrentCaptures, 1, 'concurrent captures must be serialized');
   } finally {
     server.close();
   }

@@ -120,8 +120,10 @@ export async function captureCanvasView({
 
     await rpc('Runtime.enable');
     await rpc('Network.enable');
-    // Keep temporary capture views isolated from the user's live browser presentation state.
-    await rpc('Network.setBlockedURLs', { urls: [new URL('presentation', url).href] });
+    // Keep temporary capture views read-only and isolated from the user's live workspace and presentation state.
+    await rpc('Network.setBlockedURLs', {
+      urls: ['presentation', 'import', 'load-example', 'remove', 'demo'].map(route => new URL(route, url).href),
+    });
     await rpc('Emulation.setDeviceMetricsOverride', {
       width: boundedWidth, height: boundedHeight, deviceScaleFactor: 1, mobile: false,
     });
@@ -130,9 +132,10 @@ export async function captureCanvasView({
     });
     await rpc('Page.navigate', { url });
 
-    if (expectedCount > 0) {
+    const safeExpectedCount = Math.max(0, Math.floor(Number(expectedCount) || 0));
+    if (safeExpectedCount > 0) {
       await pollUntil(
-        () => evaluate(`document.querySelectorAll('#world .composition').length >= ${expectedCount}`),
+        () => evaluate(`document.querySelectorAll('#world .composition').length >= ${safeExpectedCount}`),
         'workspace compositions to mount',
         timeoutMs,
       );
