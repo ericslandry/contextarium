@@ -19,6 +19,69 @@ function isEntrypoint(metaUrl) {
   }
 }
 
+const SKILL_TARGET_DIRS = {
+  codex: () => [join(homedir(), '.agents', 'skills')],
+  gemini: () => [join(homedir(), '.agents', 'skills')],
+  claude: () => [join(homedir(), '.claude', 'skills')],
+  all: () => [join(homedir(), '.agents', 'skills'), join(homedir(), '.claude', 'skills')],
+};
+
+function listBundledSkillNames() {
+  const skillsSrc = join(packageRoot, '.agents', 'skills');
+  if (!existsSync(skillsSrc)) return [];
+  const names = [];
+  for (const entry of readdirSync(skillsSrc, { withFileTypes: true })) {
+    if (entry.isDirectory() && existsSync(join(skillsSrc, entry.name, 'SKILL.md'))) {
+      names.push(entry.name);
+    }
+  }
+  return names.sort();
+}
+
+export function installCliSkills({
+  target = 'all',
+  dir = null,
+  uninstall = false,
+} = {}) {
+  const skillsSrc = join(packageRoot, '.agents', 'skills');
+  const bundledSkills = listBundledSkillNames();
+  let dirs;
+  if (dir) {
+    dirs = [resolve(dir)];
+  } else {
+    const key = String(target || 'all').toLowerCase();
+    if (!Object.hasOwn(SKILL_TARGET_DIRS, key)) {
+      throw new Error(`Unknown skills target "${target}". Expected codex, claude, gemini, all, or --dir <path>.`);
+    }
+    dirs = SKILL_TARGET_DIRS[key]();
+  }
+  const uniqueDirs = [...new Set(dirs.map(d => resolve(d)))];
+
+  if (uninstall) {
+    const removed = [];
+    for (const destRoot of uniqueDirs) {
+      for (const name of bundledSkills) {
+        const destSkill = join(destRoot, name);
+        if (existsSync(destSkill)) {
+          rmSync(destSkill, { recursive: true, force: true });
+          removed.push(destSkill);
+        }
+      }
+    }
+    return { action: 'uninstalled', dirs: uniqueDirs, skills: bundledSkills, removed };
+  }
+
+  for (const destRoot of uniqueDirs) {
+    mkdirSync(destRoot, { recursive: true });
+    for (const name of bundledSkills) {
+      const destSkill = join(destRoot, name);
+      rmSync(destSkill, { recursive: true, force: true });
+      cpSync(join(skillsSrc, name), destSkill, { recursive: true });
+    }
+  }
+  return { action: 'installed', dirs: uniqueDirs, skills: bundledSkills };
+}
+
 export function installAgyPlugin({
   pluginDir = join(homedir(), '.gemini', 'config', 'plugins', 'contextarium'),
   local = false,
@@ -86,6 +149,26 @@ function main() {
     console.log(pkg.version);
     return;
   }
+  if (first === 'setup-skills') {
+    let target = null;
+    let dir = null;
+    let uninstall = false;
+    for (let i = 1; i < args.length; i++) {
+      if (args[i] === '--dir' && i + 1 < args.length) dir = args[++i];
+      else if (args[i] === '--uninstall' || args[i] === '--remove') uninstall = true;
+      else if (!args[i].startsWith('-') && !target) target = args[i];
+    }
+    const res = installCliSkills({ target: target || 'all', dir, uninstall });
+    if (res.action === 'uninstalled') {
+      console.log(`Removed ${res.removed.length} Contextarium skill folder(s) from ${res.dirs.join(', ')}`);
+    } else {
+      console.log(`Installed ${res.skills.length} Contextarium skills into:`);
+      for (const d of res.dirs) console.log(`  ${d}`);
+      console.log(`  Skills: ${res.skills.join(', ')}`);
+      console.log('Restart your CLI session to load the skills (Codex: $cx-brief or /skills · Claude Code: /cx-brief · Gemini CLI: /skills list).');
+    }
+    return;
+  }
   if (first === 'setup-agy') {
     let pluginDir;
     let local = false;
@@ -104,9 +187,11 @@ function main() {
     console.log(`Contextarium CLI & MCP Server
 
 Usage:
-  npx -y contextarium                 Start the zero-dependency stdio MCP server
-  npx -y contextarium setup-agy       Install MCP server + /cx* skills for agy CLI & Antigravity
-  npx -y contextarium mcp             Start the zero-dependency stdio MCP server
+  npx -y contextarium                                  Start the zero-dependency stdio MCP server
+  npx -y contextarium setup-skills [codex|claude|gemini|all] [--dir <path>] [--uninstall]
+                                                       Install/remove the 7 cx* skills for Codex, Claude Code, and Gemini CLI
+  npx -y contextarium setup-agy                        Install full Antigravity plugin (MCP server + /cx* skills + logo)
+  npx -y contextarium mcp                              Start the zero-dependency stdio MCP server
   npx -y contextarium pr [num|--once] Watch a GitHub PR live (0 AI calls)
   npx -y contextarium diff [ref]      Map a local git diff onto the canvas
   npx -y contextarium bridge <subcmd> Manage/run persistent .bridge.json watchers

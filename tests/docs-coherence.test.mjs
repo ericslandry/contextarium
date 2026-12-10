@@ -71,9 +71,12 @@ async function listTrackedMarkdownFiles() {
     join(repoRoot, 'vscode', 'README.openvsx.md'),
     join(repoRoot, 'runtime', 'AUTHORING.md'),
   ];
-  for (const entry of await readdir(join(repoRoot, 'docs'), { withFileTypes: true })) {
-    if (entry.isFile() && entry.name.endsWith('.md')) {
-      files.push(join(repoRoot, 'docs', entry.name));
+  for (const docDir of [join(repoRoot, 'docs'), join(repoRoot, 'docs', 'tools')]) {
+    if (!existsSync(docDir)) continue;
+    for (const entry of await readdir(docDir, { withFileTypes: true })) {
+      if (entry.isFile() && entry.name.endsWith('.md')) {
+        files.push(join(docDir, entry.name));
+      }
     }
   }
   for (const skillRoot of [join(repoRoot, 'skills'), join(repoRoot, '.agents', 'skills')]) {
@@ -123,22 +126,22 @@ test('markdown links and heading anchors resolve cleanly without pointing to del
 });
 
 test('skill, command, and MCP tool catalogs stay in parity with docs', async () => {
-  const copilotDoc = await readFile(join(repoRoot, 'docs', 'COPILOT-PLUGIN.md'), 'utf8');
+  const copilotDoc = await readFile(join(repoRoot, 'docs', 'tools', 'copilot-app.md'), 'utf8');
   const copilotSkills = (await readdir(join(repoRoot, 'skills'), { withFileTypes: true }))
     .filter(e => e.isDirectory() && existsSync(join(repoRoot, 'skills', e.name, 'SKILL.md')))
     .map(e => e.name)
     .sort();
   for (const skill of copilotSkills) {
-    assert.ok(copilotDoc.includes(`/${skill}`), `docs/COPILOT-PLUGIN.md missing skill /${skill}`);
+    assert.ok(copilotDoc.includes(`/${skill}`), `docs/tools/copilot-app.md missing skill /${skill}`);
   }
 
-  const agyDoc = await readFile(join(repoRoot, 'docs', 'ANTIGRAVITY.md'), 'utf8');
+  const agyDoc = await readFile(join(repoRoot, 'docs', 'tools', 'antigravity.md'), 'utf8');
   const agySkills = (await readdir(join(repoRoot, '.agents', 'skills'), { withFileTypes: true }))
     .filter(e => e.isDirectory() && existsSync(join(repoRoot, '.agents', 'skills', e.name, 'SKILL.md')))
     .map(e => e.name)
     .sort();
   for (const skill of agySkills) {
-    assert.ok(agyDoc.includes(`/${skill}`), `docs/ANTIGRAVITY.md missing skill /${skill}`);
+    assert.ok(agyDoc.includes(`/${skill}`), `docs/tools/antigravity.md missing skill /${skill}`);
   }
 
   const mcpDoc = await readFile(join(repoRoot, 'docs', 'MCP.md'), 'utf8');
@@ -147,19 +150,26 @@ test('skill, command, and MCP tool catalogs stay in parity with docs', async () 
   }
 
   const vsManifest = JSON.parse(await readFile(join(repoRoot, 'vscode', 'package.json'), 'utf8'));
+  const vsGuide = await readFile(join(repoRoot, 'docs', 'tools', 'vscode.md'), 'utf8');
   const vsReadme = await readFile(join(repoRoot, 'vscode', 'README.md'), 'utf8');
   const vsOpenVsxReadme = await readFile(join(repoRoot, 'vscode', 'README.openvsx.md'), 'utf8');
 
   const chatCommands = vsManifest.contributes.chatParticipants[0].commands.map(c => c.name);
   for (const cmd of chatCommands) {
-    assert.ok(vsReadme.includes(`/${cmd}`), `vscode/README.md missing @contextarium /${cmd}`);
+    assert.ok(vsGuide.includes(`/${cmd}`), `docs/tools/vscode.md missing @contextarium /${cmd}`);
   }
   const paletteTitles = new Set(vsManifest.contributes.commands.map(c => c.title));
+  const toolDocs = [];
+  for (const entry of await readdir(join(repoRoot, 'docs', 'tools'), { withFileTypes: true })) {
+    if (entry.isFile() && entry.name.endsWith('.md')) {
+      toolDocs.push([`docs/tools/${entry.name}`, await readFile(join(repoRoot, 'docs', 'tools', entry.name), 'utf8')]);
+    }
+  }
   for (const [label, doc] of [
     ['vscode/README.md', vsReadme],
     ['vscode/README.openvsx.md', vsOpenVsxReadme],
-    ['docs/ANTIGRAVITY.md', agyDoc],
     ['docs/MCP.md', mcpDoc],
+    ...toolDocs,
   ]) {
     for (const match of doc.matchAll(/`(Contextarium: [^`]+)`/g)) {
       assert.ok(paletteTitles.has(match[1]), `${label} references unknown Command Palette command "${match[1]}"`);
@@ -200,13 +210,15 @@ test('runtime defaults, walkthroughs, and docs remain host-isolated and free of 
     }
   }
 
+  const toolGuideFiles = (await readdir(join(repoRoot, 'docs', 'tools'), { withFileTypes: true }))
+    .filter(e => e.isFile() && e.name.endsWith('.md'))
+    .map(e => join(repoRoot, 'docs', 'tools', e.name));
   const noEmdashFiles = [
     join(repoRoot, 'README.md'),
-    join(repoRoot, 'docs', 'ANTIGRAVITY.md'),
     join(repoRoot, 'docs', 'MCP.md'),
-    join(repoRoot, 'docs', 'COPILOT-PLUGIN.md'),
     join(repoRoot, 'docs', 'CLI.md'),
     join(repoRoot, 'docs', 'ADVANCED.md'),
+    ...toolGuideFiles,
     join(repoRoot, 'vscode', 'README.md'),
     join(repoRoot, 'vscode', 'README.openvsx.md'),
     join(repoRoot, 'docs', 'examples', 'index.html'),

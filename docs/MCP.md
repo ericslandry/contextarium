@@ -1,38 +1,43 @@
-# Contextarium for Cursor, Windsurf & VSCodium (Open VSX + MCP)
+# Contextarium MCP Reference
 
-Pair the Open VSX Canvas extension with Contextarium's zero-dependency stdio MCP server inside **Cursor**, **Windsurf**, and **VSCodium**.
+Contextarium ships as a zero-dependency npm package (`contextarium`) with a built-in stdio MCP server.
 
-> **Using Antigravity?** Follow the dedicated [Antigravity Guide](ANTIGRAVITY.md) for one-click MCP and `/cx*` skill setup.
-> **Using terminal-only CLI agents?** See the [CLI Guide](CLI.md).
+- When an IDE canvas has its loopback bridge enabled (`~/.contextarium/active-bridge.json`), MCP tool calls stream straight into that IDE tab.
+- Otherwise, the MCP server launches a local `127.0.0.1` browser canvas automatically and returns its `canvasUrl`.
 
-## Step 1: Explore with zero AI
+## Tool-specific setup guides
 
-1. Install **[Contextarium Canvas](https://open-vsx.org/extension/ericslandry/contextarium)** (`ericslandry.contextarium`) from the Open VSX Registry in your IDE's Extensions panel (or explore the [live browser examples](examples/) directly with no install).
-2. Open the Command Palette (`Ctrl+Shift+P` / `Cmd+Shift+P`) and run **`Contextarium: Open Example Canvas`** (or **`Contextarium: Open Canvas`** and click **Load example canvas**).
-3. Pan by dragging, zoom with the scroll wheel or `+`/`-`, press `/` or `Ctrl+K` (`Cmd+K`) to quick-jump, and click **`▶`** to play through Story Beats.
+Follow the dedicated guide for your IDE or CLI:
 
-## Step 2: Run your first prompt
+- **IDEs & Desktop Apps:** [Antigravity](tools/antigravity.md) · [Cursor](tools/cursor.md) · [Windsurf](tools/windsurf.md) · [VSCodium](tools/vscodium.md) · [Visual Studio Code](tools/vscode.md) · [GitHub Copilot App](tools/copilot-app.md)
+- **CLI Agents:** [Codex CLI](tools/codex.md) · [Claude Code](tools/claude-code.md) · [Gemini CLI](tools/gemini-cli.md) · [Copilot CLI](tools/copilot-cli.md) · [Antigravity CLI (`agy`)](tools/agy.md)
 
-1. **Enable the loopback bridge** so your IDE's MCP client streams panels straight into your open Contextarium tab (the bridge is off by default):
-   - Run **`Contextarium: Open Canvas`**, then run **`Contextarium: Toggle Loopback Bridge`** in the Command Palette (or set `contextarium.autoEnableBridge` to `true` in Settings so it activates automatically whenever the canvas opens).
-   - *(If you forget to turn the bridge on, MCP calls fall back to launching a separate `127.0.0.1` browser window instead of updating your IDE tab.)*
-2. **Add Contextarium to your IDE's MCP configuration:**
-   ```json
-   {
-     "mcpServers": {
-       "contextarium": {
-         "command": "npx",
-         "args": ["-y", "contextarium"]
-       }
-     }
-   }
-   ```
-3. **Ask your assistant to draw your first board** in chat:
-   > *"Use Contextarium to map how OAuth PKCE works as a 4-stop Story Beat walkthrough."*
+## Generic MCP client setup
 
-## Step 3: Go further
+For any other MCP-capable client, add Contextarium to its `mcpServers` JSON config:
 
-Your MCP client gets these 6 tools from `contextarium`:
+```json
+{
+  "mcpServers": {
+    "contextarium": {
+      "command": "npx",
+      "args": ["-y", "contextarium"]
+    }
+  }
+}
+```
+
+*(Running from a local checkout instead of npm? Use `"command": "node"` with `"args": ["/absolute/path/to/contextarium/runtime/mcp.mjs"]`.)*
+
+If your client supports `SKILL.md` agent skills, install Contextarium's 7 bundled `cx*` skills into any directory with:
+
+```sh
+npx -y contextarium setup-skills --dir /path/to/skills
+```
+
+## Exposed MCP tools
+
+Every MCP client gets these 6 tools from `contextarium`:
 
 | Tool | What it does |
 | :--- | :--- |
@@ -43,11 +48,8 @@ Your MCP client gets these 6 tools from `contextarium`:
 | `manage_boards` | Lists, saves, loads, or deletes named board snapshots under `~/.contextarium/boards/` with zero AI calls. |
 | `sync_pr` | Syncs the current branch's GitHub PR (or a target PR number/URL) via `gh` with zero AI calls. |
 
-- Ready for live PR watching, persistent `.bridge.json` CLI watchers, named boards, keyboard shortcuts, and neural-narrated HTML export (`runtime/narrate.py`)? See [Advanced Features](ADVANCED.md).
-- Want more sample boards to explore or import? Visit the [Examples Gallery](examples/).
-
 ## Security & Trust Model
 
-- All traffic stays on `127.0.0.1` with strict `Host` (`421`) and `Origin` (`403`) checks.
-- The IDE loopback bridge is off by default and requires a per-session 256-bit bearer token stored with owner-only permissions (`0600`).
+- All traffic stays on `127.0.0.1` with strict `Host` (`421`) and `Origin` (`403`) checks and a strict offline Content-Security-Policy (`connect-src 'self'`, no remote scripts or iframes).
+- The IDE loopback bridge is off by default and requires a per-session 256-bit bearer token stored with owner-only permissions (`0600` in `~/.contextarium/active-bridge.json`).
 - Rendered canvas panels never receive IDE APIs, agent credentials, or native command dispatch.

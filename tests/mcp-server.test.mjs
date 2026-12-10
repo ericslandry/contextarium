@@ -185,3 +185,32 @@ test('contextarium setup-agy installs plugin manifest, npx MCP config, logo, and
     await rm(dir, { recursive: true, force: true }).catch(() => {});
   }
 });
+
+test('contextarium setup-skills installs and uninstalls bundled cx* skills without disturbing user skills', async () => {
+  const { installCliSkills } = await import('../bin/contextarium.mjs');
+  const { existsSync } = await import('node:fs');
+  const { mkdir, writeFile } = await import('node:fs/promises');
+  const dir = await mkdtemp(join(tmpdir(), 'contextarium-setup-skills-'));
+  try {
+    const customUserSkill = join(dir, 'my-custom-skill');
+    await mkdir(customUserSkill, { recursive: true });
+    await writeFile(join(customUserSkill, 'SKILL.md'), '---\nname: my-custom-skill\ndescription: keep me\n---\n', 'utf8');
+
+    const installed = installCliSkills({ dir });
+    assert.equal(installed.action, 'installed');
+    assert.equal(installed.skills.length, 7);
+    assert.ok(installed.skills.includes('cx') && installed.skills.includes('cx-brief') && installed.skills.includes('cx-pr'));
+    assert.ok(existsSync(join(dir, 'cx-brief', 'SKILL.md')));
+    assert.ok(existsSync(join(customUserSkill, 'SKILL.md')), 'unrelated user skill must be preserved on install');
+
+    const removed = installCliSkills({ dir, uninstall: true });
+    assert.equal(removed.action, 'uninstalled');
+    assert.equal(removed.removed.length, 7);
+    assert.equal(existsSync(join(dir, 'cx-brief', 'SKILL.md')), false);
+    assert.ok(existsSync(join(customUserSkill, 'SKILL.md')), 'unrelated user skill must be preserved on uninstall');
+
+    assert.throws(() => installCliSkills({ target: 'unknown-cli' }), /Unknown skills target/);
+  } finally {
+    await rm(dir, { recursive: true, force: true }).catch(() => {});
+  }
+});

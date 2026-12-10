@@ -24,7 +24,7 @@ For shipped capabilities and recent releases, see [CHANGELOG.md](../CHANGELOG.md
 ## Phase 4: Copy & Expectation Polish
 
 - **Clarify explicit-request vs. automatic updates in `docs/examples/about-contextarium.json` (and re-narrate `.html`):** Tighten phrasing in Panels 2–4 and Beats 4–7 (e.g., *"Evolves as You Talk"*, *"As you keep talking, follow-up turns..."*, *"Background updates invite you politely..."*) so new users clearly expect explicit agent prompts/commands to update the canvas by default rather than passive background chat monitoring.
-- **Clarify automatic mode defaults in docs:** Note in `docs/COPILOT-PLUGIN.md` that automatic mode (`smart` / `always` / `off`) defaults to `off`, and tighten *"automatic curation updates"* / *"automatic composer pruning"* wording in `docs/COPILOT-PLUGIN.md` and `docs/ADVANCED.md` so it accurately reflects composer updates across all hosts.
+- **Clarify automatic mode defaults in docs:** Note in `docs/tools/copilot-app.md` that automatic mode (`smart` / `always` / `off`) defaults to `off`, and tighten *"automatic curation updates"* / *"automatic composer pruning"* wording in `docs/tools/copilot-app.md` and `docs/ADVANCED.md` so it accurately reflects composer updates across all hosts.
 
 ## Phase 5: Live PR & Workflow Rethinking
 

@@ -134,10 +134,13 @@ test('VS Code extension.cjs exposes Marketplace metadata, 4 Language Model Tools
   const vscodeIgnore = await readFile(new URL('../vscode/.vscodeignore', import.meta.url), 'utf8');
   const publishWorkflow = await readFile(new URL('../.github/workflows/publish-vscode.yml', import.meta.url), 'utf8');
   assert.match(vscodeReadme, /## Step 1: Explore with zero AI/);
-  assert.match(vscodeReadme, /### Copilot Chat Commands \(`@contextarium`\)/);
+  assert.match(vscodeReadme, /docs\/tools\/vscode\.md/);
   assert.match(vscodeReadme, /open-vsx\.org\/extension\/ericslandry\/contextarium/);
   assert.doesNotMatch(vscodeReadme, /Antigravity IDE/);
-  assert.match(openvsxReadme, /### Option A: Antigravity IDE \(one-click setup\)/);
+  assert.match(openvsxReadme, /docs\/tools\/antigravity\.md/);
+  assert.match(openvsxReadme, /docs\/tools\/cursor\.md/);
+  assert.match(openvsxReadme, /docs\/tools\/windsurf\.md/);
+  assert.match(openvsxReadme, /docs\/tools\/vscodium\.md/);
   assert.match(openvsxReadme, /marketplace\.visualstudio\.com\/items\?itemName=ericslandry\.contextarium/);
   assert.doesNotMatch(openvsxReadme, /Copilot Chat Commands/);
   assert.match(vscodeIgnore, /^README\.openvsx\.md$/m);

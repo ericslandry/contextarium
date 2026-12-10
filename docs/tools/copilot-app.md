@@ -2,6 +2,8 @@
 
 Contextarium (`contextarium@contextarium`) bundles the spatial canvas runtime and `/cx*` skills directly in the plugin package, so the [GitHub Copilot app](https://github.com/github/app) ([docs](https://docs.github.com/en/copilot/how-tos/github-copilot-app)) loads everything with no separate checkout or build.
 
+> **Using GitHub Copilot CLI in the terminal?** See the [GitHub Copilot CLI Guide](copilot-cli.md).
+
 ## Step 1: Explore with zero AI
 
 The optional shortcuts below use GitHub's official `github.com/copilot/app/launch` links and only pre-fill the form or chat draft; nothing installs or runs until you confirm.
@@ -10,9 +12,7 @@ The optional shortcuts below use GitHub's official `github.com/copilot/app/launc
    - Or [pre-fill it in the GitHub Copilot app ↗](https://github.com/copilot/app/launch?open=ghapp%3A%2F%2Fplugins%2Fmarketplace%2Fadd%3Fsource%3Dericslandry%252Fcontextarium)
 2. Install **contextarium** from the marketplace, or click **Update** on an existing install.
    - Or [open the install prompt ↗](https://github.com/copilot/app/launch?open=ghapp%3A%2F%2Fplugins%2Finstall%3Fsource%3Dcontextarium%2540contextarium)
-3. Open the canvas and click **Load example canvas** on the empty board (or try the [live browser examples](examples/) first with no install) to practice panning, zooming, quick-jump (`/` or `Ctrl+K`), and Story Beats (`▶`).
-
-*(Prefer installing from Copilot CLI? Run `copilot plugin marketplace add ericslandry/contextarium` then `copilot plugin install contextarium@contextarium`.)*
+3. Open the canvas and click **Load example canvas** on the empty board (or try the [live browser examples](../examples/) first with no install) to practice panning, zooming, quick-jump (`/` or `Ctrl+K`), and Story Beats (`▶`).
 
 ## Step 2: Run your first prompt
 
@@ -29,7 +29,7 @@ Open a fresh Copilot session and run a `/cx*` command (fuzzy-matched when you ty
 Contextarium bundles 8 slash skills in the GitHub Copilot app:
 
 - **`/cx`** `<request>`: Plain-English catch-all: visualize a topic, tidy, clear, control the camera, or toggle automatic mode (`smart` / `always` / `off`). Bare `/cx` inspects the canvas.
-- **`/cx-brief`** `<topic>`: Build a 4–5 stop guided Story Beat walkthrough ready for `▶ Play` film mode.
+- **`/cx-brief`** `<topic>`: Build a 4-5 stop guided Story Beat walkthrough ready for `▶ Play` film mode.
 - **`/cx-lab`** `<question>`: Build an interactive simulation panel with sliders, controls, and live readouts.
 - **`/cx-compare`** `<A> vs <B>`: Build a side-by-side spatial contrast with clickable links highlighting tensions and trade-offs.
 - **`/cx-pr`** `[number|url] [--once|--interval <s>]`: Sync and watch a GitHub PR live via `gh` with zero LLM calls and ETag (`304`) caching.
@@ -44,13 +44,4 @@ Contextarium bundles 8 slash skills in the GitHub Copilot app:
 - **Saving & exporting:** From the canvas **`⋯`** menu, use **Export JSON** / **Import workspace…** (imports prompt for confirmation because workspace files contain executable HTML/CSS/JS) or **Export playable HTML…** (Silent or Browser voice).
 - **Failures & diagnostics:** The canvas activity indicator shows any error returned by Copilot while preserving the current workspace, and `inspect_workspace` / `capture_canvas` report render diagnostics.
 
-See [Advanced Features](ADVANCED.md) for background model selection, named boards (`~/.contextarium/boards/`), persistent `.bridge.json` watchers, and neural MP3 narration details, or browse the [Examples Gallery](examples/).
-
-## Manage with Copilot CLI
-
-```sh
-copilot plugin marketplace add ericslandry/contextarium
-copilot plugin marketplace update contextarium
-copilot plugin install contextarium@contextarium
-copilot plugin update contextarium@contextarium
-```
+See [Advanced Features](../ADVANCED.md) for background model selection, named boards (`~/.contextarium/boards/`), persistent `.bridge.json` watchers, and neural MP3 narration details, or browse the [Examples Gallery](../examples/).

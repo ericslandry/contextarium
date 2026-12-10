@@ -34,11 +34,9 @@ Contextarium connects to your AI assistant over MCP or a native plugin and rende
 
 Pick the guide for the tool you already use. Each one starts with an offline sample board so you can get comfortable navigating before running your first prompt:
 
-- [**GitHub Copilot app**](docs/COPILOT-PLUGIN.md): native Canvas plugin
-- [**Visual Studio Code**](vscode/README.md): beside GitHub Copilot Chat
-- [**Antigravity**](docs/ANTIGRAVITY.md): IDE, App, and `agy` CLI
-- [**Cursor, Windsurf & VSCodium**](docs/MCP.md): editor extension and MCP
-- [**Terminal & CLI agents**](docs/CLI.md): Claude Code, Codex, Gemini CLI, Copilot CLI, and scripts (`npx -y contextarium`, Node 20+)
+- **IDEs & Desktop Apps:** [GitHub Copilot app](docs/tools/copilot-app.md) · [Visual Studio Code](docs/tools/vscode.md) · [Antigravity](docs/tools/antigravity.md) · [Cursor](docs/tools/cursor.md) · [Windsurf](docs/tools/windsurf.md) · [VSCodium](docs/tools/vscodium.md)
+- **CLI Agents:** [Codex CLI](docs/tools/codex.md) · [Claude Code](docs/tools/claude-code.md) · [Gemini CLI](docs/tools/gemini-cli.md) · [Copilot CLI](docs/tools/copilot-cli.md) · [Antigravity CLI (`agy`)](docs/tools/agy.md) · [All CLI & scripts](docs/CLI.md)
+- **Other MCP clients:** [MCP Reference](docs/MCP.md) (`npx -y contextarium`, Node 20+)
 
 ## Learn more
 

@@ -2,6 +2,11 @@
 
 All notable changes to Contextarium (both the GitHub Copilot app plugin and the Visual Studio Code extension) are documented here. Each `v*` release automatically publishes its matching section to [GitHub Releases](https://github.com/ericslandry/contextarium/releases).
 
+## 0.5.51
+
+- **One-command CLI skills installer (`npx -y contextarium setup-skills`):** Added `setup-skills [codex|claude|gemini|all] [--dir <path>] [--uninstall]` in `bin/contextarium.mjs` so OpenAI Codex CLI (`~/.agents/skills/`), Claude Code (`~/.claude/skills/`), and Google Gemini CLI (`~/.agents/skills/`) can install or cleanly remove Contextarium's 7 bundled `cx*` skills without touching unrelated user skills.
+- **Dedicated per-tool guides (`docs/tools/`) & leaner extension listings (`vscode/README.md`, `vscode/README.openvsx.md`):** Split overloaded CLI and IDE docs into focused single-tool guides (`vscode.md`, `antigravity.md`, `cursor.md`, `windsurf.md`, `vscodium.md`, `copilot-app.md`, `codex.md`, `claude-code.md`, `gemini-cli.md`, `copilot-cli.md`, `agy.md`), turned `docs/CLI.md` into a concise CLI index and `docs/MCP.md` into the shared MCP tool reference, and streamlined the VS Marketplace and Open VSX READMEs to link directly to each tool's guide.
+
 ## 0.5.50
 
 - **End-to-end security hardening across loopback bridge, Webview CSP, MCP server, and standalone HTML exports:**
