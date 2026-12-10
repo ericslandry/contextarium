@@ -33,7 +33,7 @@ await cp(
   join(bundledDir, 'logo.svg'),
 );
 await cp(
-  join(repoRoot, 'examples', 'about-contextarium.json'),
+  join(repoRoot, 'docs', 'examples', 'about-contextarium.json'),
   join(bundledDir, 'examples', 'about-contextarium.json'),
 );
 await cp(join(repoRoot, 'LICENSE'), stagedLicense);

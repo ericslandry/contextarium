@@ -280,13 +280,13 @@
     "walkthroughs": [
       {
         "id": "contextarium.gettingStarted",
-        "title": "Get Started with Contextarium Canvas",
-        "description": "Add a zoomable spatial canvas beside your AI chat so explanations and diagrams stay in sight.",
+        "title": "Get Started with Contextarium (VS Code + Copilot Chat)",
+        "description": "Add a zoomable spatial canvas beside Copilot Chat so explanations and diagrams stay in sight.",
         "steps": [
           {
             "id": "contextarium.walkthrough.example",
-            "title": "Explore the interactive self-explainer",
-            "description": "Open the built-in Contextarium self-explainer beside your editor to try semantic zoom, linked brushing, and Story Beats.\n[Open Example Canvas](command:contextarium.openExample)",
+            "title": "Explore the interactive example canvas (zero AI)",
+            "description": "Open the built-in Contextarium self-explainer beside your editor to try pan, zoom, quick-jump (`/` or `Ctrl+K`), and Story Beats (`▶`).\n[Open Example Canvas](command:contextarium.openExample)",
             "media": {
               "image": "icon.png",
               "altText": "Contextarium Canvas emblem"
@@ -297,17 +297,57 @@
           },
           {
             "id": "contextarium.walkthrough.chat",
-            "title": "Drive the canvas from Chat or MCP",
-            "description": "In Antigravity IDE/App/CLI, run one-click setup to install the bundled MCP server and /cx* skills and auto-enable the bridge. In VS Code Copilot Chat, type `@contextarium /brief how OAuth PKCE works`.\n[Setup Antigravity (MCP & /cx* Skills)](command:contextarium.setupAntigravity)\n[Toggle Loopback Bridge](command:contextarium.toggleBridge)",
+            "title": "Run your first Copilot Chat prompt",
+            "description": "Open Copilot Chat and type `@contextarium /brief how OAuth PKCE works`, or reference `#contextariumCommit` in Agent Mode to compose panels beside your editor.",
             "media": {
               "image": "icon.png",
-              "altText": "Contextarium Chat & MCP"
+              "altText": "Contextarium Copilot Chat"
             }
           },
           {
             "id": "contextarium.walkthrough.canvas",
             "title": "Reopen anytime with automatic workspace persistence",
             "description": "Your panels, links, and Story Beats save automatically per workspace. Reopen the canvas anytime without losing your map.\n[Open Canvas](command:contextarium.openCanvas)",
+            "media": {
+              "image": "icon.png",
+              "altText": "Contextarium persistent workspace"
+            },
+            "completionEvents": [
+              "onCommand:contextarium.openCanvas"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "contextarium.gettingStartedMcp",
+        "title": "Get Started with Contextarium (Antigravity & MCP IDEs)",
+        "description": "Connect Antigravity, Cursor, Windsurf, or VSCodium to a live Contextarium canvas over MCP.",
+        "steps": [
+          {
+            "id": "contextarium.walkthrough.mcpExample",
+            "title": "Explore the interactive example canvas (zero AI)",
+            "description": "Open the built-in Contextarium self-explainer beside your editor to try pan, zoom, quick-jump (`/` or `Ctrl+K`), and Story Beats (`▶`).\n[Open Example Canvas](command:contextarium.openExample)",
+            "media": {
+              "image": "icon.png",
+              "altText": "Contextarium Canvas emblem"
+            },
+            "completionEvents": [
+              "onCommand:contextarium.openExample"
+            ]
+          },
+          {
+            "id": "contextarium.walkthrough.mcpConnect",
+            "title": "Connect your IDE over MCP",
+            "description": "In **Antigravity**, run one-click setup to install the MCP server and `/cx*` skills and enable the loopback bridge (reload the window if tools do not appear right away). In **Cursor, Windsurf, or VSCodium**, toggle the loopback bridge on and register `npx -y contextarium` in your MCP config.\n[Setup Antigravity (MCP & /cx* Skills)](command:contextarium.setupAntigravity)\n[Toggle Loopback Bridge](command:contextarium.toggleBridge)",
+            "media": {
+              "image": "icon.png",
+              "altText": "Contextarium MCP connection"
+            }
+          },
+          {
+            "id": "contextarium.walkthrough.mcpCanvas",
+            "title": "Open your canvas and run your first prompt",
+            "description": "Open the canvas (`Open Canvas`) and ask your assistant to visualize a topic (for example, `/cx-brief how OAuth PKCE works` in Antigravity). Your board saves automatically per workspace.\n[Open Canvas](command:contextarium.openCanvas)",
             "media": {
               "image": "icon.png",
               "altText": "Contextarium persistent workspace"

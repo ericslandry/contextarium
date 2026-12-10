@@ -1,12 +1,12 @@
 # Contextarium architecture
 
-Contextarium is a native **GitHub Copilot Canvas** plugin that pairs a chat session with an infinite, zoomable HTML/CSS/SVG/JS workspace. The conversation drives understanding; the canvas holds durable spatial artifacts (architecture maps, guided walkthroughs, interactive labs, comparisons, and live external feeds) while the human keeps full control of the camera. The spatial canvas UX was inspired by Intuition Machine's [Who Holds the Loop](https://intuitionmachine.com/explainers/Who%20Holds%20the%20Loop/index.html).
+Contextarium is a native **GitHub Copilot Canvas** plugin (`contextarium@contextarium`) whose shared workspace engine and spatial renderer also run inside **Visual Studio Code** (`ericslandry.contextarium`), **Open VSX IDEs** (Antigravity, Cursor, Windsurf, VSCodium), and any **MCP-capable CLI agent**. The conversation drives understanding; the canvas holds durable spatial artifacts (architecture maps, guided walkthroughs, interactive labs, comparisons, and live external feeds) while the human keeps full control of the camera. The spatial canvas UX was inspired by Intuition Machine's [Who Holds the Loop](https://intuitionmachine.com/explainers/Who%20Holds%20the%20Loop/index.html).
 
 ## System overview
 
 ```mermaid
 flowchart TB
-    F["Copilot conversation & /cx* skills"]
+    F["Chat session, /cx* skills & MCP clients"]
     E["Native extension & coordinator"]
     W["Dynamic Workflow composer"]
     B["Opt-in loopback /api bridge (push.mjs, CLI watchers)"]
@@ -50,6 +50,7 @@ flowchart TB
 - **Lifecycle hygiene & linked brushing:** Panel scripts execute with `(root, lifecycle)` where `lifecycle` provides an `AbortSignal` (`signal`), `onCleanup(fn)`, `focus(id, { select })`, and a workspace-scoped event/selection bus (`emit`, `on`, `select`, `selection`) that works identically in live sessions and offline exported HTML. Removing or replacing a panel runs cleanup and unsubscribes bus listeners deterministically.
 - **Semantic zoom (`data-lod`):** The renderer updates `data-lod="far|mid|near"` on each panel from its projected screen scale (with hysteresis), letting panels crossfade overview vs. detail via built-in `.ct-lod-stack` (`.ct-lod-far` / `.ct-lod-detail`) and semantic theme aliases (`--ct-bg`, `--ct-surface`, `--ct-fg`, `--ct-fg-muted`, `--ct-border`, `--ct-accent`, `.ct-panel`, `.ct-plate`).
 - **Passive render diagnostics & human curation signals:** The renderer reports composition script errors, CSS errors, broken `data-focus` targets, overflow warnings, and hover/focus panel `pinnedIds` over the existing `/presentation` channel so `inspect_workspace`, `GET /api/workspace`, and all commit paths respect pinned panels, while the `×` button removes unpinned panels directly via `POST /remove` without adding any native host operation dispatch.
+- **Host-aware first-run & 1-click example loading:** The renderer defaults to host-neutral UI copy and adapts empty-state and narration hints to the connected host (`copilot-app`, `vscode`, `antigravity`, `mcp`, `generic`), while `POST /load-example` loads the bundled `about-contextarium.json` self-explainer under the same `Origin`-checked boundary as `POST /import`.
 - **Quick navigation & themes:** The renderer provides an accessible `/` and `Ctrl+K` quick-jump palette for filtering Overview, panels, and Story Beats, and supports live theme syncing (`dark`, `light`, `high-contrast`, `high-contrast-light`) via `?theme=` and SSE control messages.
 - **Spatial links & portals:** Workspace `links: [{ from, to, label }]` render as auto-routing curved SVG connectors with collision-aware legible label pills (`.world-link-pill`) and endpoint dots; in-panel `[data-focus="<id>"]` attributes create declarative camera portals.
 - **Guided Story Beats:** Workspace `beats: [{ id, caption, narration, choices, reveal, focusSelector, region }]` (also accepting `targetId` as an alias for `id`) drive `Prev / Next` stepping, cinematic `▶ Play` film mode, optional progressive `[data-reveal]` highlighting, sub-region camera punches, and optional synced `<audio>` or browser-speech narration in exported HTML files.
@@ -64,7 +65,7 @@ The extension pre-warms the session's model catalog on Canvas open and prefers t
 - **Loopback-only & browser-isolated:** `server.mjs` binds strictly to `127.0.0.1`, validates `Host` (`421`) to block DNS rebinding, and validates `Origin` (`403`) on browser mutations. The browser page receives no Copilot SDK client, session credentials, or native tool/shell dispatch path.
 - **Opt-in external bridge (`/api/*`):** Disabled by default. When enabled, requires a per-session 256-bit bearer token verified with `timingSafeEqual`, writes the active loopback URL/token to a user-readable (`0600`) `~/.contextarium/active-bridge.json` registry so persistent bridge watchers can reconnect across restarts, rejects any request carrying a browser `Origin` header (`403`), caps request bodies at 8 MB (`413`), and revokes the token and removes the registry file immediately when disabled or when the session closes. `push.mjs` refuses to send bridge tokens to non-loopback URLs and validates git refs and GitHub `owner/repo` / SHA inputs before calling `git` or `gh`.
 - **Isolated visual capture (`capture_canvas`):** On-demand headless screenshots open the local canvas URL in a temporary browser profile with `/presentation` blocked so visual verification never disturbs the user's live camera, selection, or presentation state, and delete the temporary profile immediately after capture.
-- **Trusted executable compositions:** Copilot-authored panels and explicitly confirmed JSON imports execute HTML/CSS/SVG/JS in the canvas document by design, under Copilot's host permission model. Import prompts explicitly warn that workspace files contain executable content.
+- **Trusted executable compositions:** AI-authored panels and explicitly confirmed JSON imports execute HTML/CSS/SVG/JS in the canvas document by design, under the host's permission model. Import prompts explicitly warn that workspace files contain executable content.
 
 ### Ambient WebView host boundaries
 
@@ -75,7 +76,7 @@ Both supported desktop hosts render the exact same loopback canvas while preserv
 | **Host process** | Copilot Desktop Node extension host (`plugins/contextarium/extensions/contextarium/extension.mjs`) | VS Code Extension Host (`vscode/extension.cjs` + `vscode/controller.mjs`) |
 | **WebView transport** | Loads `http://127.0.0.1:<ephemeral-port>/<uuid>/` directly inside Copilot's Canvas WebView | Outer Webview shell embeds `http://127.0.0.1:<ephemeral-port>/<uuid>/` via `<iframe>` with explicit `portMapping` and `Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; frame-src http://127.0.0.1:<port>;` |
 | **Host APIs exposed to rendered panels** | None (no Copilot SDK client, session credentials, or native action dispatch) | None (`acquireVsCodeApi()` is never called or bridged into the iframe; zero VS Code APIs or Copilot tokens reach panel scripts) |
-| **Browser-to-host traffic** | Strictly `POST /presentation` (camera, diagnostics, `pinnedIds`), `POST /remove` (direct unpinned panel removal), and user-confirmed `POST /import` | Strictly `POST /presentation`, `POST /remove`, and user-confirmed `POST /import` |
+| **Browser-to-host traffic** | Strictly `POST /presentation` (camera, diagnostics, `pinnedIds`), `POST /remove` (direct unpinned panel removal), user-confirmed `POST /import`, and `POST /load-example` | Strictly `POST /presentation`, `POST /remove`, user-confirmed `POST /import`, and `POST /load-example` |
 | **Board persistence** | Host-side named board store (`~/.contextarium/boards/`, `0600`) via `manage_boards` | Automatic per-workspace `workspaceState` persistence plus host-side named boards (`~/.contextarium/boards/`, `0600`) |
 
 See [docs/PROVENANCE.md](PROVENANCE.md) for asset attributions and licensing notes, and [SECURITY.md](../SECURITY.md) for vulnerability reporting.

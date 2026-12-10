@@ -8,6 +8,10 @@ const world = byId('world');
 const empty = byId('empty');
 const emptyTitle = byId('empty-title');
 const emptyBody = byId('empty-body');
+const emptyActions = byId('empty-actions');
+const loadExampleBtn = byId('load-example');
+const emptyImportBtn = byId('empty-import');
+const exportNarrateNote = byId('export-narrate-note');
 const beacon = byId('offscreen-beacon');
 const beaconArrow = byId('beacon-arrow');
 const beaconLabel = byId('beacon-label');
@@ -42,6 +46,46 @@ const standaloneDoc = window.__CONTEXTARIUM_STANDALONE__ ?? null;
 const narrationConfig = window.__CONTEXTARIUM_NARRATION__ ?? null;
 const endpoint = name => new URL(name, location.href);
 const validThemes = new Set(['dark', 'light', 'high-contrast', 'high-contrast-light']);
+const HOST_COPY = {
+  generic: {
+    emptyBody: 'Ask your AI assistant to visualize something from this session, load an example, or import a workspace.',
+    exportNarrateHtml: 'Want a natural neural voice instead? Run <code>runtime/narrate.py</code> on the exported HTML (or <code>/cx-narrate</code> where supported) for studio-quality MP3 narration.',
+    noBeatsSpeechHint: 'Add Story Beats first to enable browser voice narration.',
+  },
+  'copilot-app': {
+    emptyBody: 'Ask Copilot or run /cx-brief in chat to visualize something, load an example, or import a workspace.',
+    exportNarrateHtml: 'Want a natural neural voice instead? Run <code>/cx-narrate</code> in chat to export this canvas with studio-quality MP3 narration.',
+    noBeatsSpeechHint: 'Add Story Beats first (e.g. /cx-brief) to enable browser voice narration.',
+  },
+  vscode: {
+    emptyBody: 'Ask @contextarium in Copilot Chat (for example, @contextarium /brief), load an example, or import a workspace.',
+    exportNarrateHtml: 'Want a natural neural voice instead? Export Silent HTML above, then run <code>python runtime/narrate.py</code> on the saved file.',
+    noBeatsSpeechHint: 'Add Story Beats first (e.g. @contextarium /brief) to enable browser voice narration.',
+  },
+  antigravity: {
+    emptyBody: 'Run /cx-brief in Antigravity chat, load an example, or import a workspace.',
+    exportNarrateHtml: 'Want a natural neural voice instead? Run <code>/cx-narrate</code> in chat to export this canvas with studio-quality MP3 narration.',
+    noBeatsSpeechHint: 'Add Story Beats first (e.g. /cx-brief) to enable browser voice narration.',
+  },
+  mcp: {
+    emptyBody: 'Ask your AI assistant over MCP to visualize a topic, load an example, or import a workspace.',
+    exportNarrateHtml: 'Want a natural neural voice instead? Export Silent HTML above, then run <code>python runtime/narrate.py</code> on the saved file.',
+    noBeatsSpeechHint: 'Add Story Beats first to enable browser voice narration.',
+  },
+};
+const queryHost = new URLSearchParams(location.search).get('host');
+let activeHost = queryHost && Object.hasOwn(HOST_COPY, queryHost) ? queryHost : 'generic';
+let hasExample = false;
+
+function hostCopy() {
+  return HOST_COPY[activeHost] ?? HOST_COPY.generic;
+}
+
+function applyHostCopy() {
+  const copy = hostCopy();
+  if (exportNarrateNote) exportNarrateNote.innerHTML = copy.exportNarrateHtml;
+  if (empty.dataset.state !== 'drafting') emptyBody.textContent = copy.emptyBody;
+}
 
 function applyTheme(theme) {
   const next = validThemes.has(theme) ? theme : 'dark';
@@ -160,8 +204,10 @@ function updateEmptyState(kind, detail) {
   empty.dataset.state = drafting ? 'drafting' : 'idle';
   emptyTitle.textContent = drafting ? 'Drafting workspace…' : 'Your workspace is empty';
   emptyBody.textContent = drafting
-    ? (detail || 'Sketching the first visual from this conversation.')
-    : 'Ask Copilot to visualize something from this conversation, or import a workspace.';
+    ? (detail || 'Sketching the first visual from this session.')
+    : hostCopy().emptyBody;
+  if (emptyActions) emptyActions.hidden = drafting || Boolean(standaloneDoc);
+  if (loadExampleBtn) loadExampleBtn.hidden = drafting || !hasExample || Boolean(standaloneDoc);
 }
 
 function stopBusyAnimation() {
@@ -2019,6 +2065,12 @@ function connect() {
     if (update.type === 'snapshot') {
       if (update.rendererId) rendererId = update.rendererId;
       if (update.demo != null) byId('demo').hidden = !update.demo;
+      if (!queryHost && typeof update.host === 'string' && Object.hasOwn(HOST_COPY, update.host)) {
+        activeHost = update.host;
+      }
+      if (update.hasExample != null) hasExample = Boolean(update.hasExample);
+      applyHostCopy();
+      if (loadExampleBtn) loadExampleBtn.hidden = !hasExample || Boolean(standaloneDoc);
       reconcile(update.snapshot);
       report();
     }
@@ -2073,10 +2125,14 @@ if (standaloneDoc) {
   byId('export-html').hidden = true;
   if (byId('menu-clear-sep')) byId('menu-clear-sep').hidden = true;
   if (byId('clear-canvas')) byId('clear-canvas').hidden = true;
+  if (emptyActions) emptyActions.hidden = true;
+  if (loadExampleBtn) loadExampleBtn.hidden = true;
+  if (emptyImportBtn) emptyImportBtn.hidden = true;
   byId('demo').hidden = true;
   showActivity('', 'idle');
   reconcile({ generation: 0, revision: 0, ...standaloneDoc });
 } else {
+  applyHostCopy();
   connect();
 }
 
@@ -2638,7 +2694,7 @@ byId('export-html').onclick = () => {
   exportModeSpeech.disabled = !hasBeats;
   exportSpeechHint.textContent = hasBeats
     ? 'Instant, 0 tokens. Speaks Story Beats using the viewer\'s built-in browser voice (sounds robotic).'
-    : 'Add Story Beats first (e.g. /cx-brief) to enable browser voice narration.';
+    : hostCopy().noBeatsSpeechHint;
   exportDialog.querySelector('input[name="narration-mode"][value="silent"]').checked = true;
   exportDialog.showModal();
 };
@@ -2688,6 +2744,20 @@ byId('export').onclick = async () => {
   } catch (error) { showActivity(error.message, 'error'); }
 };
 byId('import').onclick = () => { closeMenu(); byId('file').click(); };
+if (emptyImportBtn) emptyImportBtn.onclick = () => byId('file').click();
+if (loadExampleBtn) {
+  loadExampleBtn.onclick = async () => {
+    loadExampleBtn.disabled = true;
+    try {
+      const base = { generation, revision };
+      await post('load-example', { base });
+    } catch (error) {
+      showActivity(error.message, 'error');
+    } finally {
+      loadExampleBtn.disabled = false;
+    }
+  };
+}
 if (byId('clear-canvas') && byId('clear-dialog')) {
   byId('clear-canvas').onclick = () => {
     closeMenu();

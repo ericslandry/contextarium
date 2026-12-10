@@ -7,13 +7,13 @@ import { Coordinator } from './coordinator.mjs';
 import { observeForeground } from './foreground.mjs';
 import { startWorkspaceServer } from './server.mjs';
 
-async function fixture(name) {
-  return JSON.parse(await readFile(new URL('../examples/' + name + '.json', import.meta.url), 'utf8'));
+async function fixture(relPath) {
+  return JSON.parse(await readFile(new URL(relPath, import.meta.url), 'utf8'));
 }
 
 export async function openDemo() {
-  const relay = await fixture('relay');
-  const reading = await fixture('reading');
+  const relay = await fixture('../docs/examples/relay.json');
+  const reading = await fixture('../tests/fixtures/reading.json');
   const workspace = new Workspace('demo', relay);
   let activity;
   let presentation;

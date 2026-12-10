@@ -1,0 +1,421 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Contextarium Examples</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230b0f16'/%3E%3Cpath d='M12 43 A20 24 0 0 1 52 43' fill='none' stroke='%23ece5d6' stroke-width='3' stroke-linecap='round'/%3E%3Cpath d='M16 36 L24 25 L32 20 L40 25 L48 36 M24 25 L40 25 M32 20 L24 32 M32 20 L40 32' fill='none' stroke='%237fb0da' stroke-width='1.8' stroke-linejoin='round'/%3E%3Cellipse cx='32' cy='45' rx='21' ry='4.5' fill='none' stroke='%23f0b44c' stroke-width='2.8'/%3E%3Cpath d='M22 38 Q32 29 42 36' fill='none' stroke='%23f0b44c' stroke-width='2.2' stroke-linecap='round'/%3E%3Ccircle cx='22' cy='38' r='2.8' fill='%23f0b44c'/%3E%3Ccircle cx='32' cy='32.5' r='3.1' fill='%23f0b44c'/%3E%3Ccircle cx='42' cy='36' r='2.8' fill='%23f0b44c'/%3E%3C/svg%3E">
+  <style>
+    @font-face {
+      font-family: 'Bricolage Grotesque'; src: url('../../runtime/fonts/bricolage-grotesque.woff2') format('woff2');
+      font-weight: 400 800; font-display: swap;
+    }
+    @font-face {
+      font-family: 'IBM Plex Sans'; src: url('../../runtime/fonts/ibm-plex-sans.woff2') format('woff2');
+      font-weight: 400 700; font-display: swap;
+    }
+    @font-face {
+      font-family: 'IBM Plex Mono'; src: url('../../runtime/fonts/ibm-plex-mono.woff2') format('woff2');
+      font-weight: 400; font-display: swap;
+    }
+    @font-face {
+      font-family: 'IBM Plex Mono'; src: url('../../runtime/fonts/ibm-plex-mono-medium.woff2') format('woff2');
+      font-weight: 500; font-display: swap;
+    }
+
+    :root {
+      color-scheme: dark;
+      --ct-bg: #0b0f16;
+      --ct-surface: #121a26;
+      --ct-border: #283346;
+      --ct-fg: #ece5d6;
+      --ct-fg-muted: #8d97a8;
+      --ct-accent: #f0b44c;
+      --ct-info: #7fb0da;
+      --ct-success: #5ccb8a;
+      --ct-display: 'Bricolage Grotesque', 'Avenir Next', 'Segoe UI', system-ui, sans-serif;
+      --ct-body: 'IBM Plex Sans', 'Helvetica Neue', Arial, sans-serif;
+      --ct-mono: 'IBM Plex Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+    }
+
+    * { box-sizing: border-box; }
+
+    html, body {
+      margin: 0;
+      min-height: 100%;
+      background-color: var(--ct-bg);
+      color: var(--ct-fg);
+      font: 400 15px/1.55 var(--ct-body);
+    }
+
+    body {
+      background-image:
+        radial-gradient(circle at 50% -10%, rgba(127, 176, 218, 0.12), transparent 52%),
+        radial-gradient(circle at 85% 20%, rgba(240, 180, 76, 0.08), transparent 42%),
+        linear-gradient(to right, rgba(40, 51, 70, 0.28) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(40, 51, 70, 0.28) 1px, transparent 1px);
+      background-size: 100% 100%, 100% 100%, 64px 64px, 64px 64px;
+    }
+
+    .shell {
+      max-width: 1060px;
+      margin: 0 auto;
+      padding: 40px 24px 64px;
+    }
+
+    .topbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      margin-bottom: 36px;
+    }
+
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 12px;
+      text-decoration: none;
+      color: var(--ct-fg);
+    }
+
+    .brand-name {
+      font: 700 18px/1.1 var(--ct-display);
+      letter-spacing: -0.01em;
+    }
+
+    .brand-tag {
+      font: 500 11px/1 var(--ct-mono);
+      text-transform: uppercase;
+      letter-spacing: 0.12em;
+      color: var(--ct-accent);
+    }
+
+    .nav-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    .nav-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 7px 13px;
+      border-radius: 999px;
+      border: 1px solid var(--ct-border);
+      background: rgba(18, 26, 38, 0.85);
+      color: var(--ct-fg);
+      text-decoration: none;
+      font: 500 12.5px/1.2 var(--ct-mono);
+      transition: border-color 0.15s ease, color 0.15s ease;
+    }
+
+    .nav-pill:hover {
+      border-color: var(--ct-accent);
+      color: var(--ct-accent);
+    }
+
+    .hero {
+      max-width: 68ch;
+      margin-bottom: 32px;
+    }
+
+    .eyebrow {
+      display: inline-block;
+      margin-bottom: 10px;
+      font: 500 11.5px/1 var(--ct-mono);
+      text-transform: uppercase;
+      letter-spacing: 0.14em;
+      color: var(--ct-accent);
+    }
+
+    h1 {
+      margin: 0 0 12px;
+      font: 700 clamp(28px, 4.4vw, 42px)/1.08 var(--ct-display);
+      letter-spacing: -0.02em;
+    }
+
+    .lead {
+      margin: 0;
+      color: var(--ct-fg-muted);
+      font-size: 16px;
+    }
+
+    .controls-strip {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 18px;
+    }
+
+    .hint-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 10px;
+      border-radius: 8px;
+      border: 1px solid var(--ct-border);
+      background: rgba(18, 26, 38, 0.72);
+      color: var(--ct-fg-muted);
+      font: 400 12px/1.2 var(--ct-mono);
+    }
+
+    .hint-chip strong {
+      color: var(--ct-fg);
+      font-weight: 500;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 20px;
+    }
+
+    .card-featured {
+      grid-column: 1 / -1;
+      border-color: rgba(240, 180, 76, 0.45);
+    }
+
+    @media (max-width: 760px) {
+      .grid { grid-template-columns: 1fr; }
+    }
+
+    .card {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 24px;
+      border-radius: 14px;
+      border: 1px solid var(--ct-border);
+      background: linear-gradient(180deg, rgba(18, 26, 38, 0.96), rgba(13, 19, 29, 0.96));
+      box-shadow: 0 16px 36px rgba(0, 0, 0, 0.28);
+    }
+
+    .card::before,
+    .card::after {
+      content: "";
+      position: absolute;
+      width: 10px;
+      height: 10px;
+      pointer-events: none;
+      border-color: rgba(240, 180, 76, 0.55);
+      border-style: solid;
+    }
+
+    .card::before {
+      top: 10px;
+      left: 10px;
+      border-width: 1.5px 0 0 1.5px;
+    }
+
+    .card::after {
+      bottom: 10px;
+      right: 10px;
+      border-width: 0 1.5px 1.5px 0;
+    }
+
+    .card-meta {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 12px;
+      font: 500 11.5px/1 var(--ct-mono);
+    }
+
+    .badge {
+      padding: 4px 8px;
+      border-radius: 999px;
+      border: 1px solid var(--ct-border);
+      color: var(--ct-fg-muted);
+      background: rgba(11, 15, 22, 0.7);
+    }
+
+    .badge-narrated {
+      border-color: rgba(240, 180, 76, 0.5);
+      color: var(--ct-accent);
+      background: rgba(240, 180, 76, 0.1);
+    }
+
+    .card h2 {
+      margin: 0 0 8px;
+      font: 700 22px/1.15 var(--ct-display);
+      letter-spacing: -0.01em;
+    }
+
+    .card p {
+      margin: 0 0 20px;
+      color: var(--ct-fg-muted);
+      font-size: 14.5px;
+      max-width: 72ch;
+    }
+
+    .card-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .btn-primary,
+    .btn-secondary {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 9px 15px;
+      border-radius: 999px;
+      text-decoration: none;
+      font: 500 13px/1.2 var(--ct-body);
+      transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease;
+    }
+
+    .btn-primary {
+      border: 1px solid rgba(240, 180, 76, 0.72);
+      background: rgba(240, 180, 76, 0.16);
+      color: var(--ct-fg);
+    }
+
+    .btn-primary:hover {
+      border-color: var(--ct-accent);
+      background: rgba(240, 180, 76, 0.26);
+    }
+
+    .btn-secondary {
+      border: 1px solid var(--ct-border);
+      background: rgba(11, 15, 22, 0.55);
+      color: var(--ct-fg-muted);
+      font-family: var(--ct-mono);
+      font-size: 12px;
+    }
+
+    .btn-secondary:hover {
+      border-color: var(--ct-info);
+      color: var(--ct-fg);
+    }
+
+    .footer {
+      margin-top: 34px;
+      padding-top: 22px;
+      border-top: 1px solid var(--ct-border);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      color: var(--ct-fg-muted);
+      font-size: 13.5px;
+    }
+
+    .footer code {
+      font-family: var(--ct-mono);
+      font-size: 12px;
+      color: var(--ct-accent);
+    }
+
+    .footer a {
+      color: var(--ct-info);
+      text-decoration: none;
+    }
+
+    .footer a:hover {
+      text-decoration: underline;
+    }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <header class="topbar">
+      <a class="brand" href="https://github.com/ericslandry/contextarium">
+        <svg width="36" height="36" viewBox="0 0 64 64" aria-hidden="true">
+          <rect width="64" height="64" rx="14" fill="#121a26" stroke="#283346" stroke-width="2"/>
+          <path d="M12 43 A20 24 0 0 1 52 43" fill="none" stroke="#ece5d6" stroke-width="3" stroke-linecap="round"/>
+          <path d="M16 36 L24 25 L32 20 L40 25 L48 36 M24 25 L40 25 M32 20 L24 32 M32 20 L40 32" fill="none" stroke="#7fb0da" stroke-width="1.8" stroke-linejoin="round"/>
+          <ellipse cx="32" cy="45" rx="21" ry="4.5" fill="none" stroke="#f0b44c" stroke-width="2.8"/>
+          <path d="M22 38 Q32 29 42 36" fill="none" stroke="#f0b44c" stroke-width="2.2" stroke-linecap="round"/>
+          <circle cx="22" cy="38" r="2.8" fill="#f0b44c"/>
+          <circle cx="32" cy="32.5" r="3.1" fill="#f0b44c"/>
+          <circle cx="42" cy="36" r="2.8" fill="#f0b44c"/>
+        </svg>
+        <span>
+          <span class="brand-name">Contextarium</span><br>
+          <span class="brand-tag">Examples Gallery</span>
+        </span>
+      </a>
+      <nav class="nav-links" aria-label="Documentation links">
+        <a class="nav-pill" href="https://github.com/ericslandry/contextarium#get-started">Starter Guides</a>
+        <a class="nav-pill" href="https://github.com/ericslandry/contextarium/blob/main/docs/ADVANCED.md">Advanced Features</a>
+        <a class="nav-pill" href="https://github.com/ericslandry/contextarium">GitHub Repo</a>
+      </nav>
+    </header>
+
+    <section class="hero">
+      <span class="eyebrow">Explore with zero AI</span>
+      <h1>Try Contextarium live in your browser</h1>
+      <p class="lead">
+        Each example below is an interactive, narrated spatial board exported directly from Contextarium. Open any live canvas to test pan, zoom, semantic detail levels, and guided Story Beats, or download the <code>.json</code> workspace to import inside your IDE.
+      </p>
+      <div class="controls-strip" aria-label="Canvas navigation shortcuts">
+        <span class="hint-chip"><strong>Drag</strong> to pan</span>
+        <span class="hint-chip"><strong>Wheel / + -</strong> to zoom</span>
+        <span class="hint-chip"><strong>/</strong> or <strong>Ctrl+K</strong> quick-jump</span>
+        <span class="hint-chip"><strong>▶</strong> play Story Beats</span>
+      </div>
+    </section>
+
+    <main class="grid">
+      <article class="card card-featured">
+        <div>
+          <div class="card-meta">
+            <span class="badge badge-narrated">Start here · Narrated · 7 beats</span>
+            <span class="badge">5 panels</span>
+          </div>
+          <h2>Contextarium Overview</h2>
+          <p>The interactive self-explainer built into the extension: see what you can build beside chat, click through live zero-AI feeds, test semantic zoom, and learn everyday shortcuts in under two minutes.</p>
+        </div>
+        <div class="card-actions">
+          <a class="btn-primary" href="about-contextarium.html">▶ Open live canvas</a>
+          <a class="btn-secondary" href="about-contextarium.json" download>Download .json</a>
+        </div>
+      </article>
+
+      <article class="card">
+        <div>
+          <div class="card-meta">
+            <span class="badge badge-narrated">Narrated · 7 beats</span>
+            <span class="badge">5 panels</span>
+          </div>
+          <h2>One Canvas, Every IDE</h2>
+          <p>Compares how VS Code, Open VSX IDEs (Antigravity, Cursor, Windsurf, VSCodium), the GitHub Copilot app, and CLI agents all share one local canvas engine and portable board store.</p>
+        </div>
+        <div class="card-actions">
+          <a class="btn-primary" href="one-canvas-every-ide.html">▶ Open live canvas</a>
+          <a class="btn-secondary" href="one-canvas-every-ide.json" download>Download .json</a>
+        </div>
+      </article>
+
+      <article class="card">
+        <div>
+          <div class="card-meta">
+            <span class="badge badge-narrated">Narrated · 6 beats</span>
+            <span class="badge">4 panels</span>
+          </div>
+          <h2>Who Holds the Loop?</h2>
+          <p>A sample topic walkthrough showing what AI-authored explanations look like: an interactive review-backlog simulator, cross-panel links, and zoom-in detail panels.</p>
+        </div>
+        <div class="card-actions">
+          <a class="btn-primary" href="relay.html">▶ Open live canvas</a>
+          <a class="btn-secondary" href="relay.json" download>Download .json</a>
+        </div>
+      </article>
+    </main>
+
+    <footer class="footer">
+      <span>Want to open any <code>.json</code> workspace inside your IDE canvas? Choose <code>⋯ → Import workspace…</code> or click <strong>Load example canvas</strong> on an empty board.</span>
+      <a href="https://github.com/ericslandry/contextarium#get-started">Pick your editor or CLI →</a>
+    </footer>
+  </div>
+</body>
+</html>

@@ -1,43 +1,54 @@
-[![Contextarium: A living planetarium for your AI sessions.](docs/social-preview.jpg)](https://ericslandry.github.io/contextarium/docs/explainer.html)
+# Contextarium
 
-**Contextarium** is a spatial canvas that sits beside your AI chat. Instead of losing context, explanations, and explorations in linear scrollback, Contextarium keeps them arranged on a zoomable board while *you* control the camera. Read [docs/INTENT.md](docs/INTENT.md) for the project vision.
+[![Contextarium: A living planetarium for your AI sessions.](https://raw.githubusercontent.com/ericslandry/contextarium/main/docs/social-preview.jpg)](https://ericslandry.github.io/contextarium/docs/examples/)
 
-**[▶ Try the live narrated explainer](https://ericslandry.github.io/contextarium/docs/explainer.html)** · **[▶ Watch *One Canvas, Every IDE*](https://ericslandry.github.io/contextarium/examples/contextarium-explainer-narrated.html)** *(no install required: pan, zoom, click any panel, press `/` or `Ctrl+K` to quick-jump, or press `▶`)*
+AI chat is great for working through an idea, until the architecture diagram you finally liked is three screens up and buried in scrollback.
 
-### Why use Contextarium alongside chat?
+**Contextarium** gives your AI session a zoomable spatial canvas beside chat. Diagrams, interactive simulations, and comparisons stay on a persistent board while you pan, zoom, and follow along at your own pace.
 
-- **Keep context in sight:** Explanations, comparisons, and interactive explorations stay mounted beside chat as you iterate instead of disappearing into scrollback.
-- **Stay in control of the view:** Manual pan, zoom, quick-jump (`/` or `Ctrl+K`), pinning (`Pin`), and Story Beat playback (`▶`) always win over automatic camera moves.
-- **Stream live data with 0 AI calls:** Watch pull requests, connect local CLI watchers, export offline playable HTML explainers with neural voiceover, and save or load named board snapshots (`~/.contextarium/boards/`) across sessions and tools.
+**[Try a live board in your browser →](https://ericslandry.github.io/contextarium/docs/examples/)** · **[Get started](#get-started)**
 
-## Quick Start
+## What it looks like
 
-- [**Visual Studio Code**](vscode/README.md): Visual Studio Marketplace extension with `@contextarium` Copilot Chat commands and Agent Mode tools.
-- [**Open VSX IDEs**](docs/MCP.md): Antigravity, Cursor, Windsurf, and VSCodium via Open VSX and stdio MCP.
-- [**CLI Agents & Terminal Tools**](docs/CLI.md): Antigravity CLI (`agy`), Claude Code, Codex, Gemini CLI, Copilot CLI, and standalone zero-AI scripts.
-- [**GitHub Copilot app**](docs/COPILOT-PLUGIN.md): Native Canvas plugin with one-click install links and `/cx*` skills.
+Instead of static text or flattened images, each panel is live HTML, SVG, and JavaScript: interactive sliders you can test directly, zoomed-in detail layers, and guided walkthroughs (`▶`).
 
-## See it in action
+![An interactive Contextarium board flying to a live review-backlog simulator and zooming into nested details](https://raw.githubusercontent.com/ericslandry/contextarium/main/docs/preview-canvas.gif)
 
-Contextarium runs side by side with chat inside your IDE, the GitHub Copilot app, or a local browser window. The screenshots below show Contextarium's interactive HTML, SVG, and JavaScript panels, and you can explore both the [self-explainer](https://ericslandry.github.io/contextarium/docs/explainer.html) and the [*One Canvas, Every IDE* walkthrough](https://ericslandry.github.io/contextarium/examples/contextarium-explainer-narrated.html) live in your browser with synced narration.
+You can prompt your assistant in plain English or with slash commands to build different kinds of boards:
 
-![Contextarium running live beside chat with /cx* skills and its interactive self-explainer workspace](docs/preview-copilot.jpg)
+- **Guided walkthroughs:** Ask for a multi-stop tour (for example, `/cx-brief how OAuth PKCE works`) and step through it with Story Beats (`▶`).
+- **Interactive labs:** Test live sliders, charts, and parameter readouts directly on the board instead of reading static tables.
+- **Side-by-side comparisons:** Lay out competing architectures or trade-offs spatially with clickable links between panels.
+- **Zero-AI live boards:** Watch a GitHub PR live, map `git diff` changes, switch saved named boards, or export offline playable HTML with no LLM calls at runtime.
 
-<table>
-  <tr>
-    <td width="50%" valign="top">
-      <img src="docs/preview-toolkit.png" alt="Interactive /cx* toolkit card zoomed in on Contextarium" />
-      <br><br>
-      <strong>Real HTML, SVG &amp; JS panels</strong><br>
-      Interactive sliders, tabbed toolkits, cross-panel linked brushing, clickable links, and Story Beats (<code>▶ Play</code>) right inside the canvas.
-    </td>
-    <td width="50%" valign="top">
-      <img src="docs/preview-zoom.png" alt="Semantic zoom revealing nested 0.32x architecture detail panel" />
-      <br><br>
-      <strong>Semantic zoom &amp; human camera</strong><br>
-      Nested panels crossfade automatically from clean silhouettes to full detail as you zoom in. Manual pan and zoom always take precedence.
-    </td>
-  </tr>
-</table>
+## How it works
 
-<sub>Want to open the workspace shown above inside any Contextarium canvas? Choose <strong>⋯ → Import workspace…</strong> and select <a href="examples/about-contextarium.json"><code>examples/about-contextarium.json</code></a>.</sub>
+Contextarium connects to your AI assistant over MCP or a native plugin and renders panels onto a local board beside chat:
+
+- **Chat talks; the canvas remembers.** Conversations keep moving linearly, while diagrams and explanations stay mounted on a spatial board you can revisit across turns.
+- **Your assistant draws; you steer.** Manual pan, zoom, and focus always take precedence; updates never yank the camera out from under you.
+- **Start wide, zoom in when curious.** Overview cards reveal deeper technical detail as you zoom closer, keeping the board calm at a glance.
+- **Local-first and isolated.** Everything runs locally on `127.0.0.1` using your existing AI tool. Rendered panels stay isolated inside the canvas without shell access or host credentials; see [SECURITY.md](SECURITY.md) for the full trust model.
+
+## Get started
+
+Pick the guide for the tool you already use. Each one starts with an offline sample board so you can get comfortable navigating before running your first prompt:
+
+- [**GitHub Copilot app**](docs/COPILOT-PLUGIN.md): native Canvas plugin
+- [**Visual Studio Code**](vscode/README.md): beside GitHub Copilot Chat
+- [**Antigravity**](docs/ANTIGRAVITY.md): IDE, App, and `agy` CLI
+- [**Cursor, Windsurf & VSCodium**](docs/MCP.md): editor extension and MCP
+- [**Terminal & CLI agents**](docs/CLI.md): Claude Code, Codex, Gemini CLI, Copilot CLI, and scripts (`npx -y contextarium`, Node 20+)
+
+## Learn more
+
+- [**Examples gallery**](https://ericslandry.github.io/contextarium/docs/examples/): Try live, narrated boards in your browser or download `.json` workspaces.
+- [**Advanced features**](docs/ADVANCED.md): Live GitHub PR watching, persistent CLI bridges, saved named boards, and offline HTML export.
+- [**Why Contextarium exists**](docs/INTENT.md): The design principles behind human camera control and spatial context.
+- [**Architecture**](docs/ARCHITECTURE.md): How the loopback server, renderer, and host trust boundaries fit together.
+
+---
+
+Spatial UX inspired by Intuition Machine's [Who Holds the Loop](https://intuitionmachine.com/explainers/Who%20Holds%20the%20Loop/index.html).
+
+[Security](SECURITY.md) · [Changelog](CHANGELOG.md) · [Roadmap](docs/ROADMAP.md) · [MIT License](LICENSE)

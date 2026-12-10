@@ -149,6 +149,8 @@ function sanitizeStatusPayload(raw) {
 export async function startWorkspaceServer({
   workspace,
   activity,
+  host = 'generic',
+  loadExample = null,
   onImport,
   onPresentation,
   onExternalCommit,
@@ -453,7 +455,14 @@ export async function startWorkspaceServer({
         view.streams.add(response);
         onViewConnect?.(view.instanceId);
         response.on('close', () => view.streams.delete(response));
-        emit(response, { type: 'snapshot', snapshot: workspace.snapshot(), rendererId, demo: Boolean(demo) });
+        emit(response, {
+          type: 'snapshot',
+          snapshot: workspace.snapshot(),
+          rendererId,
+          demo: Boolean(demo),
+          host: typeof host === 'string' && host ? host : 'generic',
+          hasExample: Boolean(loadExample),
+        });
         const currentActivity = activity();
         emit(response, { type: 'status', ...currentActivity, kind: currentActivity.kind === 'busy' ? 'busy' : 'idle' });
         return;
@@ -506,6 +515,17 @@ export async function startWorkspaceServer({
         if (result.status === 'committed') {
           latestDiagnostics = [];
           onImport();
+        }
+        return json(response, result.status === 'stale' ? 409 : 200, result);
+      }
+      if (route === 'load-example') {
+        if (!loadExample) return json(response, 404, { error: 'No built-in example is configured' });
+        const body = await requestJson(request);
+        const doc = await loadExample();
+        const result = workspace.import(doc, body.base);
+        if (result.status === 'committed') {
+          latestDiagnostics = [];
+          onImport?.();
         }
         return json(response, result.status === 'stale' ? 409 : 200, result);
       }

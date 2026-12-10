@@ -1,0 +1,124 @@
+{
+  "format": "contextarium-workspace",
+  "version": 1,
+  "compositions": [
+    {
+      "id": "hero",
+      "title": "Contextarium overview",
+      "x": 0,
+      "y": 0,
+      "width": 830,
+      "height": 470,
+      "scale": 1,
+      "opacity": 1,
+      "z": 0,
+      "parent": null,
+      "html": "<section class=\"ct-stage hero\"><span class=\"ct-eyebrow\">SPATIAL CANVAS BESIDE CHAT</span><h1>Contextarium</h1><p class=\"ct-lead\">A living board that sits beside your AI chat. Long answers scroll away; the canvas keeps your diagrams, comparisons, and live updates arranged in space while <strong>you</strong> control the camera.</p><svg class=\"flow\" viewBox=\"0 0 790 156\" role=\"img\" aria-label=\"Your prompts and live feeds flow onto the spatial canvas while you keep full control of the camera\"><defs><radialGradient id=\"cx-glow\" cx=\"50%\" cy=\"50%\" r=\"50%\"><stop offset=\"0%\" stop-color=\"#f0b44c\" stop-opacity=\"0.24\"/><stop offset=\"100%\" stop-color=\"#f0b44c\" stop-opacity=\"0\"/></radialGradient></defs><ellipse cx=\"395\" cy=\"68\" rx=\"138\" ry=\"64\" fill=\"url(#cx-glow)\"/><path d=\"M164 68 H292\" stroke=\"var(--ct-info)\" stroke-opacity=\"0.5\" stroke-width=\"2\" stroke-dasharray=\"5 5\" fill=\"none\"/><path d=\"M498 68 H624\" stroke=\"var(--ct-success)\" stroke-opacity=\"0.5\" stroke-width=\"2\" stroke-dasharray=\"5 5\" fill=\"none\"/><path d=\"M332 34 C365 8, 425 8, 458 34\" stroke=\"var(--ct-accent)\" stroke-width=\"2\" stroke-dasharray=\"4 4\" fill=\"none\"/><text x=\"395\" y=\"13\" text-anchor=\"middle\" fill=\"var(--ct-accent)\" font-family=\"IBM Plex Mono, monospace\" font-size=\"10.5\" letter-spacing=\"1.6\">YOUR QUESTIONS &amp; LIVE FEEDS</text><g transform=\"translate(88,68)\"><circle r=\"28\" fill=\"var(--ct-surface)\" stroke=\"var(--ct-info)\" stroke-width=\"2\"/><text y=\"4\" text-anchor=\"middle\" fill=\"var(--ct-fg)\" font-family=\"IBM Plex Mono, monospace\" font-size=\"13\" font-weight=\"500\">01</text><text y=\"50\" text-anchor=\"middle\" fill=\"var(--ct-fg)\" font-family=\"Bricolage Grotesque, sans-serif\" font-size=\"16\" font-weight=\"600\">Ask or connect</text><text y=\"69\" text-anchor=\"middle\" fill=\"var(--ct-fg-muted)\" font-family=\"IBM Plex Sans, sans-serif\" font-size=\"12\">Chat, IDE, or local script</text></g><g transform=\"translate(395,68)\" data-focus=\"architecture\" role=\"button\" tabindex=\"0\" aria-label=\"Zoom into how Contextarium works\"><rect x=\"-96\" y=\"-31\" width=\"192\" height=\"62\" rx=\"14\" fill=\"var(--ct-surface)\" stroke=\"var(--ct-accent)\" stroke-width=\"2\"/><text y=\"-4\" text-anchor=\"middle\" fill=\"var(--ct-fg)\" font-family=\"Bricolage Grotesque, sans-serif\" font-size=\"16\" font-weight=\"700\">Spatial Canvas</text><text y=\"16\" text-anchor=\"middle\" fill=\"var(--ct-accent)\" font-family=\"IBM Plex Mono, monospace\" font-size=\"11\">Zoom · Pan · Play ↘</text><text y=\"52\" text-anchor=\"middle\" fill=\"var(--ct-fg-muted)\" font-family=\"IBM Plex Sans, sans-serif\" font-size=\"12\">Click to zoom in closer</text></g><g transform=\"translate(700,68)\"><circle r=\"28\" fill=\"var(--ct-surface)\" stroke=\"var(--ct-success)\" stroke-width=\"2\"/><text y=\"4\" text-anchor=\"middle\" fill=\"var(--ct-fg)\" font-family=\"IBM Plex Mono, monospace\" font-size=\"13\" font-weight=\"500\">02</text><text y=\"50\" text-anchor=\"middle\" fill=\"var(--ct-fg)\" font-family=\"Bricolage Grotesque, sans-serif\" font-size=\"16\" font-weight=\"600\">Explore &amp; share</text><text y=\"69\" text-anchor=\"middle\" fill=\"var(--ct-fg-muted)\" font-family=\"IBM Plex Sans, sans-serif\" font-size=\"12\">Your camera + offline HTML</text></g></svg><div class=\"portals\"><button class=\"ct-pill\" type=\"button\" data-focus=\"toolkit\">What you can build →</button><button class=\"ct-pill alt\" type=\"button\" data-focus=\"live-feeds\">Live data, zero AI →</button><button class=\"ct-pill ok\" type=\"button\" data-focus=\"export-card\">Save, curate &amp; share →</button></div></section>",
+      "css": ".hero { padding: 14px 10px 8px; display: flex; flex-direction: column; } h1 { font-size: 68px; margin: 10px 0 12px; letter-spacing: -0.04em; line-height: 0.98; color: var(--ct-fg); } .ct-lead { font-size: 18px; max-width: 60ch; color: var(--ct-fg-muted); } .ct-lead strong { color: var(--ct-fg); } .flow { width: 100%; height: 158px; margin: 16px 0 10px; overflow: visible; } .flow [data-focus] { cursor: pointer; } .portals { display: flex; flex-wrap: wrap; gap: 10px; margin-top: auto; padding-top: 12px; border-top: 1px solid color-mix(in srgb, var(--ct-border) 65%, transparent); } .ct-pill.alt { color: var(--ct-info); border-color: color-mix(in srgb, var(--ct-info) 45%, transparent); background: color-mix(in srgb, var(--ct-info) 12%, transparent); } .ct-pill.ok { color: var(--ct-success); border-color: color-mix(in srgb, var(--ct-success) 45%, transparent); background: color-mix(in srgb, var(--ct-success) 12%, transparent); }",
+      "js": ""
+    },
+    {
+      "id": "toolkit",
+      "title": "What you can build",
+      "x": 1030,
+      "y": 14,
+      "width": 470,
+      "height": 460,
+      "scale": 1,
+      "opacity": 1,
+      "z": 0,
+      "parent": "hero",
+      "html": "<section class=\"ct-sheet kit\"><span class=\"ct-eyebrow\">FIRST STEPS</span><h2>What you can build</h2><p class=\"intro\">Click a card type below to see what Contextarium creates and how to try it from your editor or terminal.</p><div class=\"tabs\" role=\"tablist\" aria-label=\"Canvas workflows\"><button type=\"button\" role=\"tab\" data-cmd=\"brief\" aria-selected=\"true\">Guided tour</button><button type=\"button\" role=\"tab\" data-cmd=\"lab\" aria-selected=\"false\">Interactive lab</button><button type=\"button\" role=\"tab\" data-cmd=\"compare\" aria-selected=\"false\">Comparison</button><button type=\"button\" role=\"tab\" data-cmd=\"pr\" aria-selected=\"false\">Live PR</button><button type=\"button\" role=\"tab\" data-cmd=\"bridge\" aria-selected=\"false\">Local feeds</button><button type=\"button\" role=\"tab\" data-cmd=\"boards\" aria-selected=\"false\">Saved boards</button></div><div class=\"card\" aria-live=\"polite\"><div class=\"card-top\"><code data-example>Map how OAuth PKCE works</code><span class=\"badge ai\" data-cost>AI assistant</span></div><p class=\"desc\" data-desc>Turns a topic into a 4–5 stop Story Beat tour with connected panels ready for ▶ Play.</p><div class=\"foot\" data-foot>Tip: Click ▶ in the top bar, or press / or Ctrl+K to jump between stops.</div></div></section>",
+      "css": ".kit { padding: 28px; display: flex; flex-direction: column; } .ct-eyebrow { color: #9a5221; } h2 { font-size: 36px; margin: 10px 0 8px; letter-spacing: -0.03em; color: #19222d; } .intro { margin: 0 0 16px; font-size: 14.5px; line-height: 1.45; color: #475261; } .tabs { display: flex; flex-wrap: wrap; gap: 7px; margin-bottom: 16px; } .tabs button { min-height: 30px; padding: 4px 11px; border-radius: 999px; font: 500 12px/1.2 var(--ct-mono); background: #f8f2e4; border: 1px solid #c9bca1; color: #364150; transition: background 140ms ease, color 140ms ease, border-color 140ms ease; } .tabs button[aria-selected=\"true\"] { background: #19222d; color: #f6efe0; border-color: #19222d; } .card { margin-top: auto; padding: 16px 18px; border-radius: 12px; background: #faf5ea; border: 1px solid #d4c7ad; } .card-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; } .card code { font-size: 12px; font-weight: 500; color: #19222d; background: #ece3cf; padding: 3px 8px; border-radius: 6px; } .badge { font: 500 11px/1 var(--ct-mono); padding: 4px 8px; border-radius: 999px; background: #e6f2ea; color: #1d6b42; border: 1px solid #a9d7bc; } .badge.ai { background: #f8ecd5; color: #8c5510; border-color: #dfc08a; } .desc { margin: 0 0 10px; font-size: 14px; line-height: 1.45; color: #263241; } .foot { font: 400 11.5px/1.35 var(--ct-mono); color: #5b6675; }",
+      "js": "const data = {\n  brief: { example: '@contextarium /brief · /cx-brief · MCP', cost: 'AI assistant', ai: true, desc: 'Turns a topic or file into a 4–5 stop guided Story Beat tour with connected panels ready for ▶ Play.', foot: 'Tip: Click ▶ in the top bar, or press / or Ctrl+K to jump stop-to-stop.' },\n  lab: { example: '@contextarium /lab · /cx-lab · MCP', cost: 'AI assistant', ai: true, desc: 'Builds an interactive instrument with live sliders, step controls, and real-time readouts right on the board.', foot: 'Sliders and buttons stay interactive even while you pan or zoom.' },\n  compare: { example: '@contextarium /compare · /cx-compare · MCP', cost: 'AI assistant', ai: true, desc: 'Places options side by side with clickable connector labels highlighting tensions and shared boundaries.', foot: 'Click any connector label or dot to fly smoothly between sides.' },\n  pr: { example: '@contextarium /pr · /cx-pr · contextarium pr', cost: '0 AI calls · live', ai: false, desc: 'Tracks your current branch pull request (commits, failing checks first, inline comments, and diff previews) without spending AI tokens.', foot: 'Linked with Live PRs & local feeds; click to highlight both.' },\n  bridge: { example: 'Loopback bridge · contextarium diff / graph', cost: '0 AI calls · local', ai: false, desc: 'Streams local CLI tools, git diffs, graphs, and tables straight into your open IDE tab over an opt-in local bridge.', foot: 'Linked with Live PRs & local feeds; runs strictly on 127.0.0.1.' },\n  boards: { example: '@contextarium /boards · /cx-boards · Palette', cost: '0 AI calls · saved', ai: false, desc: 'Saves named snapshots of your board locally so you can switch topics or carry context between editors.', foot: 'Your current workspace also saves automatically per project.' }\n};\nconst tabs = [...root.querySelectorAll('[data-cmd]')];\nconst ex = root.querySelector('[data-example]');\nconst cost = root.querySelector('[data-cost]');\nconst desc = root.querySelector('[data-desc]');\nconst foot = root.querySelector('[data-foot]');\nconst show = (key, broadcast = false) => {\n  const item = data[key];\n  if (!item) return;\n  for (const btn of tabs) btn.setAttribute('aria-selected', String(btn.dataset.cmd === key));\n  ex.textContent = item.example;\n  cost.textContent = item.cost;\n  cost.classList.toggle('ai', item.ai);\n  desc.textContent = item.desc;\n  foot.textContent = item.foot;\n  if (broadcast) {\n    if (key === 'pr' || key === 'bridge') lifecycle.select(`feed:${key}`);\n    else if (lifecycle.selection?.key?.startsWith('feed:')) lifecycle.select(null);\n  }\n};\nfor (const btn of tabs) btn.addEventListener('click', () => show(btn.dataset.cmd, true), { signal: lifecycle.signal });\nlifecycle.on('select', (payload) => {\n  if (payload?.key === 'feed:pr') show('pr', false);\n  else if (payload?.key === 'feed:bridge') show('bridge', false);\n});\nshow('brief');"
+    },
+    {
+      "id": "live-feeds",
+      "title": "Live PRs & local feeds",
+      "x": 420,
+      "y": 650,
+      "width": 565,
+      "height": 330,
+      "scale": 1,
+      "opacity": 1,
+      "z": 0,
+      "parent": "hero",
+      "html": "<section class=\"ct-callout feeds\"><div class=\"head-row\"><div><span class=\"ct-eyebrow\">ZERO-AI UPDATES</span><h2>Live PRs &amp; local feeds</h2></div><button class=\"ct-pill\" type=\"button\" data-sim>Simulate live update</button></div><div class=\"cols\"><div class=\"pane\" data-pane=\"feed:pr\" data-select=\"feed:pr\" tabindex=\"0\"><span class=\"sub\">GITHUB PR WATCHER</span><div class=\"pr-line\"><strong>PR #162</strong> <span class=\"chip\" data-state>2 checks passing</span></div><ul class=\"mini-list\"><li data-check class=\"ok\">✓ unit-tests · passed ↗</li><li class=\"note\">@reviewer · push.mjs:42 ↗</li><li class=\"diff\"><span class=\"add\">+14</span> / <span class=\"del\">-3</span> · expandable diff preview</li></ul></div><div class=\"pane\" data-pane=\"feed:bridge\" data-select=\"feed:bridge\" tabindex=\"0\"><span class=\"sub\">LOCAL CLI &amp; WATCHERS</span><div class=\"pr-line\"><strong>Local stream</strong> <span class=\"chip ok\" data-bridge-state>Auto-reconnect</span></div><ul class=\"mini-list\"><li>Built-in graph, table &amp; timeline views</li><li>Highlights what changed since last tick</li><li data-bridge-note>0 AI calls · local 127.0.0.1 bridge</li></ul></div></div></section>",
+      "css": ".feeds { padding: 20px 24px; border-left-color: var(--ct-success); display: flex; flex-direction: column; } .head-row { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; } h2 { font-size: 30px; margin: 6px 0 14px; letter-spacing: -0.025em; color: var(--ct-fg); } .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: auto; } .pane { padding: 14px 15px; border-radius: 10px; background: var(--ct-bg); border: 1px solid var(--ct-border); transition: border-color 160ms ease, box-shadow 160ms ease; cursor: pointer; } .pane.selected { border-color: var(--ct-accent); box-shadow: 0 0 0 1px color-mix(in srgb, var(--ct-accent) 45%, transparent); } .sub { display: block; font: 500 10.5px/1 var(--ct-mono); letter-spacing: 0.14em; color: var(--ct-fg-muted); margin-bottom: 8px; } .pr-line { display: flex; justify-content: space-between; align-items: center; gap: 6px; margin-bottom: 10px; font-size: 14px; color: var(--ct-fg); } .chip { font: 500 11px/1 var(--ct-mono); padding: 3px 7px; border-radius: 999px; background: color-mix(in srgb, var(--ct-success) 14%, transparent); color: var(--ct-success); border: 1px solid color-mix(in srgb, var(--ct-success) 40%, transparent); } .chip.fail { background: color-mix(in srgb, var(--ct-warn) 16%, transparent); color: var(--ct-warn); border-color: color-mix(in srgb, var(--ct-warn) 45%, transparent); } .chip.fresh { background: color-mix(in srgb, var(--ct-accent) 16%, transparent); color: var(--ct-accent); border-color: color-mix(in srgb, var(--ct-accent) 45%, transparent); } .mini-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; font: 400 12px/1.3 var(--ct-mono); color: var(--ct-fg-muted); } .mini-list li.ok { color: var(--ct-success); } .mini-list li.fail { color: var(--ct-warn); } .mini-list li.note { color: var(--ct-info); } .mini-list li.fresh { color: var(--ct-accent); } .add { color: var(--ct-success); } .del { color: var(--ct-warn); }",
+      "js": "let updated = false;\nconst btn = root.querySelector('[data-sim]');\nconst chip = root.querySelector('[data-state]');\nconst check = root.querySelector('[data-check]');\nconst bridgeChip = root.querySelector('[data-bridge-state]');\nconst bridgeNote = root.querySelector('[data-bridge-note]');\nconst panes = [...root.querySelectorAll('[data-pane]')];\nconst syncSelect = (key) => {\n  for (const pane of panes) pane.classList.toggle('selected', pane.dataset.pane === key);\n};\nlifecycle.on('select', (payload) => syncSelect(payload?.key ?? null));\nsyncSelect(lifecycle.selection?.key ?? null);\nbtn.addEventListener('click', () => {\n  updated = !updated;\n  chip.textContent = updated ? '1 failing · new commit' : '2 checks passing';\n  chip.classList.toggle('fail', updated);\n  check.textContent = updated ? '✕ lint-check · failed ↗' : '✓ unit-tests · passed ↗';\n  check.className = updated ? 'fail' : 'ok';\n  bridgeChip.textContent = updated ? '+2 new · 1 updated' : 'Auto-reconnect';\n  bridgeChip.className = updated ? 'chip fresh' : 'chip ok';\n  bridgeNote.textContent = updated ? '● Service/auth updated just now' : '0 AI calls · local 127.0.0.1 bridge';\n  bridgeNote.className = updated ? 'fresh' : '';\n}, { signal: lifecycle.signal });"
+    },
+    {
+      "id": "export-card",
+      "title": "Save, curate & share",
+      "x": 1120,
+      "y": 650,
+      "width": 375,
+      "height": 330,
+      "scale": 1,
+      "opacity": 1,
+      "z": 0,
+      "parent": "hero",
+      "html": "<section class=\"ct-callout exp\"><span class=\"ct-eyebrow\">EVERYDAY CONTROLS</span><h2>Navigate, save &amp; share</h2><p class=\"lead\">Keep what matters as your board grows, or export everything into a single offline file.</p><ol class=\"steps\"><li><strong>Quick-jump &amp; curate</strong><span>Press <code>/</code> or <code>Ctrl+K</code>; hover to Pin or click <code>×</code></span></li><li><strong>Named boards</strong><span>Auto-saved per project, or snapshot across tools</span></li><li><strong>Playable HTML export</strong><span>Click <strong>⋯ → Export playable HTML…</strong> (+ optional voice)</span></li></ol></section>",
+      "css": ".exp { padding: 20px 24px; border-left-color: var(--ct-info); } h2 { font-size: 30px; margin: 6px 0 10px; letter-spacing: -0.025em; color: var(--ct-fg); } .lead { margin: 0 0 14px; font-size: 14px; line-height: 1.45; color: var(--ct-fg-muted); } .lead strong { color: var(--ct-fg); } .steps { list-style: none; padding: 0; margin: 0; display: grid; gap: 9px; counter-reset: s; } .steps li { counter-increment: s; display: grid; grid-template-columns: 22px 1fr; gap: 2px 10px; align-items: baseline; } .steps li::before { content: '0' counter(s); grid-row: span 2; font: 500 11px/1 var(--ct-mono); color: var(--ct-accent); } .steps strong { font-size: 13.5px; color: var(--ct-fg); } .steps span { font: 400 11.5px/1.3 var(--ct-mono); color: var(--ct-fg-muted); }",
+      "js": ""
+    },
+    {
+      "id": "architecture",
+      "title": "Zoom in: how it works",
+      "x": 60,
+      "y": 660,
+      "width": 660,
+      "height": 420,
+      "scale": 0.32,
+      "opacity": 1,
+      "z": 1,
+      "parent": "hero",
+      "html": "<section class=\"ct-lod-stack arch\"><div class=\"ct-lod-far far-card\" data-focus=\"architecture\" role=\"button\" tabindex=\"0\" aria-label=\"Zoom into how Contextarium works\"><span class=\"ct-eyebrow\">04 · ZOOM IN</span><strong>Zoom in →</strong><span>Camera · Privacy · Sync</span></div><div class=\"ct-panel ct-lod-detail detail-card\"><span class=\"ct-eyebrow\">DETAIL LEVEL · ZOOMED IN</span><h2>Calm, local, and under your control</h2><p class=\"sub\">Panels can nest compact overview cards that smoothly reveal richer detail when you zoom closer.</p><div class=\"pillars\"><div><h3>You hold the camera</h3><p>Pan, zoom, or click anytime: updates wait politely with an invitation instead of yanking your view.</p></div><div><h3>Private &amp; local-only</h3><p>Runs strictly on <code>127.0.0.1</code>; panels never receive editor APIs, tokens, or shell access.</p></div><div><h3>Linked &amp; durable</h3><p>Panels update in place by ID, stay linked across clicks, and keep working in exported HTML.</p></div></div><button class=\"ct-pill\" type=\"button\" data-focus=\"\">← Back to overview</button></div></section>",
+      "css": ".far-card { border-radius: 20px; background: color-mix(in srgb, var(--ct-surface) 92%, transparent); border: 2px dashed color-mix(in srgb, var(--ct-accent) 60%, transparent); cursor: pointer; } .far-card strong { font-family: var(--ct-display); font-size: 54px; color: var(--ct-fg); line-height: 1; } .far-card span:last-child { font: 500 22px var(--ct-mono); color: var(--ct-fg-muted); } .detail-card { padding: 24px 28px; background: var(--ct-surface); border-color: color-mix(in srgb, var(--ct-accent) 45%, var(--ct-border)); display: flex; flex-direction: column; } h2 { font-size: 32px; margin: 8px 0 8px; color: var(--ct-fg); } .sub { margin: 0 0 16px; font-size: 14px; color: var(--ct-fg-muted); line-height: 1.45; } .pillars { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 16px; } .pillars div { padding: 12px 14px; border-radius: 10px; background: var(--ct-bg); border: 1px solid var(--ct-border); } .pillars h3 { margin: 0 0 6px; font-size: 15px; color: var(--ct-accent); } .pillars p { margin: 0; font-size: 12.5px; line-height: 1.4; color: var(--ct-fg-muted); } .detail-card .ct-pill { align-self: flex-start; margin-top: auto; }",
+      "js": ""
+    }
+  ],
+  "links": [
+    { "from": "hero", "to": "toolkit", "label": "what you can build" },
+    { "from": "hero", "to": "live-feeds", "label": "0-AI streams" },
+    { "from": "hero", "to": "architecture", "label": "zoom in" },
+    { "from": "toolkit", "to": "export-card", "label": "save & share" }
+  ],
+  "beats": [
+    {
+      "id": null,
+      "caption": "Contextarium: a living spatial board beside your AI chat.",
+      "narration": "Welcome to Contextarium, a living spatial board that sits beside your AI chat. Instead of losing diagrams, comparisons, and explanations in scrollback, Contextarium keeps them arranged in space while you hold the camera."
+    },
+    {
+      "id": "hero",
+      "caption": "Ideas stay mounted on the board instead of scrolling away in chat.",
+      "narration": "Start with the main board: ask a question in your editor or connect a local feed, and Contextarium places each piece on the canvas so your mental map builds over time."
+    },
+    {
+      "id": "toolkit",
+      "caption": "Build guided tours, interactive labs, comparisons, live PRs, and saved boards.",
+      "narration": "From your chat or terminal, you can build guided Story Beat tours, interactive slider labs, and side-by-side comparisons, or switch to zero-AI tools for live pull requests, local scripts, and saved boards."
+    },
+    {
+      "id": "live-feeds",
+      "caption": "Stream live GitHub pull requests and local CLI tools with zero AI calls.",
+      "narration": "Not every update needs an AI model. Watch a pull request's checks, comments, and diffs live, or stream local CLI tools straight into your open canvas with zero AI calls."
+    },
+    {
+      "id": "export-card",
+      "caption": "Quick-jump with slash or Ctrl+K, pin or remove panels, and export offline HTML.",
+      "narration": "As your board grows, press slash or Control K to jump anywhere, pin landmarks or remove clutter with the cross button, save named boards, or export everything into one self-contained HTML file."
+    },
+    {
+      "id": "architecture",
+      "caption": "Zoom closer for nested detail: private, local-only, and always under your camera.",
+      "narration": "Zooming closer reveals nested detail automatically. Everything runs locally on loopback, panels never touch your editor credentials, and manual pan or zoom always stays in your hands."
+    },
+    {
+      "id": null,
+      "caption": "Explore freely: drag to pan, scroll to zoom, click any panel, or press Home.",
+      "narration": "That is the full map. Drag to pan, scroll to zoom, click any panel or connector to explore on your own, or press Home anytime to return to the overview."
+    }
+  ]
+}

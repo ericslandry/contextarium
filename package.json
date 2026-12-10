@@ -35,7 +35,7 @@
     "!runtime/__pycache__/**",
     "!**/*.pyc",
     ".agents/skills/",
-    "examples/about-contextarium.json",
+    "docs/examples/about-contextarium.json",
     "docs/logo.svg",
     "README.md",
     "CHANGELOG.md",

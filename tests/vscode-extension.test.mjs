@@ -133,12 +133,13 @@ test('VS Code extension.cjs exposes Marketplace metadata, 4 Language Model Tools
   const openvsxReadme = await readFile(new URL('../vscode/README.openvsx.md', import.meta.url), 'utf8');
   const vscodeIgnore = await readFile(new URL('../vscode/.vscodeignore', import.meta.url), 'utf8');
   const publishWorkflow = await readFile(new URL('../.github/workflows/publish-vscode.yml', import.meta.url), 'utf8');
-  assert.match(vscodeReadme, /## Quick Start \(VS Code \+ GitHub Copilot Chat\)/);
+  assert.match(vscodeReadme, /## Step 1: Explore with zero AI/);
+  assert.match(vscodeReadme, /### Copilot Chat Commands \(`@contextarium`\)/);
   assert.match(vscodeReadme, /open-vsx\.org\/extension\/ericslandry\/contextarium/);
-  assert.doesNotMatch(vscodeReadme, /### In Antigravity IDE/);
-  assert.match(openvsxReadme, /### In Antigravity IDE \(one-click setup\)/);
+  assert.doesNotMatch(vscodeReadme, /Antigravity IDE/);
+  assert.match(openvsxReadme, /### Option A: Antigravity IDE \(one-click setup\)/);
   assert.match(openvsxReadme, /marketplace\.visualstudio\.com\/items\?itemName=ericslandry\.contextarium/);
-  assert.doesNotMatch(openvsxReadme, /## Copilot Chat Commands/);
+  assert.doesNotMatch(openvsxReadme, /Copilot Chat Commands/);
   assert.match(vscodeIgnore, /^README\.openvsx\.md$/m);
   assert.match(publishWorkflow, /cp README\.openvsx\.md README\.md/);
   assert.match(publishWorkflow, /ovsx publish contextarium-openvsx\.vsix/);
@@ -174,9 +175,16 @@ test('VS Code extension.cjs exposes Marketplace metadata, 4 Language Model Tools
     'boards',
     'clear',
   ]);
-  assert.equal(manifest.contributes.walkthroughs.length, 1);
+  assert.equal(manifest.contributes.walkthroughs.length, 2);
   assert.equal(manifest.contributes.walkthroughs[0].id, 'contextarium.gettingStarted');
   assert.equal(manifest.contributes.walkthroughs[0].steps.length, 3);
+  assert.equal(manifest.contributes.walkthroughs[1].id, 'contextarium.gettingStartedMcp');
+  assert.equal(manifest.contributes.walkthroughs[1].steps.length, 3);
+  assert.equal(vscodeExt.detectIdeHost('Visual Studio Code'), 'vscode');
+  assert.equal(vscodeExt.detectIdeHost('Antigravity'), 'antigravity');
+  assert.equal(vscodeExt.detectIdeHost('Cursor'), 'mcp');
+  assert.equal(vscodeExt.detectIdeHost('Windsurf'), 'mcp');
+  assert.equal(vscodeExt.detectIdeHost('VSCodium'), 'mcp');
   assert.equal(vscodeExt.mapColorThemeKind(1), 'light');
   assert.equal(vscodeExt.mapColorThemeKind(2), 'dark');
   assert.equal(vscodeExt.mapColorThemeKind(3), 'high-contrast');

@@ -1,60 +1,57 @@
 # Contextarium Canvas
 
-[![Contextarium: A living planetarium for your AI sessions.](https://raw.githubusercontent.com/ericslandry/contextarium/main/docs/social-preview.jpg)](https://ericslandry.github.io/contextarium/docs/explainer.html)
+[![Contextarium: A living planetarium for your AI sessions.](https://raw.githubusercontent.com/ericslandry/contextarium/main/docs/social-preview.jpg)](https://ericslandry.github.io/contextarium/docs/examples/about-contextarium.html)
 
-**Contextarium Canvas** adds a zoomable spatial canvas beside your AI chat inside **Antigravity IDE**, **Cursor**, **Windsurf**, **VSCodium**, and other Open VSX–compatible IDEs. Instead of losing explanations, architecture maps, and live updates in linear chat scrollback, Contextarium keeps them arranged on a living board while *you* control the camera. Your board persists automatically per workspace.
+**Contextarium Canvas** adds a zoomable spatial canvas beside your AI chat inside **Antigravity IDE**, **Cursor**, **Windsurf**, **VSCodium**, and other Open VSX–compatible IDEs. Instead of losing explanations, architecture maps, and live updates in linear chat scrollback, Contextarium keeps them arranged on a living board while *you* control the camera. Your board saves automatically per workspace.
 
 > **Using official Visual Studio Code?** Install from the [Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=ericslandry.contextarium).
 
-**[▶ Try the live narrated explainer](https://ericslandry.github.io/contextarium/docs/explainer.html)** (no install required: pan, zoom, click any panel, press `/` or `Ctrl+K` to quick-jump, or press `▶`).
+Want to see how it moves first? Open a [live example in your browser](https://ericslandry.github.io/contextarium/docs/examples/).
 
-## Quick Start
+## Step 1: Explore with zero AI
 
-Install **Contextarium Canvas** (`ericslandry.contextarium`) from the [Open VSX Registry](https://open-vsx.org/extension/ericslandry/contextarium).
+1. Install **Contextarium Canvas** (`ericslandry.contextarium`) from the [Open VSX Registry](https://open-vsx.org/extension/ericslandry/contextarium).
+2. Open the Command Palette (`Ctrl+Shift+P` / `Cmd+Shift+P`) and run **`Contextarium: Open Example Canvas`** (or **`Contextarium: Open Canvas`** and click **Load example canvas**).
+3. Pan by dragging, zoom with the scroll wheel or `+`/`-`, press `/` or `Ctrl+K` (`Cmd+K`) to quick-jump, and click **`▶`** to watch Story Beats.
 
-### In Antigravity IDE (one-click setup)
+## Step 2: Run your first prompt
 
-1. Open the Command Palette (`Ctrl+Shift+P` / `Cmd+Shift+P`) and run **`Contextarium: Setup Antigravity (MCP & /cx* Skills)`**.
+### Option A: Antigravity IDE (one-click setup)
+
+1. Run **`Contextarium: Setup Antigravity (MCP & /cx* Skills)`** from the Command Palette.
    - Installs the bundled MCP server and `/cx*` skills into `~/.gemini/config/plugins/contextarium/` (shared across Antigravity IDE, App, and `agy` CLI) and turns on `contextarium.autoEnableBridge`.
-2. Run **`Contextarium: Open Canvas`** (or **`Contextarium: Open Example Canvas`**) and try `/cx-brief how OAuth PKCE works` in chat.
+2. Reload the Antigravity window if tools or `/cx*` skills do not appear immediately.
+3. Run **`Contextarium: Open Canvas`** and type `/cx-brief how OAuth PKCE works` in chat.
 
-### In Cursor, Windsurf, or VSCodium (via MCP)
+### Option B: Cursor, Windsurf, or VSCodium (MCP)
 
-1. Run **`Contextarium: Open Canvas`** and **`Contextarium: Toggle Loopback Bridge`** (or enable `contextarium.autoEnableBridge` in Settings).
-2. Register Contextarium's stdio MCP server (`npx -y contextarium`) in your IDE's MCP config (see [MCP Configuration](#mcp-configuration) below).
-3. Pan and zoom freely anytime; manual navigation always wins over automatic camera focus.
+1. Run **`Contextarium: Open Canvas`** and **`Contextarium: Toggle Loopback Bridge`** (or enable `contextarium.autoEnableBridge` in Settings so your IDE tab receives MCP updates).
+2. Add Contextarium to your IDE's MCP config:
+   ```json
+   {
+     "mcpServers": {
+       "contextarium": {
+         "command": "npx",
+         "args": ["-y", "contextarium"]
+       }
+     }
+   }
+   ```
+3. Ask your assistant: *"Use Contextarium to map how OAuth PKCE works as a 4-stop Story Beat walkthrough."*
 
-## Everyday Workflows
+## Step 3: Go further
 
-- **Quick navigation & curation:** Press `/` or `Ctrl+K` (`Cmd+K`) to filter and fly to any panel or Story Beat. Hover any panel to **Pin** key landmarks or **Dismiss** (`×`) panels you want removed immediately.
-- **Theme sync & named boards:** Contextarium adapts automatically to Light, Dark, and High Contrast IDE themes. Your current canvas persists per workspace automatically, and you can save or switch named boards across repos (`~/.contextarium/boards/`) via the Command Palette (`Contextarium: Save Named Board` / `Switch Named Board`) or `manage_boards` over MCP.
-- **Per-panel & narrated HTML exports:** Export any board as a single self-contained playable HTML file from the `⋯` menu (silent or browser voice), or add synced neural MP3 voiceover with `runtime/narrate.py`.
-- **Live PR watching (`0 AI`):** Run `/cx-pr` (or `sync_pr` over MCP) to stream commits, failing checks, inline comments, and diffs from your current branch's GitHub PR with zero AI calls.
+- **Antigravity details & `/cx*` skill list:** [Antigravity Guide](https://github.com/ericslandry/contextarium/blob/main/docs/ANTIGRAVITY.md)
+- **Cursor, Windsurf & VSCodium MCP tool reference:** [Open VSX & MCP Guide](https://github.com/ericslandry/contextarium/blob/main/docs/MCP.md)
+- **Power-user workflows** (live PR watching, persistent `.bridge.json` CLI watchers, named boards, keyboard shortcuts, and neural-narrated HTML export): [Advanced Features](https://github.com/ericslandry/contextarium/blob/main/docs/ADVANCED.md)
 
-## MCP Configuration
+### Commands
 
-Point any MCP-capable IDE or CLI agent (**Cursor**, **Windsurf**, **VSCodium**, **Claude Code**, **Codex**, **Gemini CLI**, **`agy`**) at the zero-dependency `contextarium` npm package:
-
-```json
-{
-  "mcpServers": {
-    "contextarium": {
-      "command": "npx",
-      "args": ["-y", "contextarium"]
-    }
-  }
-}
-```
-
-When your IDE canvas has its loopback bridge enabled (`contextarium.autoEnableBridge` or **`Contextarium: Toggle Loopback Bridge`**), MCP tool calls (`inspect_workspace`, `commit_workspace`, `control_canvas`, `capture_canvas`, `manage_boards`, `sync_pr`) stream live straight into your IDE tab. If no IDE bridge is open, the MCP server falls back automatically to a local `127.0.0.1` browser canvas.
-
-## Commands
-
-- **`Contextarium: Setup Antigravity (MCP & /cx* Skills)`**: One-click setup installing the bundled MCP server and `/cx*` skills into `~/.gemini/config/plugins/contextarium/` and enabling `contextarium.autoEnableBridge` (shared across Antigravity IDE, App, and `agy` CLI).
+- **`Contextarium: Setup Antigravity (MCP & /cx* Skills)`**: One-click setup for Antigravity IDE, App, and `agy` CLI.
 - **`Contextarium: Open Canvas`**: Open the workspace canvas beside your editor or chat (automatically restores your saved board for this workspace).
 - **`Contextarium: Open Example Canvas`**: Load the interactive self-explainer workspace (`about-contextarium.json`).
-- **`Contextarium: Toggle Loopback Bridge`**: Enable or disable the opt-in loopback `/api` bridge (`~/.contextarium/active-bridge.json`) so local MCP servers and CLI watchers can drive your open Contextarium tab. Set `contextarium.autoEnableBridge` to `true` in Settings to enable it automatically whenever the canvas opens.
-- **`Contextarium: Save Named Board` / `Switch Named Board` / `Delete Named Board`**: Manage persistent named boards under `~/.contextarium/boards/`.
+- **`Contextarium: Toggle Loopback Bridge`**: Enable or disable the opt-in loopback `/api` bridge (`~/.contextarium/active-bridge.json`) so local MCP servers and CLI watchers can drive your open Contextarium tab.
+- **`Contextarium: Save Named Board`** / **`Contextarium: Switch Named Board`** / **`Contextarium: Delete Named Board`**: Manage persistent named boards under `~/.contextarium/boards/`.
 - **`Contextarium: Clear Canvas`**: Clear all panels from the active workspace.
 - **`Contextarium: Stop Live PR Watcher`**: Stop an active live PR polling session.
 

@@ -7,7 +7,7 @@ AI coding sessions are great at generating answers, diagrams, trade-offs, and de
 I had been feeling this for a while, but when I saw Intuition Machine's [Who Holds the Loop](https://intuitionmachine.com/explainers/Who%20Holds%20the%20Loop/index.html) UX, I knew that there was a better way to solve this problem.
 
 
-Contextarium exists to give a Copilot session a **living spatial companion** alongside chat: a zoomable, interactive planetarium where understanding accumulates in place instead of scrolling away.
+Contextarium exists to give an AI coding session a **living spatial companion** alongside chat: a zoomable, interactive planetarium where understanding accumulates in place instead of scrolling away.
 
 ## The core problem
 
@@ -19,15 +19,15 @@ Contextarium exists to give a Copilot session a **living spatial companion** alo
 
 1. **The human always holds the camera.** Manual pan, zoom, focus, quick-jump, and story stepping immediately take precedence over automatic camera guidance. Updates announce themselves politely (update invitations and an off-screen compass) instead of hijacking attention.
 2. **Spatial terrain over card soup.** The canvas supports real HTML, CSS, SVG, and JavaScript, multiscale semantic zoom (`.ct-lod-stack`), cross-panel linked brushing, and guided Story Beats (`▶ Play`), so an explanation can look like an interactive instrument, a reading room, or a live system diagram.
-3. **Zero AI when deterministic tools are faster and more reliable.** Live PR dashboards (`/cx-pr`, `@contextarium /pr`), CLI watchers (`/cx-bridge`), named board management, and offline HTML export run deterministically with zero LLM calls at runtime.
-4. **One shared engine across Copilot surfaces.** The GitHub Copilot app plugin (`contextarium@contextarium`) and the Visual Studio Code extension (`ericslandry.contextarium`) share the exact same authoritative workspace, spatial renderer, authoring guide (`runtime/AUTHORING.md`), and local security boundaries.
+3. **Zero AI when deterministic tools are faster and more reliable.** Live PR dashboards (`/cx-pr`, `@contextarium /pr`, `sync_pr`), CLI watchers (`/cx-bridge`, `push.mjs`), named board management, and offline HTML export run deterministically with zero LLM calls at runtime.
+4. **One shared engine across surfaces.** The GitHub Copilot app plugin (`contextarium@contextarium`), the VS Code / Open VSX extension (`ericslandry.contextarium`), and the stdio MCP server (`contextarium`) share the exact same authoritative workspace, spatial renderer, authoring guide (`runtime/AUTHORING.md`), and local security boundaries.
 5. **Local-first trust and clear boundaries.** Everything runs on loopback (`127.0.0.1`), the renderer never dispatches native host operations, and external CLI bridges are opt-in and token-gated.
 
 ## What Contextarium is not (current non-goals)
 
 - Not a general-purpose cloud whiteboard or multi-user collaborative drawing tool.
-- Not a direct manual diagram editor competing with Figma or Excalidraw; Copilot and deterministic local watchers author the workspace while humans navigate, explore, pin, dismiss, and save boards.
-- Not a privileged agent runtime inside the browser; authored panels execute visual and interactive behavior inside the canvas document without access to Copilot credentials or native shell dispatch.
+- Not a direct manual diagram editor competing with Figma or Excalidraw; your AI assistant and deterministic local watchers author the workspace while humans navigate, explore, pin, remove, and save boards.
+- Not a privileged agent runtime inside the browser; authored panels execute visual and interactive behavior inside the canvas document without access to host credentials or native shell dispatch.
 
 ## How to use this document
 

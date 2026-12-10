@@ -20,7 +20,7 @@ const [{ Workspace }, { findComposition, mergeUpsertEntries, startWorkspaceServe
   import(resolveAsset('./bundled/runtime/boards.mjs', '../runtime/boards.mjs').href),
 ]);
 
-const defaultExampleUrl = resolveAsset('./bundled/examples/about-contextarium.json', '../examples/about-contextarium.json');
+const defaultExampleUrl = resolveAsset('./bundled/examples/about-contextarium.json', '../docs/examples/about-contextarium.json');
 const defaultGuideUrl = resolveAsset('./bundled/runtime/AUTHORING.md', '../runtime/AUTHORING.md');
 const pushScriptPath = fileURLToPath(resolveAsset('./bundled/runtime/push.mjs', '../runtime/push.mjs'));
 const extensionVersion = JSON.parse(await readFile(new URL('./package.json', import.meta.url), 'utf8')).version ?? '0.0.0-dev';
@@ -126,6 +126,7 @@ export function buildChatCompositionPrompt({
 export function createVscodeController({
   exampleUrl = defaultExampleUrl,
   guideUrl = defaultGuideUrl,
+  host = 'vscode',
   storage = null,
   boardsDir = null,
   runPrSync = null,
@@ -296,6 +297,8 @@ export function createVscodeController({
       server = await startWorkspaceServer({
         workspace,
         activity: () => activity,
+        host,
+        loadExample: async () => JSON.parse(await readFile(exampleUrl, 'utf8')),
         bridgeRegistryPath,
         onImport: () => { activity = { text: 'Workspace imported', kind: 'notice' }; },
         onPresentation: value => { presentation = value; },

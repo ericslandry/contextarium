@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { realpathSync } from 'node:fs';
+import { existsSync, realpathSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
@@ -15,6 +15,7 @@ import { Workspace } from './workspace.mjs';
 
 const execFileAsync = promisify(execFile);
 const guideUrl = new URL('./AUTHORING.md', import.meta.url);
+const exampleUrl = new URL('../docs/examples/about-contextarium.json', import.meta.url);
 const pushScriptPath = fileURLToPath(new URL('./push.mjs', import.meta.url));
 const pkgVersion = await (async () => {
   for (const rel of ['../package.json', '../plugin.json', '../../package.json']) {
@@ -233,6 +234,8 @@ export function createMcpHandler({
       localServer = await startWorkspaceServer({
         workspace: localWorkspace,
         activity: () => localActivity,
+        host: 'mcp',
+        loadExample: existsSync(exampleUrl) ? (async () => JSON.parse(await readFile(exampleUrl, 'utf8'))) : null,
         onImport: () => { localActivity = { text: 'Workspace imported', kind: 'notice' }; },
         onPresentation: value => { localPresentation = value; },
         onExternalCommit: () => { localActivity = { text: 'Workspace updated', kind: 'notice' }; },

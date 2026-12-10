@@ -1,61 +1,50 @@
-# Contextarium for Open VSX IDEs & MCP
+# Contextarium for Cursor, Windsurf & VSCodium (Open VSX + MCP)
 
-Use Contextarium natively inside **Antigravity**, **Cursor**, **Windsurf**, and **VSCodium** by pairing the Open VSX Canvas extension with Contextarium's zero-dependency stdio MCP server.
+Pair the Open VSX Canvas extension with Contextarium's zero-dependency stdio MCP server inside **Cursor**, **Windsurf**, and **VSCodium**.
 
-For terminal-only CLI agents (Antigravity `agy` CLI, Claude Code, Codex, Gemini CLI, Copilot CLI) and standalone zero-AI scripts, see the [CLI Guide](CLI.md).
+> **Using Antigravity?** Follow the dedicated [Antigravity Guide](ANTIGRAVITY.md) for one-click MCP and `/cx*` skill setup.
+> **Using terminal-only CLI agents?** See the [CLI Guide](CLI.md).
 
-## 1. Install the Open VSX extension
+## Step 1: Explore with zero AI
 
-Install **[Contextarium Canvas](https://open-vsx.org/extension/ericslandry/contextarium)** (`ericslandry.contextarium`) from the Open VSX Registry (search `ericslandry.contextarium` in your IDE's Extensions panel).
+1. Install **[Contextarium Canvas](https://open-vsx.org/extension/ericslandry/contextarium)** (`ericslandry.contextarium`) from the Open VSX Registry in your IDE's Extensions panel (or explore the [live browser examples](examples/) directly with no install).
+2. Open the Command Palette (`Ctrl+Shift+P` / `Cmd+Shift+P`) and run **`Contextarium: Open Example Canvas`** (or **`Contextarium: Open Canvas`** and click **Load example canvas**).
+3. Pan by dragging, zoom with the scroll wheel or `+`/`-`, press `/` or `Ctrl+K` (`Cmd+K`) to quick-jump, and click **`▶`** to play through Story Beats.
 
-### In Antigravity IDE (one-click setup)
+## Step 2: Run your first prompt
 
-1. Open the Command Palette (`Ctrl+Shift+P` / `Cmd+Shift+P`) and run **`Contextarium: Setup Antigravity (MCP & /cx* Skills)`**.
-2. That installs the bundled MCP server and all 7 `/cx*` skills into `~/.gemini/config/plugins/contextarium/` (shared automatically across **Antigravity IDE**, **Antigravity App**, and **`agy` CLI**), enables `contextarium.autoEnableBridge`, and refreshes automatically when the extension updates.
-3. Run **`Contextarium: Open Canvas`** (or **`Contextarium: Open Example Canvas`**) and try `/cx-brief how OAuth PKCE works` in chat.
+1. **Enable the loopback bridge** so your IDE's MCP client streams panels straight into your open Contextarium tab (the bridge is off by default):
+   - Run **`Contextarium: Open Canvas`**, then run **`Contextarium: Toggle Loopback Bridge`** in the Command Palette (or set `contextarium.autoEnableBridge` to `true` in Settings so it activates automatically whenever the canvas opens).
+   - *(If you forget to turn the bridge on, MCP calls fall back to launching a separate `127.0.0.1` browser window instead of updating your IDE tab.)*
+2. **Add Contextarium to your IDE's MCP configuration:**
+   ```json
+   {
+     "mcpServers": {
+       "contextarium": {
+         "command": "npx",
+         "args": ["-y", "contextarium"]
+       }
+     }
+   }
+   ```
+3. **Ask your assistant to draw your first board** in chat:
+   > *"Use Contextarium to map how OAuth PKCE works as a 4-stop Story Beat walkthrough."*
 
-### In Cursor, Windsurf, or VSCodium
+## Step 3: Go further
 
-1. Run **`Contextarium: Open Canvas`** and **`Contextarium: Toggle Loopback Bridge`** (or enable `contextarium.autoEnableBridge` in Settings).
-2. Add Contextarium to your IDE's MCP configuration:
-
-```json
-{
-  "mcpServers": {
-    "contextarium": {
-      "command": "npx",
-      "args": ["-y", "contextarium"]
-    }
-  }
-}
-```
-
-When the loopback bridge is active, MCP calls stream straight into your open IDE tab. If no IDE canvas is open, the MCP server launches a local `127.0.0.1` browser canvas automatically.
-
-## Exposed MCP tools
+Your MCP client gets these 6 tools from `contextarium`:
 
 | Tool | What it does |
 | :--- | :--- |
-| `inspect_workspace` | Reads current panels, Story Beats, links, camera state, render diagnostics, bridge `capabilities`, saved named boards, and the authoring guide (`runtime/AUTHORING.md`). |
-| `commit_workspace` | Creates, updates, or removes HTML/CSS/SVG/JS panels, Story Beats, branching choices, and curved spatial links in place, with server-side partial merges and optional `status` HUD updates for staged panel-by-panel commits. |
+| `inspect_workspace` | Reads current panels, Story Beats, links, camera state, render diagnostics, bridge `capabilities`, saved named boards, and `runtime/AUTHORING.md`. |
+| `commit_workspace` | Creates, updates, or removes HTML/CSS/SVG/JS panels, Story Beats, branching choices, and curved spatial links in place, with partial merges and optional `status` HUD updates. |
 | `control_canvas` | Focuses a panel, zooms to overview, plays/pauses/steps Story Beats, or clears the canvas. |
 | `capture_canvas` | Captures an isolated headless PNG/JPEG screenshot of the overview or a named panel (never steals the live camera) for visual verification. |
 | `manage_boards` | Lists, saves, loads, or deletes named board snapshots under `~/.contextarium/boards/` with zero AI calls. |
 | `sync_pr` | Syncs the current branch's GitHub PR (or a target PR number/URL) via `gh` with zero AI calls. |
 
-When connected to a Copilot App or VS Code canvas (`capabilities.compose === true`), scripts and thin clients can also trigger non-blocking background composition via `POST /api/compose` (or `npx -y contextarium compose "<intent>"`).
-
-## Bundled `/cx*` skills
-
-| Skill | Cost | What it does |
-| :--- | :--- | :--- |
-| **`/cx`** `<request>` | AI | Visualize, tidy, clear, steer the camera, or manage boards in plain English. |
-| **`/cx-brief`** `<topic>` | AI | Build a 4-5 stop guided Story Beat walkthrough ready for `▶ Play`. |
-| **`/cx-lab`** `<question>` | AI | Build an interactive simulation panel with live sliders and readouts. |
-| **`/cx-compare`** `<A> vs <B>` | AI | Build a side-by-side spatial contrast with clickable links. |
-| **`/cx-pr`** `[number\|url]` | **0 AI** | Sync a GitHub PR onto the canvas via `gh`. |
-| **`/cx-boards`** `[list\|save\|load\|delete]` | **0 AI** | Manage named board snapshots under `~/.contextarium/boards/`. |
-| **`/cx-narrate`** `[file.html]` | **0 AI** | Export the live canvas (or take an HTML file) and embed synced neural MP3 voice narration via `runtime/narrate.py`. |
+- Ready for live PR watching, persistent `.bridge.json` CLI watchers, named boards, keyboard shortcuts, and neural-narrated HTML export (`runtime/narrate.py`)? See [Advanced Features](ADVANCED.md).
+- Want more sample boards to explore or import? Visit the [Examples Gallery](examples/).
 
 ## Security & Trust Model
 

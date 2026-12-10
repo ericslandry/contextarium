@@ -15,9 +15,8 @@ if (!output || !browserPath) throw new Error('Run visual-review.mjs <output-dir>
 const runtime = pathToFileURL(resolve(checkout, 'runtime') + '/');
 const { Workspace } = await import(new URL('workspace.mjs', runtime));
 const { startWorkspaceServer } = await import(new URL('server.mjs', runtime));
-const fixture = async name => JSON.parse(await readFile(new URL('../examples/' + name + '.json', import.meta.url), 'utf8'));
-const relay = await fixture('relay');
-const reading = await fixture('reading');
+const relay = JSON.parse(await readFile(new URL('../docs/examples/relay.json', import.meta.url), 'utf8'));
+const reading = JSON.parse(await readFile(new URL('./fixtures/reading.json', import.meta.url), 'utf8'));
 const document = compositions => ({ format: 'contextarium-workspace', version: 1, compositions });
 const specimen = document([{
   id: 'specimen', title: 'Where the signal goes', x: 0, y: 0, width: 690, height: 405,

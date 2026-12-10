@@ -9,6 +9,8 @@ import { once } from 'node:events';
 import { test } from 'node:test';
 import { setTimeout as wait } from 'node:timers/promises';
 import { openDemo } from '../runtime/demo.mjs';
+import { startWorkspaceServer } from '../runtime/server.mjs';
+import { Workspace } from '../runtime/workspace.mjs';
 
 const defaultEdge = 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
 const browserPath = process.env.CONTEXTARIUM_BROWSER || (process.platform === 'win32' ? defaultEdge : undefined);
@@ -173,6 +175,7 @@ test('browser renders both scenes, publishes without stealing the camera, and cl
       assert.equal(await evaluate("document.querySelector('#export-dialog').open"), true);
       assert.equal(await evaluate("document.querySelectorAll('#export-dialog input[name=\"narration-mode\"]').length"), 2);
       assert.match(await evaluate("document.querySelector('#export-speech-option').textContent"), /robotic/i);
+      assert.match(await evaluate("document.querySelector('#export-narrate-note').textContent"), /runtime\/narrate\.py/);
       assert.match(await evaluate("document.querySelector('#export-narrate-note').textContent"), /\/cx-narrate/);
       // Silent export submits directly.
       await evaluate("document.querySelector('#export-submit').click()");
@@ -656,6 +659,51 @@ test('browser renders both scenes, publishes without stealing the camera, and cl
       assert.equal(await evaluate("document.querySelector('#beat-mute').getAttribute('aria-pressed')"), 'true');
       assert.ok((await evaluate('window.cancelled')) >= 1);
       await evaluate("document.querySelector('#beat-play').click()");
+
+      // Verify host-aware empty-state / export copy and 1-click Load example canvas on an empty workspace.
+      const emptyWs = new Workspace('host-copy-test');
+      const aboutDoc = JSON.parse(await readFile(new URL('../docs/examples/about-contextarium.json', import.meta.url), 'utf8'));
+      const hostServer = await startWorkspaceServer({
+        workspace: emptyWs,
+        activity: () => ({ text: 'Ready', kind: 'idle' }),
+        host: 'vscode',
+        loadExample: async () => aboutDoc,
+        onImport: () => {},
+        onPresentation: () => {},
+      });
+      try {
+        const viewUrl = hostServer.open('host-view');
+        const badOrigin = await fetch(viewUrl + 'load-example', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Origin: 'https://evil.example' },
+          body: JSON.stringify({ base: { generation: 0, revision: 0 } }),
+        });
+        assert.equal(badOrigin.status, 403);
+
+        await rpc('Page.navigate', { url: viewUrl });
+        await eventually(() => evaluate("document.querySelector('#empty').hidden === false && document.querySelector('#load-example').hidden === false"), 'empty canvas renders Load example canvas button');
+        const vsEmptyBody = await evaluate("document.querySelector('#empty-body').textContent");
+        const vsNarrateNote = await evaluate("document.querySelector('#export-narrate-note').textContent");
+        assert.match(vsEmptyBody, /@contextarium/);
+        assert.doesNotMatch(vsEmptyBody, /Ask Copilot/);
+        assert.match(vsNarrateNote, /runtime\/narrate\.py/);
+        assert.doesNotMatch(vsNarrateNote, /\/cx-narrate/);
+
+        await rpc('Page.navigate', { url: viewUrl + '?host=antigravity' });
+        await eventually(() => evaluate("document.querySelector('#empty-body').textContent.includes('Antigravity')"), 'antigravity host copy');
+        assert.doesNotMatch(await evaluate("document.querySelector('#empty-body').textContent"), /Ask Copilot/);
+        assert.match(await evaluate("document.querySelector('#export-narrate-note').textContent"), /\/cx-narrate/);
+
+        await rpc('Page.navigate', { url: viewUrl + '?host=mcp' });
+        await eventually(() => evaluate("document.querySelector('#empty-body').textContent.includes('MCP')"), 'mcp host copy');
+        assert.doesNotMatch(await evaluate("document.querySelector('#export-narrate-note').textContent"), /\/cx-narrate/);
+
+        await evaluate("document.querySelector('#load-example').click()");
+        await eventually(() => evaluate("document.querySelectorAll('#world .composition').length === 5 && document.querySelector('#empty').hidden === true"), '1-click Load example canvas mounts about-contextarium');
+      } finally {
+        hostServer.close();
+        emptyWs.close();
+      }
       assert.deepEqual(errors, []);
     } finally {
       socket?.close();

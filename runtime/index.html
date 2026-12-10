@@ -33,7 +33,7 @@
       <details id="menu" class="menu">
         <summary aria-label="Workspace menu" title="Workspace options">⋯</summary>
         <div class="menu-panel">
-          <button id="follow" class="menu-toggle" type="button" aria-pressed="true" title="Automatically fly to Copilot updates"><span>Auto-focus updates</span><span class="toggle-state" aria-hidden="true">On</span></button>
+          <button id="follow" class="menu-toggle" type="button" aria-pressed="true" title="Automatically fly to new canvas updates"><span>Auto-focus updates</span><span class="toggle-state" aria-hidden="true">On</span></button>
           <hr id="menu-follow-sep">
           <button id="orbital-rings" class="menu-toggle" type="button" aria-pressed="true" title="Toggle concentric orbital rings on the canvas backdrop"><span>Orbital rings</span><span class="toggle-state" aria-hidden="true">On</span></button>
           <button id="import" type="button" title="Open a trusted executable workspace">Import workspace…</button>
@@ -61,7 +61,15 @@
     <canvas id="backdrop" aria-hidden="true"></canvas>
     <div id="world"></div>
     <div id="empty" data-state="idle" hidden>
-      <div><span class="draft-pulse" aria-hidden="true"></span><h1 id="empty-title">Your workspace is empty</h1><p id="empty-body">Ask Copilot to visualize something from this conversation, or import a workspace.</p></div>
+      <div>
+        <span class="draft-pulse" aria-hidden="true"></span>
+        <h1 id="empty-title">Your workspace is empty</h1>
+        <p id="empty-body">Ask your AI assistant to visualize something from this session, load an example, or import a workspace.</p>
+        <div id="empty-actions" class="empty-actions">
+          <button id="load-example" class="empty-primary" type="button" hidden>Load example canvas</button>
+          <button id="empty-import" class="empty-secondary" type="button">Import workspace…</button>
+        </div>
+      </div>
     </div>
     <button id="offscreen-beacon" class="capsule" type="button" hidden>
       <svg id="beacon-arrow" class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h9.5M8.5 3.5 13 8l-4.5 4.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
@@ -113,7 +121,7 @@
           <span><strong>Browser voice (robotic)</strong><small id="export-speech-hint">Instant, 0 tokens. Speaks Story Beats using the viewer's built-in browser voice (sounds robotic).</small></span>
         </label>
       </fieldset>
-      <p class="export-note" id="export-narrate-note">Want a natural neural voice instead? Run <code>/cx-narrate</code> in Copilot chat to export this canvas with studio-quality MP3 narration.</p>
+      <p class="export-note" id="export-narrate-note">Want a natural neural voice instead? Run <code>runtime/narrate.py</code> on the exported HTML (or <code>/cx-narrate</code> where supported) for studio-quality MP3 narration.</p>
       <div class="dialog-actions">
         <button type="button" id="export-cancel">Cancel</button>
         <button type="submit" id="export-submit" value="export">Export HTML</button>

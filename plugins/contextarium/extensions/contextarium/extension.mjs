@@ -721,6 +721,8 @@ const canvas = createCanvas({
       const openEpoch = sessionEpoch;
       startingServer ??= startWorkspaceServer({
         workspace, activity: () => activity,
+        host: 'copilot-app',
+        loadExample: async () => JSON.parse(await load('../../../../docs/examples/about-contextarium.json')),
         bridgeRegistryPath: process.env.CONTEXTARIUM_BRIDGE_REGISTRY || join(process.env.CONTEXTARIUM_HOME || join(homedir(), '.contextarium'), 'active-bridge.json'),
         onImport: () => { coordinator.reset(); setStatus('Workspace imported'); },
         onPresentation: value => { presentation = value; },

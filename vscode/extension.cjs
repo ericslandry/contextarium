@@ -283,6 +283,14 @@ function mapColorThemeKind(kind) {
   return 'dark';
 }
 
+function detectIdeHost(appName) {
+  const name = typeof appName === 'string' ? appName.trim() : '';
+  if (!name) return 'vscode';
+  if (/antigravity/i.test(name)) return 'antigravity';
+  if (/visual studio code|vscode|code - insiders/i.test(name)) return 'vscode';
+  return 'mcp';
+}
+
 function buildWebviewHtml({ url, origin, theme = 'dark' }) {
   const parsed = new URL(String(url));
   if (theme && theme !== 'dark') parsed.searchParams.set('theme', theme);
@@ -483,6 +491,7 @@ async function activate(context, vscodeOverride, controllerOptions = {}) {
   }
 
   controller = createVscodeController({
+    host: detectIdeHost(vscode.env?.appName),
     storage,
     onQueueChange: syncComposeStatusBar,
     composeHandler: async ({ intent, context: ctxText, command }) => {
@@ -1002,6 +1011,7 @@ module.exports = {
   collectRequestReferences,
   installAntigravityPlugin,
   refreshManagedAntigravityPlugin,
+  detectIdeHost,
   mapColorThemeKind,
   STORAGE_KEY,
 };
