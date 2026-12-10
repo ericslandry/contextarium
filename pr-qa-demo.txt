@@ -1,4 +1,5 @@
 Contextarium Live PR Exercise
 =============================
 Commit 1: initial file added for PR watcher QA.
-Status: draft
+Commit 2: updated line to verify live diff refresh without AI calls.
+Status: updated in commit 2
