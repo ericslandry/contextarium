@@ -2,6 +2,12 @@
 
 All notable changes to Contextarium (both the GitHub Copilot app plugin and the Visual Studio Code extension) are documented here. Each `v*` release automatically publishes its matching section to [GitHub Releases](https://github.com/ericslandry/contextarium/releases).
 
+## 0.6.1
+
+- **Grok Build (formerly Cursor) & Devin Desktop / Devin CLI (formerly Windsurf) updates:** Updated dedicated tool guides (`docs/tools/cursor.md`, `docs/tools/windsurf.md`), `README.md`, `docs/MCP.md`, `docs/CLI.md`, Open VSX / VS Marketplace READMEs, walkthrough copy, `detectIdeHost` tests, and the narrated `one-canvas-every-ide` example.
+- **New CLI skill targets (`bin/contextarium.mjs`):** Added `setup-skills grok` (`~/.grok/skills/`) and `setup-skills devin` (`~/.config/devin/skills/`) targets alongside `codex`, `claude`, `gemini`, and `all`.
+- **CLI & host doc polish (`docs/tools/`, `docs/ROADMAP.md`):** Added user-scope `-s user` flags and native Windows `npx.cmd` notes to `claude-code.md` and `gemini-cli.md`, clarified Copilot App's bundled zero-AI skills and shared plugin updates in `copilot-app.md`, and trimmed completed items from `docs/ROADMAP.md`.
+
 ## 0.6.0
 
 - **Modular spatial renderer & extracted templates (`runtime/spatial/`, `runtime/templates/`):** Split `runtime/spatial.mjs` into 9 cohesive modules (`state`, `host-copy`, `camera`, `links`, `panels`, `story`, `quick-jump`, `gestures`, `live`) while preserving single-file HTML export bundling, and moved inline PR, Graph, Table, and Timeline HTML/CSS/JS templates into `runtime/templates/`.

@@ -1,6 +1,6 @@
 # Contextarium Roadmap
 
-What's planned next, in priority order. For what's already shipped (through `0.6.0`), see [CHANGELOG.md](../CHANGELOG.md) and [docs/ARCHITECTURE.md](ARCHITECTURE.md).
+What's planned next, in priority order. For what's already shipped (through `0.6.1`), see [CHANGELOG.md](../CHANGELOG.md) and [docs/ARCHITECTURE.md](ARCHITECTURE.md).
 
 ---
 

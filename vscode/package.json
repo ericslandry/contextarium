@@ -2,7 +2,7 @@
   "name": "contextarium",
   "displayName": "Contextarium Canvas",
   "description": "A living planetarium for your AI sessions: a zoomable spatial canvas beside your AI chat to keep your understanding from scrolling away.",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "publisher": "ericslandry",
   "license": "MIT",
   "icon": "icon.png",

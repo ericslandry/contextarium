@@ -1,6 +1,6 @@
 {
   "name": "contextarium",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "description": "A living planetarium for your AI sessions: MCP server and CLI for a zoomable spatial canvas beside your AI chat.",
   "type": "module",
   "license": "MIT",
