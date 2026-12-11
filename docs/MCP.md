@@ -9,8 +9,8 @@ Contextarium ships as a zero-dependency npm package (`contextarium`) with a buil
 
 Follow the dedicated guide for your IDE or CLI:
 
-- **IDEs & Desktop Apps:** [Antigravity](tools/antigravity.md) · [Cursor](tools/cursor.md) · [Windsurf](tools/windsurf.md) · [VSCodium](tools/vscodium.md) · [Visual Studio Code](tools/vscode.md) · [GitHub Copilot App](tools/copilot-app.md)
-- **CLI Agents:** [Codex CLI](tools/codex.md) · [Claude Code](tools/claude-code.md) · [Gemini CLI](tools/gemini-cli.md) · [Copilot CLI](tools/copilot-cli.md) · [Antigravity CLI (`agy`)](tools/agy.md)
+- **IDEs & Desktop Apps:** [Antigravity](tools/antigravity.md) · [Grok Build (Cursor)](tools/cursor.md) · [Devin Desktop (Windsurf)](tools/windsurf.md) · [VSCodium](tools/vscodium.md) · [Visual Studio Code](tools/vscode.md) · [GitHub Copilot App](tools/copilot-app.md)
+- **CLI Agents:** [Codex CLI](tools/codex.md) · [Claude Code](tools/claude-code.md) · [Gemini CLI](tools/gemini-cli.md) · [Copilot CLI](tools/copilot-cli.md) · [Antigravity CLI (`agy`)](tools/agy.md) · [Grok Build CLI (`grok`)](tools/cursor.md#grok-build-cli) · [Devin CLI (`devin`)](tools/windsurf.md#devin-cli)
 
 ## Generic MCP client setup
 

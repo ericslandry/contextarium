@@ -180,7 +180,7 @@ export const MCP_TOOLS = [
   },
   {
     name: 'manage_boards',
-    description: 'List, save, load, or delete named Contextarium workspace boards stored locally under ~/.contextarium/boards/ (shared across Antigravity, VS Code, Cursor, Windsurf, and the GitHub Copilot app).',
+    description: 'List, save, load, or delete named Contextarium workspace boards stored locally under ~/.contextarium/boards/ (shared across Antigravity, VS Code, Grok Build, Devin Desktop, and the GitHub Copilot app).',
     inputSchema: {
       type: 'object',
       additionalProperties: false,

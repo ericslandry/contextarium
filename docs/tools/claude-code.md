@@ -5,12 +5,14 @@ Drive a live Contextarium spatial canvas from **Claude Code** over MCP, with opt
 ## Step 1: Install
 
 ```sh
-# 1. Register the MCP server
-claude mcp add contextarium -- npx -y contextarium
+# 1. Register the MCP server in user scope (omit `-s user` for project-only config)
+claude mcp add -s user contextarium -- npx -y contextarium
 
 # 2. Optional: install the 7 /cx* slash skills globally into ~/.claude/skills/
 npx -y contextarium setup-skills claude
 ```
+
+*(On native Windows, register with `npx.cmd` instead of `npx`: `claude mcp add -s user contextarium -- npx.cmd -y contextarium`.)*
 
 ## Step 2: Run your first prompt
 
@@ -31,7 +33,7 @@ Use Contextarium to map this repository's entrypoints as a 4-stop Story Beat wal
 Contextarium automatically picks the right local display mode:
 
 1. **Standalone browser mode (no IDE needed):** When no IDE bridge is active, the MCP server launches a local `127.0.0.1` web server and returns a `canvasUrl` (for example `http://127.0.0.1:54321/<id>/`). Open that link in your browser; every follow-up turn updates the tab live over SSE while you pan, zoom, and play Story Beats.
-2. **Attached to an open IDE canvas:** If you already have Contextarium open in VS Code, Antigravity, Cursor, Windsurf, or VSCodium with its loopback bridge turned on (`Contextarium: Toggle Loopback Bridge` or `contextarium.autoEnableBridge: true`), Claude Code detects `~/.contextarium/active-bridge.json` automatically (matching your working directory across multiple IDE windows) and streams straight into that IDE tab.
+2. **Attached to an open IDE canvas:** If you already have Contextarium open in VS Code, Antigravity, Grok Build (Cursor), Devin Desktop (Windsurf), or VSCodium with its loopback bridge turned on (`Contextarium: Toggle Loopback Bridge` or `contextarium.autoEnableBridge: true`), Claude Code detects `~/.contextarium/active-bridge.json` automatically (matching your working directory across multiple IDE windows) and streams straight into that IDE tab.
 
 ### Saving before you exit
 
@@ -55,6 +57,6 @@ In standalone browser mode, the local `127.0.0.1` server stops when you exit `cl
 ## Uninstall
 
 ```sh
-claude mcp remove contextarium
+claude mcp remove -s user contextarium
 npx -y contextarium setup-skills claude --uninstall
 ```

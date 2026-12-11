@@ -41,8 +41,8 @@ Contextarium connects to your AI assistant over MCP or a native plugin and rende
 
 Pick the guide for the tool you already use. Each one starts with an offline sample board so you can get comfortable navigating before running your first prompt:
 
-- **IDEs & Desktop Apps:** [GitHub Copilot app](docs/tools/copilot-app.md) · [Visual Studio Code](docs/tools/vscode.md) · [Antigravity](docs/tools/antigravity.md) · [Cursor](docs/tools/cursor.md) · [Windsurf](docs/tools/windsurf.md) · [VSCodium](docs/tools/vscodium.md)
-- **CLI Agents:** [Codex CLI](docs/tools/codex.md) · [Claude Code](docs/tools/claude-code.md) · [Gemini CLI](docs/tools/gemini-cli.md) · [Copilot CLI](docs/tools/copilot-cli.md) · [Antigravity CLI (`agy`)](docs/tools/agy.md) · [All CLI & scripts](docs/CLI.md)
+- **IDEs & Desktop Apps:** [GitHub Copilot app](docs/tools/copilot-app.md) · [Visual Studio Code](docs/tools/vscode.md) · [Antigravity](docs/tools/antigravity.md) · [Grok Build (Cursor)](docs/tools/cursor.md) · [Devin Desktop (Windsurf)](docs/tools/windsurf.md) · [VSCodium](docs/tools/vscodium.md)
+- **CLI Agents:** [Codex CLI](docs/tools/codex.md) · [Claude Code](docs/tools/claude-code.md) · [Gemini CLI](docs/tools/gemini-cli.md) · [Copilot CLI](docs/tools/copilot-cli.md) · [Antigravity CLI (`agy`)](docs/tools/agy.md) · [Grok Build CLI (`grok`)](docs/tools/cursor.md#grok-build-cli) · [Devin CLI (`devin`)](docs/tools/windsurf.md#devin-cli) · [All CLI & scripts](docs/CLI.md)
 - **Other MCP clients:** [MCP Reference](docs/MCP.md) (`npx -y contextarium`, Node 20+)
 
 ## Learn more

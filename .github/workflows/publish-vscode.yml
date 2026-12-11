@@ -112,7 +112,7 @@ jobs:
               "```sh",
               "code --install-extension ericslandry.contextarium",
               "```",
-              "Or install from the [Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=ericslandry.contextarium), [Open VSX Registry](https://open-vsx.org/extension/ericslandry/contextarium) (Antigravity, Cursor, Windsurf, VSCodium), or download `contextarium.vsix` attached below.",
+              "Or install from the [Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=ericslandry.contextarium), [Open VSX Registry](https://open-vsx.org/extension/ericslandry/contextarium) (Antigravity, Grok Build, Devin Desktop, VSCodium), or download `contextarium.vsix` attached below.",
             ].join("\n"));
             fs.writeFileSync("release-notes.md", sections.join("\n\n") + "\n", "utf8");
           ' "$VERSION"

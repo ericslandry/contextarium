@@ -23,6 +23,8 @@ const SKILL_TARGET_DIRS = {
   codex: () => [join(homedir(), '.agents', 'skills')],
   gemini: () => [join(homedir(), '.agents', 'skills')],
   claude: () => [join(homedir(), '.claude', 'skills')],
+  grok: () => [join(homedir(), '.grok', 'skills')],
+  devin: () => [join(homedir(), '.config', 'devin', 'skills')],
   all: () => [join(homedir(), '.agents', 'skills'), join(homedir(), '.claude', 'skills')],
 };
 
@@ -51,7 +53,7 @@ export function installCliSkills({
   } else {
     const key = String(target || 'all').toLowerCase();
     if (!Object.hasOwn(SKILL_TARGET_DIRS, key)) {
-      throw new Error(`Unknown skills target "${target}". Expected codex, claude, gemini, all, or --dir <path>.`);
+      throw new Error(`Unknown skills target "${target}". Expected codex, claude, gemini, grok, devin, all, or --dir <path>.`);
     }
     dirs = SKILL_TARGET_DIRS[key]();
   }
@@ -188,8 +190,8 @@ function main() {
 
 Usage:
   npx -y contextarium                                  Start the zero-dependency stdio MCP server
-  npx -y contextarium setup-skills [codex|claude|gemini|all] [--dir <path>] [--uninstall]
-                                                       Install/remove the 7 cx* skills for Codex, Claude Code, and Gemini CLI
+  npx -y contextarium setup-skills [codex|claude|gemini|grok|devin|all] [--dir <path>] [--uninstall]
+                                                       Install/remove the 7 cx* skills for Codex, Claude Code, Gemini, Grok, and Devin CLIs
   npx -y contextarium setup-agy                        Install full Antigravity plugin (MCP server + /cx* skills + logo)
   npx -y contextarium mcp                              Start the zero-dependency stdio MCP server
   npx -y contextarium pr [num|--once] Watch a GitHub PR live (0 AI calls)

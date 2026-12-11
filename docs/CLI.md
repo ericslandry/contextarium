@@ -11,6 +11,8 @@ Each guide covers MCP registration, optional skill installation, your first prom
 - **[Google Gemini CLI](tools/gemini-cli.md):** `gemini mcp add` + `setup-skills gemini` (`/skills list`)
 - **[GitHub Copilot CLI](tools/copilot-cli.md):** `copilot plugin install contextarium@contextarium` (`/cx-brief`)
 - **[Antigravity CLI (`agy`)](tools/agy.md):** `npx -y contextarium setup-agy` (full plugin bundle + `/cx-brief`)
+- **[Grok Build CLI (`grok`)](tools/cursor.md#grok-build-cli):** `grok mcp add` + `setup-skills grok` (`/cx-brief`)
+- **[Devin CLI (`devin`)](tools/windsurf.md#devin-cli):** `devin mcp add` + `setup-skills devin` (`/cx-brief`)
 
 Using a different MCP CLI? See the generic `mcpServers` config and `--dir` skill installer in [MCP Reference](MCP.md).
 

@@ -12,6 +12,8 @@ gemini mcp add -s user contextarium npx -y contextarium
 npx -y contextarium setup-skills gemini
 ```
 
+*(On native Windows, use `npx.cmd` instead of `npx`: `gemini mcp add -s user contextarium npx.cmd -y contextarium`.)*
+
 Verify registration with `gemini mcp list`.
 
 ## Step 2: Run your first prompt
@@ -29,7 +31,7 @@ Gemini CLI automatically activates the matching Contextarium skill (`cx-brief`, 
 Contextarium automatically picks the right local display mode:
 
 1. **Standalone browser mode (no IDE needed):** When no IDE bridge is active, the MCP server launches a local `127.0.0.1` web server and returns a `canvasUrl` (for example `http://127.0.0.1:54321/<id>/`). Open that link in your browser; every follow-up turn updates the tab live over SSE while you pan, zoom, and play Story Beats.
-2. **Attached to an open IDE canvas:** If you already have Contextarium open in VS Code, Antigravity, Cursor, Windsurf, or VSCodium with its loopback bridge turned on (`Contextarium: Toggle Loopback Bridge` or `contextarium.autoEnableBridge: true`), Gemini CLI detects `~/.contextarium/active-bridge.json` automatically (matching your working directory across multiple IDE windows) and streams straight into that IDE tab.
+2. **Attached to an open IDE canvas:** If you already have Contextarium open in VS Code, Antigravity, Grok Build (Cursor), Devin Desktop (Windsurf), or VSCodium with its loopback bridge turned on (`Contextarium: Toggle Loopback Bridge` or `contextarium.autoEnableBridge: true`), Gemini CLI detects `~/.contextarium/active-bridge.json` automatically (matching your working directory across multiple IDE windows) and streams straight into that IDE tab.
 
 ### Saving before you exit
 
@@ -53,6 +55,6 @@ In standalone browser mode, the local `127.0.0.1` server stops when you exit `ge
 ## Uninstall
 
 ```sh
-gemini mcp remove contextarium
+gemini mcp remove -s user contextarium
 npx -y contextarium setup-skills gemini --uninstall
 ```

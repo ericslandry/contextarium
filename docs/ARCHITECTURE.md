@@ -1,6 +1,6 @@
 # Contextarium architecture
 
-Contextarium is a native **GitHub Copilot Canvas** plugin (`contextarium@contextarium`) whose shared workspace engine and spatial renderer also run inside **Visual Studio Code** (`ericslandry.contextarium`), **Open VSX IDEs** (Antigravity, Cursor, Windsurf, VSCodium), and any **MCP-capable CLI agent**. The conversation drives understanding; the canvas holds durable spatial artifacts (architecture maps, guided walkthroughs, interactive labs, comparisons, and live external feeds) while the human keeps full control of the camera. The spatial canvas UX was inspired by Intuition Machine's [Who Holds the Loop](https://intuitionmachine.com/explainers/Who%20Holds%20the%20Loop/index.html).
+Contextarium is a native **GitHub Copilot Canvas** plugin (`contextarium@contextarium`) whose shared workspace engine and spatial renderer also run inside **Visual Studio Code** (`ericslandry.contextarium`), **Open VSX IDEs** (Antigravity, Grok Build / Cursor, Devin Desktop / Windsurf, VSCodium), and any **MCP-capable CLI agent**. The conversation drives understanding; the canvas holds durable spatial artifacts (architecture maps, guided walkthroughs, interactive labs, comparisons, and live external feeds) while the human keeps full control of the camera. The spatial canvas UX was inspired by Intuition Machine's [Who Holds the Loop](https://intuitionmachine.com/explainers/Who%20Holds%20the%20Loop/index.html).
 
 ## System overview
 

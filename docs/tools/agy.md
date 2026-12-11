@@ -34,7 +34,7 @@ Start an `agy` session in any repository and run:
 Contextarium automatically picks the right local display mode:
 
 1. **Standalone browser mode (no IDE needed):** When no IDE bridge is active, the MCP server launches a local `127.0.0.1` web server and returns a `canvasUrl` (for example `http://127.0.0.1:54321/<id>/`). Open that link in your browser; every follow-up turn updates the tab live over SSE.
-2. **Attached to an open IDE canvas:** If you already have Contextarium open in Antigravity IDE (or VS Code / Cursor / Windsurf / VSCodium) with its loopback bridge turned on, `agy` detects `~/.contextarium/active-bridge.json` automatically (matching your working directory across multiple IDE windows) and streams straight into that IDE tab.
+2. **Attached to an open IDE canvas:** If you already have Contextarium open in Antigravity IDE (or VS Code / Grok Build (Cursor) / Devin Desktop (Windsurf) / VSCodium) with its loopback bridge turned on, `agy` detects `~/.contextarium/active-bridge.json` automatically (matching your working directory across multiple IDE windows) and streams straight into that IDE tab.
 
 ### Saving before you exit
 

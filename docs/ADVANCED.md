@@ -50,7 +50,7 @@ For studio-quality neural MP3 voiceover synced to Story Beats (no `ffmpeg` requi
 > **Cloud TTS privacy note:** Unlike Silent and Browser-voice exports (which run 100% offline), `runtime/narrate.py` transmits Story Beat `caption` and `narration` text over the network to Microsoft Edge's cloud text-to-speech service (`edge-tts`). `/cx-narrate` discloses this and asks you to confirm before uploading text. Do not run `runtime/narrate.py` on confidential boards.
 
 - **Copilot app / Antigravity:** run `/cx-narrate` in chat (confirms cloud TTS upload, auto-exports, and embeds MP3 narration).
-- **VS Code / Cursor / Windsurf / CLI:** export a silent HTML file (via **`⋯ → Export playable HTML…`** or `npx -y contextarium export-html explainer.html`) and run:
+- **VS Code / Grok Build / Devin Desktop / CLI:** export a silent HTML file (via **`⋯ → Export playable HTML…`** or `npx -y contextarium export-html explainer.html`) and run:
   ```sh
   python runtime/narrate.py explainer.html
   ```
@@ -76,4 +76,4 @@ Contextarium is primarily an AI-driven visual workspace: generating or revising 
 - **Zero-AI workflows (`0 AI`):** Example boards, `@contextarium /pr` / `/cx-pr` / `pr`, `git diff`, persistent `.bridge.json` watchers, named board snapshots, manual canvas controls, and Silent / Browser-voice HTML exports execute locally with zero LLM calls and are never blocked by AI budgets.
 - **GitHub Copilot app / CLI:** `inspect_workspace` returns `sessionUsage` (AI run counts, status breakdown, cumulative `consumedNanoAiu`, per-model breakdown, and active budget limits). Ask your assistant to set or clear an opt-in session cap with `set_usage_budget` (`maxRuns` or `maxNanoAiu`; `0` or `null` restores unlimited).
 - **Visual Studio Code:** Set `contextarium.sessionTokenBudget` (`0` = unlimited by default) to cap estimated session tokens across `@contextarium` and `/api/compose` AI runs, and `contextarium.showUsageInChat` (`true` by default) to display per-run estimated token totals in Copilot Chat and canvas status updates. `inspectWorkspace` also reports `sessionUsage`.
-- **MCP clients (Antigravity, Cursor, Windsurf, Codex, Claude Code, Gemini CLI):** Your host MCP client meters and bills LLM tokens directly. `inspect_workspace.sessionUsage` reports canvas commits, panels written, and source bytes pushed during the MCP session.
+- **MCP clients (Antigravity, Grok Build, Devin Desktop, Devin CLI, Codex, Claude Code, Gemini CLI):** Your host MCP client meters and bills LLM tokens directly. `inspect_workspace.sessionUsage` reports canvas commits, panels written, and source bytes pushed during the MCP session.

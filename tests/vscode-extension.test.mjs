@@ -186,7 +186,9 @@ test('VS Code extension.cjs exposes Marketplace metadata, 4 Language Model Tools
   assert.equal(vscodeExt.detectIdeHost('Visual Studio Code'), 'vscode');
   assert.equal(vscodeExt.detectIdeHost('Antigravity'), 'antigravity');
   assert.equal(vscodeExt.detectIdeHost('Cursor'), 'mcp');
+  assert.equal(vscodeExt.detectIdeHost('Grok Build'), 'mcp');
   assert.equal(vscodeExt.detectIdeHost('Windsurf'), 'mcp');
+  assert.equal(vscodeExt.detectIdeHost('Devin Desktop'), 'mcp');
   assert.equal(vscodeExt.detectIdeHost('VSCodium'), 'mcp');
   assert.equal(vscodeExt.mapColorThemeKind(1), 'light');
   assert.equal(vscodeExt.mapColorThemeKind(2), 'dark');

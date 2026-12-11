@@ -4,7 +4,7 @@
 
 **Contextarium Canvas** adds a zoomable spatial canvas beside **Copilot Chat** inside **Visual Studio Code**. Instead of losing explanations, architecture maps, and live updates in linear chat scrollback, Contextarium keeps them arranged on a living board while *you* control the camera. Your board saves automatically per workspace.
 
-> **Using Antigravity, Cursor, Windsurf, or VSCodium?** Install from the [Open VSX Registry](https://open-vsx.org/extension/ericslandry/contextarium).
+> **Using Antigravity, Grok Build (Cursor), Devin Desktop (Windsurf), or VSCodium?** Install from the [Open VSX Registry](https://open-vsx.org/extension/ericslandry/contextarium).
 
 Want to see how it moves first? Open a [live example in your browser](https://ericslandry.github.io/contextarium/docs/examples/).
 

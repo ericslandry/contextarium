@@ -2,7 +2,7 @@
 
 [![Contextarium: A living planetarium for your AI sessions.](https://raw.githubusercontent.com/ericslandry/contextarium/main/docs/social-preview.jpg)](https://ericslandry.github.io/contextarium/docs/examples/about-contextarium.html)
 
-**Contextarium Canvas** adds a zoomable spatial canvas beside your AI chat inside **Antigravity IDE**, **Cursor**, **Windsurf**, **VSCodium**, and other Open VSX–compatible IDEs. Instead of losing explanations, architecture maps, and live updates in linear chat scrollback, Contextarium keeps them arranged on a living board while *you* control the camera. Your board saves automatically per workspace.
+**Contextarium Canvas** adds a zoomable spatial canvas beside your AI chat inside **Antigravity IDE**, **Grok Build (formerly Cursor)**, **Devin Desktop (formerly Windsurf)**, **VSCodium**, and other Open VSX-compatible IDEs. Instead of losing explanations, architecture maps, and live updates in linear chat scrollback, Contextarium keeps them arranged on a living board while *you* control the camera. Your board saves automatically per workspace.
 
 > **Using official Visual Studio Code?** Install from the [Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=ericslandry.contextarium).
 
@@ -19,10 +19,10 @@ Want to see how it moves first? Open a [live example in your browser](https://er
 Follow the dedicated setup guide for your tool:
 
 - **[Antigravity (IDE & App)](https://github.com/ericslandry/contextarium/blob/main/docs/tools/antigravity.md):** One-click MCP and `/cx*` skills setup.
-- **[Cursor](https://github.com/ericslandry/contextarium/blob/main/docs/tools/cursor.md):** Loopback bridge + `~/.cursor/mcp.json`.
-- **[Windsurf](https://github.com/ericslandry/contextarium/blob/main/docs/tools/windsurf.md):** Loopback bridge + `~/.codeium/windsurf/mcp_config.json`.
+- **[Grok Build (formerly Cursor)](https://github.com/ericslandry/contextarium/blob/main/docs/tools/cursor.md):** Loopback bridge + `~/.cursor/mcp.json` or `grok mcp add`.
+- **[Devin Desktop (formerly Windsurf)](https://github.com/ericslandry/contextarium/blob/main/docs/tools/windsurf.md):** Loopback bridge + Devin `mcp_config.json` or `devin mcp add`.
 - **[VSCodium](https://github.com/ericslandry/contextarium/blob/main/docs/tools/vscodium.md):** Loopback bridge + MCP extension config.
-- **[CLI Agents](https://github.com/ericslandry/contextarium/blob/main/docs/CLI.md):** Connect [Codex](https://github.com/ericslandry/contextarium/blob/main/docs/tools/codex.md), [Claude Code](https://github.com/ericslandry/contextarium/blob/main/docs/tools/claude-code.md), [Gemini CLI](https://github.com/ericslandry/contextarium/blob/main/docs/tools/gemini-cli.md), [Copilot CLI](https://github.com/ericslandry/contextarium/blob/main/docs/tools/copilot-cli.md), or [`agy`](https://github.com/ericslandry/contextarium/blob/main/docs/tools/agy.md).
+- **[CLI Agents](https://github.com/ericslandry/contextarium/blob/main/docs/CLI.md):** Connect [Codex](https://github.com/ericslandry/contextarium/blob/main/docs/tools/codex.md), [Claude Code](https://github.com/ericslandry/contextarium/blob/main/docs/tools/claude-code.md), [Gemini CLI](https://github.com/ericslandry/contextarium/blob/main/docs/tools/gemini-cli.md), [Copilot CLI](https://github.com/ericslandry/contextarium/blob/main/docs/tools/copilot-cli.md), [`agy`](https://github.com/ericslandry/contextarium/blob/main/docs/tools/agy.md), [Grok Build CLI (`grok`)](https://github.com/ericslandry/contextarium/blob/main/docs/tools/cursor.md#grok-build-cli), or [Devin CLI (`devin`)](https://github.com/ericslandry/contextarium/blob/main/docs/tools/windsurf.md#devin-cli).
 
 See the [MCP Reference](https://github.com/ericslandry/contextarium/blob/main/docs/MCP.md) for all 6 MCP tools, or [Advanced Features](https://github.com/ericslandry/contextarium/blob/main/docs/ADVANCED.md) for live PR watching (`0 AI`), persistent `.bridge.json` watchers, named boards, token usage/budget notes, and HTML export.
 

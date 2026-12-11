@@ -10,7 +10,7 @@ The optional shortcuts below use GitHub's official `github.com/copilot/app/launc
 
 1. In **Customize → Add → Manage marketplaces**, add `ericslandry/contextarium` (or click **Refresh catalog** if already registered).
    - Or [pre-fill it in the GitHub Copilot app ↗](https://github.com/copilot/app/launch?open=ghapp%3A%2F%2Fplugins%2Fmarketplace%2Fadd%3Fsource%3Dericslandry%252Fcontextarium)
-2. Install **contextarium** from the marketplace, or click **Update** on an existing install.
+2. Install **contextarium** from the marketplace, or click **Update** on an existing install (you can also update shared `~/.copilot/installed-plugins/` bundles from a terminal with `copilot plugin marketplace update && copilot plugin update --all`, then restart the app).
    - Or [open the install prompt ↗](https://github.com/copilot/app/launch?open=ghapp%3A%2F%2Fplugins%2Finstall%3Fsource%3Dcontextarium%2540contextarium)
 3. Open the canvas and click **Load example canvas** on the empty board (or try the [live browser examples](../examples/) first with no install) to practice panning, zooming, quick-jump (`/` or `Ctrl+K`), and Story Beats (`▶`).
 
@@ -39,7 +39,7 @@ Contextarium bundles 8 slash skills in the GitHub Copilot app:
 
 ### Everyday navigation, curation & diagnostics
 
-- **AI token usage, telemetry & opt-in budgets:** AI authoring commands (`/cx`, `/cx-brief`, `/cx-lab`, `/cx-compare`) consume Copilot model tokens/AIU (automatic background mode is `off` by default so updates only run when prompted). Ask `/cx` to check `sessionUsage` (AIU/run totals) or set an optional cap with `set_usage_budget` (`maxRuns` or `maxNanoAiu`; unlimited by default). Zero-AI commands (`/cx-pr`, `/cx-bridge`, `/cx-boards`) never use tokens.
+- **AI token usage, telemetry & opt-in budgets:** AI authoring commands (`/cx`, `/cx-brief`, `/cx-lab`, `/cx-compare`) consume Copilot model tokens/AIU (automatic background mode is `off` by default so updates only run when prompted). Ask `/cx` to check `sessionUsage` (AIU/run totals) or set an optional cap with `set_usage_budget` (`maxRuns` or `maxNanoAiu`; unlimited by default). Zero-AI commands (`/cx-pr`, `/cx-bridge`, or board actions via `/cx`) never use tokens.
 
 - **Quick jump (`/` or `Ctrl+K`):** Open the keyboard-filterable palette to jump smoothly to Overview, any panel, or any Story Beat.
 - **Pin & remove panels (`×`):** Hover or focus any panel to **Pin** it (protected during automatic curation updates) or click **`×`** to remove an unpinned panel immediately via `POST /remove` (pinned panels stay protected until unpinned).

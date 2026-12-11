@@ -93,7 +93,7 @@
         "contextarium.autoEnableBridge": {
           "type": "boolean",
           "default": false,
-          "description": "Automatically enable the opt-in loopback /api bridge (127.0.0.1 with a 256-bit bearer token at ~/.contextarium/active-bridge.json) whenever the Contextarium canvas opens so local MCP servers (Antigravity, Cursor, Windsurf, Claude Code) and CLI watchers can connect automatically."
+          "description": "Automatically enable the opt-in loopback /api bridge (127.0.0.1 with a 256-bit bearer token at ~/.contextarium/active-bridge.json) whenever the Contextarium canvas opens so local MCP servers (Antigravity, Grok Build / Cursor, Devin Desktop / Windsurf, Claude Code) and CLI watchers can connect automatically."
         },
         "contextarium.asyncComposition": {
           "type": "boolean",
@@ -434,7 +434,7 @@
       {
         "id": "contextarium.gettingStartedMcp",
         "title": "Get Started with Contextarium (Antigravity & MCP IDEs)",
-        "description": "Connect Antigravity, Cursor, Windsurf, or VSCodium to a live Contextarium canvas over MCP.",
+        "description": "Connect Antigravity, Grok Build (Cursor), Devin Desktop (Windsurf), or VSCodium to a live Contextarium canvas over MCP.",
         "steps": [
           {
             "id": "contextarium.walkthrough.mcpExample",
@@ -451,7 +451,7 @@
           {
             "id": "contextarium.walkthrough.mcpConnect",
             "title": "Connect your IDE over MCP",
-            "description": "In **Antigravity**, run one-click setup to install the MCP server and `/cx*` skills and enable the loopback bridge (reload the window if tools do not appear right away). In **Cursor, Windsurf, or VSCodium**, toggle the loopback bridge on and register `npx -y contextarium` in your MCP config.\n[Setup Antigravity (MCP & /cx* Skills)](command:contextarium.setupAntigravity)\n[Toggle Loopback Bridge](command:contextarium.toggleBridge)",
+            "description": "In **Antigravity**, run one-click setup to install the MCP server and `/cx*` skills and enable the loopback bridge (reload the window if tools do not appear right away). In **Grok Build (Cursor), Devin Desktop (Windsurf), or VSCodium**, toggle the loopback bridge on and register `npx -y contextarium` in your MCP config.\n[Setup Antigravity (MCP & /cx* Skills)](command:contextarium.setupAntigravity)\n[Toggle Loopback Bridge](command:contextarium.toggleBridge)",
             "media": {
               "image": "icon.png",
               "altText": "Contextarium MCP connection"
