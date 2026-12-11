@@ -2,7 +2,6 @@
 name: cx-compare
 description: Build a side-by-side spatial comparison on the Contextarium canvas over MCP with clickable links highlighting trade-offs.
 ---
-
 # Side-by-side spatial comparison (`/cx-compare`)
 
 1. Call `inspect_workspace` on the `contextarium` MCP server to inspect existing panels and load the authoring guide (`guide`).

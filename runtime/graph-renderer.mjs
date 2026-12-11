@@ -1,3 +1,5 @@
+import { loadTemplate } from './templates/load.mjs';
+
 const escapeHtml = text => String(text ?? '').replace(/[&<>"']/g, ch => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
 }[ch]));
@@ -363,216 +365,7 @@ export function buildGraphCandidate(data, options = {}, previous = null) {
     }),
   };
 
-  const heroJs = `
-const data = ${safeJson(graphState)};
-const svg = root.querySelector('[data-graph-svg]');
-const edgeLayer = root.querySelector('[data-edge-layer]');
-const nodeLayer = root.querySelector('[data-node-layer]');
-const inspector = root.querySelector('[data-inspector]');
-const ns = 'http://www.w3.org/2000/svg';
-const nodeMap = new Map(data.nodes.map(n => [n.id, n]));
-const nodeEls = new Map();
-const edgeEls = [];
-let activeType = null;
-let selectedId = lifecycle.selection?.key ?? null;
-let dragNode = null;
-
-const el = (tag, attrs = {}) => {
-  const node = document.createElementNS(ns, tag);
-  for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, String(v));
-  return node;
-};
-
-const shapeEl = (shape, r) => {
-  if (shape === 'diamond') return el('polygon', { points: \`0,\${-r} \${r},0 0,\${r} \${-r},0\` });
-  if (shape === 'hexagon') {
-    const pts = Array.from({ length: 6 }, (_, i) => {
-      const a = Math.PI / 3 * i - Math.PI / 6;
-      return \`\${(r * Math.cos(a)).toFixed(1)},\${(r * Math.sin(a)).toFixed(1)}\`;
-    }).join(' ');
-    return el('polygon', { points: pts });
-  }
-  if (shape === 'octagon') {
-    const pts = Array.from({ length: 8 }, (_, i) => {
-      const a = Math.PI / 4 * i + Math.PI / 8;
-      return \`\${(r * Math.cos(a)).toFixed(1)},\${(r * Math.sin(a)).toFixed(1)}\`;
-    }).join(' ');
-    return el('polygon', { points: pts });
-  }
-  if (shape === 'triangle') return el('polygon', { points: \`0,\${-r} \${r},\${r * 0.8} \${-r},\${r * 0.8}\` });
-  if (shape === 'rounded-rect') return el('rect', { x: -r * 1.1, y: -r * 0.8, width: r * 2.2, height: r * 1.6, rx: 4 });
-  return el('circle', { r });
-};
-
-for (const edge of data.edges) {
-  const a = nodeMap.get(edge.from);
-  const b = nodeMap.get(edge.to);
-  if (!a || !b) continue;
-  const line = el('line', {
-    x1: a.x, y1: a.y, x2: b.x, y2: b.y,
-    stroke: edge.color, 'stroke-width': 1.5, 'stroke-opacity': 0.45,
-    ...(edge.style === 'dashed' ? { 'stroke-dasharray': '5 4' } : {}),
-  });
-  edgeLayer.append(line);
-  edgeEls.push({ edge, line });
-}
-
-const syncEdges = () => {
-  for (const { edge, line } of edgeEls) {
-    const a = nodeMap.get(edge.from);
-    const b = nodeMap.get(edge.to);
-    line.setAttribute('x1', a.x); line.setAttribute('y1', a.y);
-    line.setAttribute('x2', b.x); line.setAttribute('y2', b.y);
-  }
-};
-
-const renderInspector = id => {
-  const n = nodeMap.get(id);
-  inspector.replaceChildren();
-  if (!n) {
-    const hint = document.createElement('span');
-    hint.textContent = 'Click any node to highlight across panels · Drag nodes to arrange · Double-click to inspect panel';
-    inspector.append(hint);
-    return;
-  }
-  const titleSpan = document.createElement('span');
-  titleSpan.className = 'ins-title';
-  const typeEl = document.createElement('strong');
-  typeEl.style.color = n.color;
-  typeEl.textContent = n.type;
-  titleSpan.append(typeEl, document.createTextNode(' · ' + n.title));
-  inspector.append(titleSpan);
-  if (n.summary) {
-    const sumEl = document.createElement('span');
-    sumEl.className = 'ins-sum';
-    sumEl.textContent = n.summary;
-    inspector.append(sumEl);
-  }
-  if (n.panelId) {
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'ct-pill jump-btn';
-    btn.setAttribute('data-jump-panel', '');
-    btn.textContent = 'Open ' + n.type + ' panel →';
-    btn.addEventListener('click', () => lifecycle.focus(n.panelId, { select: n.id }), { signal: lifecycle.signal });
-    inspector.append(btn);
-  }
-};
-
-const applyHighlight = () => {
-  const connected = new Set();
-  if (selectedId) {
-    connected.add(selectedId);
-    for (const { edge } of edgeEls) {
-      if (edge.from === selectedId) connected.add(edge.to);
-      if (edge.to === selectedId) connected.add(edge.from);
-    }
-  }
-  for (const [id, g] of nodeEls) {
-    const n = nodeMap.get(id);
-    const dimType = activeType && n.type !== activeType;
-    const dimSel = selectedId && !connected.has(id);
-    g.dataset.selected = String(id === selectedId);
-    g.style.opacity = dimType || dimSel ? '0.2' : '1';
-  }
-  for (const { edge, line } of edgeEls) {
-    const hot = selectedId && (edge.from === selectedId || edge.to === selectedId);
-    const dim = (activeType && nodeMap.get(edge.from)?.type !== activeType && nodeMap.get(edge.to)?.type !== activeType) || (selectedId && !hot);
-    line.setAttribute('stroke-opacity', hot ? '0.95' : dim ? '0.08' : '0.45');
-    line.setAttribute('stroke-width', hot ? '2.4' : '1.5');
-  }
-  renderInspector(selectedId);
-};
-
-for (const n of data.nodes) {
-  const g = el('g', { class: 'gnode', transform: \`translate(\${n.x},\${n.y})\`, tabindex: '0', role: 'button', 'aria-label': \`\${n.type}: \${n.title}\` });
-  if (n.recency) g.dataset.recency = n.recency;
-  const ring = el('circle', { class: 'gnode-ring', r: 19, fill: 'none', stroke: n.color, 'stroke-width': 2 });
-  const body = shapeEl(n.shape, 12);
-  body.setAttribute('fill', '#101723');
-  body.setAttribute('stroke', n.color);
-  body.setAttribute('stroke-width', '2.2');
-  const label = el('text', { y: 24, 'text-anchor': 'middle', class: 'gnode-label' });
-  label.textContent = n.title.length > 20 ? n.title.slice(0, 19) + '…' : n.title;
-  g.append(ring, body, label);
-  nodeLayer.append(g);
-  nodeEls.set(n.id, g);
-
-  g.addEventListener('pointerdown', ev => {
-    ev.stopPropagation();
-    delete g.dataset.recency;
-    dragNode = { node: n, g, moved: false, startX: ev.clientX, startY: ev.clientY, origX: n.x, origY: n.y };
-    svg.setPointerCapture(ev.pointerId);
-  }, { signal: lifecycle.signal });
-  g.addEventListener('dblclick', ev => {
-    ev.stopPropagation();
-    if (n.panelId) lifecycle.focus(n.panelId, { select: n.id });
-  }, { signal: lifecycle.signal });
-  g.addEventListener('keydown', ev => {
-    if (ev.key === 'Enter' || ev.key === ' ') {
-      ev.preventDefault();
-      selectedId = selectedId === n.id ? null : n.id;
-      lifecycle.select(selectedId, { type: n.type });
-      applyHighlight();
-    }
-  }, { signal: lifecycle.signal });
-}
-
-svg.addEventListener('pointermove', ev => {
-  if (!dragNode) return;
-  const rect = svg.getBoundingClientRect();
-  const scaleX = ${svgW} / Math.max(1, rect.width);
-  const scaleY = ${svgH} / Math.max(1, rect.height);
-  const dx = (ev.clientX - dragNode.startX) * scaleX;
-  const dy = (ev.clientY - dragNode.startY) * scaleY;
-  if (Math.hypot(dx, dy) > 3) dragNode.moved = true;
-  dragNode.node.x = Math.max(24, Math.min(${svgW - 24}, dragNode.origX + dx));
-  dragNode.node.y = Math.max(24, Math.min(${svgH - 24}, dragNode.origY + dy));
-  dragNode.g.setAttribute('transform', \`translate(\${dragNode.node.x},\${dragNode.node.y})\`);
-  syncEdges();
-}, { signal: lifecycle.signal });
-
-svg.addEventListener('pointerup', ev => {
-  if (!dragNode) return;
-  const finished = dragNode;
-  dragNode = null;
-  if (!finished.moved) {
-    selectedId = selectedId === finished.node.id ? null : finished.node.id;
-    lifecycle.select(selectedId, { type: finished.node.type });
-    applyHighlight();
-  }
-}, { signal: lifecycle.signal });
-
-for (const chip of root.querySelectorAll('[data-filter-type]')) {
-  chip.addEventListener('click', () => {
-    const t = chip.dataset.filterType;
-    activeType = activeType === t ? null : t;
-    for (const c of root.querySelectorAll('[data-filter-type]')) {
-      c.setAttribute('aria-pressed', String(c.dataset.filterType === activeType));
-    }
-    applyHighlight();
-  }, { signal: lifecycle.signal });
-}
-
-const clearBtn = root.querySelector('[data-clear-diff]');
-if (clearBtn) {
-  clearBtn.addEventListener('click', () => {
-    for (const g of nodeEls.values()) delete g.dataset.recency;
-    root.querySelector('[data-diff-strip]')?.remove();
-    lifecycle.emit('clear-recency', {});
-  }, { signal: lifecycle.signal });
-}
-
-lifecycle.on('select', payload => {
-  selectedId = payload?.key ?? null;
-  applyHighlight();
-});
-lifecycle.on('clear-recency', () => {
-  for (const g of nodeEls.values()) delete g.dataset.recency;
-  root.querySelector('[data-diff-strip]')?.remove();
-});
-applyHighlight();
-`;
+  const heroJs = `const data = ${safeJson(graphState)};\nconst svgW = ${svgW};\nconst svgH = ${svgH};\n` + loadTemplate('graph-hero.js');
 
   const hero = {
     id: heroId,
@@ -583,25 +376,7 @@ applyHighlight();
       `${diffBannerHtml}` +
       `<div class="graph-stage" data-no-pan><svg data-graph-svg viewBox="0 0 ${svgW} ${svgH}" role="img" aria-label="${escapeHtml(title)} interactive graph"><g data-edge-layer></g><g data-node-layer></g></svg></div>` +
       `<footer class="gh-inspector" data-inspector></footer></section>`,
-    css: `.graph-hero { padding: 20px 24px; display: flex; flex-direction: column; gap: 10px; } ` +
-      `.gh-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 14px; flex-wrap: wrap; } ` +
-      `h1 { font-size: 32px; margin: 4px 0 0; letter-spacing: -.03em; } ` +
-      `.gh-sub { margin: 4px 0 0; font-size: 13px; color: var(--ct-fg-muted); } ` +
-      `.legend { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; max-width: 520px; } ` +
-      `.legend-chip { min-height: 26px; padding: 3px 9px; border-radius: 999px; display: inline-flex; align-items: center; gap: 6px; font: 500 11.5px/1 var(--ct-mono); background: var(--ct-bg); border: 1px solid var(--ct-border); color: var(--ct-fg); } ` +
-      `.legend-chip[aria-pressed="true"] { border-color: var(--ct-accent); background: #f0b44c1c; } ` +
-      `.legend-chip small { color: var(--ct-fg-muted); } ` +
-      `.diff-strip { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 6px 11px; border-radius: 8px; background: #f0b44c16; border: 1px solid #f0b44c55; font: 400 12px/1.3 var(--ct-mono); color: var(--ct-accent); } ` +
-      `.clear-diff { min-height: 24px; padding: 2px 9px; font-size: 11px; border-radius: 999px; border-color: #f0b44c66; color: var(--ct-fg); } ` +
-      `.graph-stage { flex: 1; min-height: 0; border-radius: 12px; background: var(--ct-bg); border: 1px solid var(--ct-border); overflow: hidden; } ` +
-      `.graph-stage svg { width: 100%; height: 100%; display: block; } ` +
-      `.gnode { cursor: grab; transition: opacity 150ms ease; } .gnode:active { cursor: grabbing; } ` +
-      `.gnode-ring { opacity: 0; transition: opacity 150ms ease; } ` +
-      `.gnode[data-selected="true"] .gnode-ring, .gnode[data-recency] .gnode-ring { opacity: 1; } ` +
-      `.gnode[data-recency] .gnode-ring { stroke-dasharray: 4 3; } ` +
-      `.gnode-label { font: 500 11px/1 var(--ct-mono); fill: var(--ct-fg); paint-order: stroke; stroke: var(--ct-bg); stroke-width: 4px; pointer-events: none; } ` +
-      `.gh-inspector { min-height: 30px; display: flex; align-items: center; justify-content: space-between; gap: 10px; font: 400 12px/1.3 var(--ct-mono); color: var(--ct-fg-muted); border-top: 1px solid var(--ct-border); padding-top: 8px; } ` +
-      `.ins-title { color: var(--ct-fg); white-space: nowrap; } .ins-sum { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .jump-btn { flex: none; }`,
+    css: loadTemplate('graph-hero.css'),
     js: heroJs,
   };
 
@@ -640,47 +415,7 @@ applyHighlight();
         `<button type="button" class="loc-btn" data-locate="${escapeHtml(n.id)}">Locate in graph ↗</button></li>`;
     }).join('');
 
-    const panelJs = `
-const cards = [...root.querySelectorAll('[data-entity-id]')];
-const filterInput = root.querySelector('[data-panel-filter]');
-const applySel = key => {
-  for (const card of cards) {
-    const hit = key != null && card.dataset.entityId === key;
-    card.dataset.selected = String(hit);
-    if (hit) {
-      delete card.dataset.recency;
-      card.querySelector('.rec-tag')?.remove();
-      card.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-    }
-  }
-};
-for (const card of cards) {
-  card.addEventListener('pointerenter', () => {
-    delete card.dataset.recency;
-    card.querySelector('.rec-tag')?.remove();
-  }, { once: true, signal: lifecycle.signal });
-}
-for (const btn of root.querySelectorAll('[data-locate]')) {
-  btn.addEventListener('click', ev => {
-    ev.stopPropagation();
-    lifecycle.focus(${safeJson(heroId)}, { select: btn.dataset.locate });
-  }, { signal: lifecycle.signal });
-}
-if (filterInput) {
-  filterInput.addEventListener('input', () => {
-    const q = filterInput.value.trim().toLowerCase();
-    for (const card of cards) card.hidden = Boolean(q && !card.textContent.toLowerCase().includes(q));
-  }, { signal: lifecycle.signal });
-}
-lifecycle.on('select', payload => applySel(payload?.key ?? null));
-lifecycle.on('clear-recency', () => {
-  for (const card of cards) {
-    delete card.dataset.recency;
-    card.querySelector('.rec-tag')?.remove();
-  }
-});
-if (lifecycle.selection?.key) applySel(lifecycle.selection.key);
-`;
+    const panelJs = `const heroId = ${safeJson(heroId)};\n` + loadTemplate('graph-group.js');
 
     upsert.push({
       id: panelId,
@@ -690,26 +425,7 @@ if (lifecycle.selection?.key) applySel(lifecycle.selection.key);
         `<div class="ct-lod-far sat-far">${legendIconSvg(spec.shape, spec.color)}<span class="ct-eyebrow">${escapeHtml(spec.label)}</span><strong>${list.length}</strong>${newCount ? `<span class="ct-pill">+${newCount} changed</span>` : ''}</div>` +
         `<div class="ct-lod-detail sat-detail"><header class="sat-head"><div><span class="ct-eyebrow">${legendIconSvg(spec.shape, spec.color)} ${escapeHtml(spec.label)}</span><h2>${list.length} ${list.length === 1 ? 'entity' : 'entities'}</h2></div><input type="search" data-panel-filter placeholder="Filter…" aria-label="Filter ${escapeHtml(spec.label)}"></header>` +
         `<ul class="elist" data-native-scroll>${cardsHtml}</ul></div></section>`,
-      css: `.sat { padding: 0; border-top: 3px solid var(--type-color); overflow: hidden; } ` +
-        `.sat-far strong { font: 700 68px/1 var(--ct-display); color: var(--ct-fg); } ` +
-        `.sat-far .type-glyph { width: 34px; height: 34px; } ` +
-        `.sat-detail { padding: 16px 18px; display: flex; flex-direction: column; gap: 10px; } ` +
-        `.sat-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 8px; } ` +
-        `.sat-head .ct-eyebrow { display: inline-flex; align-items: center; gap: 6px; color: var(--type-color); } ` +
-        `.sat-head h2 { margin: 4px 0 0; font-size: 22px; } ` +
-        `.sat-head input { width: 136px; min-height: 28px; padding: 3px 8px; border-radius: 7px; border: 1px solid var(--ct-border); background: var(--ct-bg); color: var(--ct-fg); font: 400 12px var(--ct-mono); } ` +
-        `.elist { list-style: none; padding: 0; margin: 0; overflow: auto; flex: 1; display: grid; gap: 8px; align-content: start; } ` +
-        `.ecard { padding: 10px 12px; border-radius: 10px; background: var(--ct-bg); border: 1px solid var(--ct-border); transition: border-color 140ms ease, background 140ms ease; } ` +
-        `.ecard[data-selected="true"] { border-color: var(--ct-accent); background: #f0b44c14; } ` +
-        `.ecard[data-recency] { border-left: 3px solid var(--ct-accent); } ` +
-        `.ecard-top { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; } ` +
-        `.ecard-top strong { font-size: 13.5px; color: var(--ct-fg); } ` +
-        `.ecard-tags { display: flex; gap: 4px; align-items: center; flex: none; font: 500 10px/1 var(--ct-mono); } ` +
-        `.rec-tag { padding: 2px 5px; border-radius: 4px; background: #f0b44c26; color: var(--ct-accent); } ` +
-        `.src-tag { padding: 2px 5px; border-radius: 4px; background: #7fb0da1e; color: var(--ct-info); } ` +
-        `.deg-tag { color: var(--ct-fg-muted); } ` +
-        `.ecard p { margin: 5px 0 6px; font-size: 12px; line-height: 1.35; color: var(--ct-fg-muted); } ` +
-        `.loc-btn { min-height: 22px; padding: 2px 8px; font: 500 11px var(--ct-mono); border-radius: 999px; color: var(--ct-info); border-color: #7fb0da44; }`,
+      css: loadTemplate('graph-group.css'),
       js: panelJs,
     });
     links.push({ from: heroId, to: panelId, label: `${list.length} ${spec.label}` });
@@ -768,13 +484,7 @@ export function buildTableCandidate(data, options = {}, previous = null) {
       html: `<section class="ct-panel ct-lod-stack tbl"><div class="ct-lod-far"><span class="ct-eyebrow">LIVE TABLE</span><strong>${rows.length}</strong><span>${escapeHtml(title)}</span></div>` +
         `<div class="ct-lod-detail tbl-in"><header><span class="ct-eyebrow">LIVE TABLE · ${rows.length} ROWS</span><h1>${escapeHtml(title)}</h1></header>` +
         `<div class="tbl-wrap" data-native-scroll><table><thead><tr>${headerHtml}</tr></thead><tbody>${bodyHtml}</tbody></table></div></div></section>`,
-      css: `.tbl { padding: 0; overflow: hidden; } .tbl .ct-lod-far strong { font: 700 72px/1 var(--ct-display); } ` +
-        `.tbl-in { padding: 20px 24px; display: flex; flex-direction: column; gap: 12px; } h1 { margin: 4px 0 0; font-size: 28px; } ` +
-        `.tbl-wrap { flex: 1; overflow: auto; border: 1px solid var(--ct-border); border-radius: 10px; background: var(--ct-bg); } ` +
-        `table { width: 100%; border-collapse: collapse; font: 400 12.5px/1.35 var(--ct-mono); } ` +
-        `th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--ct-border); } ` +
-        `th { position: sticky; top: 0; background: var(--ct-surface); color: var(--ct-accent); font-weight: 500; } ` +
-        `tr[data-recency] td:first-child { border-left: 3px solid var(--ct-accent); } .empty { color: var(--ct-fg-muted); }`,
+      css: loadTemplate('table.css'),
       js: '',
     }],
     remove: [], removeIfPresent: [], focusId: null,
@@ -813,13 +523,7 @@ export function buildTimelineCandidate(data, options = {}, previous = null) {
       html: `<section class="ct-panel ct-lod-stack tl"><div class="ct-lod-far"><span class="ct-eyebrow">LIVE TIMELINE</span><strong>${events.length}</strong><span>${escapeHtml(title)}</span></div>` +
         `<div class="ct-lod-detail tl-in"><header><span class="ct-eyebrow">TIMELINE · ${events.length} EVENTS</span><h1>${escapeHtml(title)}</h1></header>` +
         `<ol class="tl-list" data-native-scroll>${listHtml}</ol></div></section>`,
-      css: `.tl { padding: 0; overflow: hidden; } .tl .ct-lod-far strong { font: 700 72px/1 var(--ct-display); } ` +
-        `.tl-in { padding: 20px 24px; display: flex; flex-direction: column; gap: 12px; } h1 { margin: 4px 0 0; font-size: 28px; } ` +
-        `.tl-list { list-style: none; padding: 0 0 0 14px; margin: 0; overflow: auto; flex: 1; display: grid; gap: 10px; border-left: 2px solid var(--ct-border); align-content: start; } ` +
-        `.tl-list li { display: grid; grid-template-columns: 140px 1fr; gap: 10px; padding: 8px 10px; border-radius: 8px; background: var(--ct-bg); border: 1px solid var(--ct-border); } ` +
-        `.tl-list li[data-recency="new"] { border-left: 3px solid var(--ct-accent); } ` +
-        `time { font: 500 11.5px/1.3 var(--ct-mono); color: var(--ct-info); } strong { font-size: 13.5px; color: var(--ct-fg); } ` +
-        `p { margin: 4px 0 0; font-size: 12.5px; color: var(--ct-fg-muted); } .rec-tag { font: 500 10px var(--ct-mono); padding: 2px 5px; border-radius: 4px; background: #f0b44c26; color: var(--ct-accent); }`,
+      css: loadTemplate('timeline.css'),
       js: '',
     }],
     remove: [], removeIfPresent: [], focusId: null,

@@ -26,9 +26,14 @@ Or ask naturally in **Copilot Chat Agent Mode** using `#contextariumCommit`, `#c
 
 ## Setup & Full Guides
 
-- **[Visual Studio Code Guide](https://github.com/ericslandry/contextarium/blob/main/docs/tools/vscode.md):** Full `@contextarium` command list, Language Model Tools, Command Palette actions, and settings.
+- **[Visual Studio Code Guide](https://github.com/ericslandry/contextarium/blob/main/docs/tools/vscode.md):** Full `@contextarium` command list, Language Model Tools, Command Palette actions, and settings (`sessionTokenBudget`, `showUsageInChat`).
 - **[CLI Agents](https://github.com/ericslandry/contextarium/blob/main/docs/CLI.md):** Drive your open VS Code canvas from [Codex](https://github.com/ericslandry/contextarium/blob/main/docs/tools/codex.md), [Claude Code](https://github.com/ericslandry/contextarium/blob/main/docs/tools/claude-code.md), [Gemini CLI](https://github.com/ericslandry/contextarium/blob/main/docs/tools/gemini-cli.md), [Copilot CLI](https://github.com/ericslandry/contextarium/blob/main/docs/tools/copilot-cli.md), or [`agy`](https://github.com/ericslandry/contextarium/blob/main/docs/tools/agy.md).
-- **[Advanced Features](https://github.com/ericslandry/contextarium/blob/main/docs/ADVANCED.md):** Live GitHub PR watching (`0 AI`), persistent `.bridge.json` CLI watchers, named boards, and offline or narrated HTML export.
+- **[Advanced Features](https://github.com/ericslandry/contextarium/blob/main/docs/ADVANCED.md):** Live GitHub PR watching (`0 AI`), persistent `.bridge.json` CLI watchers, token usage telemetry/budgets, named boards, and offline or neural-narrated HTML export.
+
+## AI Usage, Telemetry & Budgets
+
+- Prompting `@contextarium` or Agent Mode authoring tools uses your selected Copilot model and consumes tokens/requests. You can see estimated usage in chat (`contextarium.showUsageInChat`) and set an opt-in session cap with `contextarium.sessionTokenBudget` (`0` = unlimited by default). Zero-AI commands (`/pr`, `/bridge`, `/boards`, `/clear`) and example boards use zero tokens.
+- Exported Silent HTML and Browser-voice HTML stay 100% offline. Optional `runtime/narrate.py` sends Story Beat text to Microsoft Edge cloud TTS (`edge-tts`); do not run it on confidential boards.
 
 ## Security & Trust Model
 

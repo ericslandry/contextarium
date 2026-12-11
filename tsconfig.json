@@ -1,0 +1,36 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "types": ["node"],
+    "allowJs": true,
+    "checkJs": true,
+    "noEmit": true,
+    "strict": false,
+    "skipLibCheck": true,
+    "resolveJsonModule": true,
+    "allowSyntheticDefaultImports": true
+  },
+  "include": [
+    "types/**/*.d.ts",
+    "runtime/**/*.mjs",
+    "vscode/*.mjs",
+    "vscode/*.cjs",
+    "vscode/scripts/**/*.mjs",
+    "plugins/**/*.mjs",
+    "bin/**/*.mjs",
+    "dev/**/*.mjs",
+    "tests/**/*.mjs"
+  ],
+  "exclude": [
+    "node_modules",
+    "vscode/bundled",
+    "test-results",
+    "runtime/templates",
+    "runtime/environment.mjs",
+    "runtime/spatial.mjs",
+    "runtime/spatial"
+  ]
+}

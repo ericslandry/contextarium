@@ -99,6 +99,12 @@ export function isVisualArtifact(turn) {
 }
 
 export class Coordinator {
+  workspace;
+  compose;
+  presentation;
+  onStatus;
+  onPublicationError;
+  delay;
   #pending;
   #active;
   #timer;
@@ -106,7 +112,7 @@ export class Coordinator {
   #context = [];
   #mode = 'off';
 
-  constructor({ workspace, compose, presentation, onStatus = () => {}, onPublicationError = () => {}, delay = 450 }) {
+  constructor({ workspace, compose, presentation, onStatus = (_text = '', _kind = '') => {}, onPublicationError = () => {}, delay = 450 }) {
     Object.assign(this, { workspace, compose, presentation, onStatus, onPublicationError, delay });
   }
 

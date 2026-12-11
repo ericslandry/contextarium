@@ -42,7 +42,7 @@ function resolveBundledAsset(extensionPath, bundledRel, devRel) {
 }
 
 function installAntigravityPlugin({
-  extensionPath,
+  extensionPath = __dirname,
   pluginDir = defaultAntigravityPluginDir(),
   nodeCommand = null,
   nodeEnv = null,
@@ -101,7 +101,7 @@ function installAntigravityPlugin({
   return { pluginDir: targetDir, mcpPath, command: launcher.command, skills: installedSkills, version };
 }
 
-function refreshManagedAntigravityPlugin({ extensionPath, pluginDir = defaultAntigravityPluginDir() } = {}) {
+function refreshManagedAntigravityPlugin({ extensionPath = __dirname, pluginDir = defaultAntigravityPluginDir() } = {}) {
   try {
     const markerPath = path.join(pluginDir, '.contextarium-managed.json');
     if (!fs.existsSync(markerPath)) return null;
@@ -413,6 +413,31 @@ async function activate(context, vscodeOverride, controllerOptions = {}) {
     composeStatusItem.show();
   }
 
+  async function estimateTokenCount(model, text) {
+    const content = typeof text === 'string' ? text : '';
+    if (!content) return 0;
+    if (typeof model?.countTokens === 'function') {
+      try {
+        const counted = await model.countTokens(content);
+        if (typeof counted === 'number' && Number.isFinite(counted) && counted >= 0) {
+          return Math.round(counted);
+        }
+      } catch {}
+    }
+    return Math.ceil(content.length / 4);
+  }
+
+  function syncConfiguredBudget() {
+    const cfg = vscode.workspace?.getConfiguration?.('contextarium');
+    const rawCap = Number(cfg?.get?.('sessionTokenBudget', 0) ?? 0);
+    const maxEstimatedTokens = Number.isFinite(rawCap) && rawCap > 0 ? Math.floor(rawCap) : null;
+    controller.setUsageBudget({ maxEstimatedTokens });
+    return {
+      maxEstimatedTokens,
+      showUsageInChat: cfg?.get?.('showUsageInChat', true) !== false,
+    };
+  }
+
   async function executeModelComposition({
     model,
     command = '',
@@ -421,8 +446,10 @@ async function activate(context, vscodeOverride, controllerOptions = {}) {
     chatHistory = [],
     references = [],
     signal = null,
+    notifyUsageOnComplete = false,
   }) {
     if (signal?.aborted) return { cancelled: true };
+    const started = performance.now();
     const state = await controller.inspectWorkspace();
     const stage = state.workspace.compositions.length === 0 ? 'seed' : 'update';
     const composedPrompt = buildChatCompositionPrompt({
@@ -447,12 +474,28 @@ async function activate(context, vscodeOverride, controllerOptions = {}) {
     } finally {
       cancelBridge.dispose();
     }
-    if (signal?.aborted) return { cancelled: true };
+    const seedIn = await estimateTokenCount(model, composedPrompt);
+    const seedOut = await estimateTokenCount(model, raw);
+    const modelLabel = model.id || model.name || model.family || 'copilot-lm';
+    if (signal?.aborted) {
+      controller.recordUsage({
+        model: modelLabel,
+        status: 'cancelled',
+        activeMs: Math.round(performance.now() - started),
+        estimatedInputTokens: seedIn,
+        estimatedOutputTokens: seedOut,
+      });
+      return { cancelled: true };
+    }
     const candidate = extractJsonCandidate(raw);
     const committed = await controller.commitWorkspace({ ...candidate, ignoreMissingRemovals: true });
     const followUp = stage === 'seed' && !committed.unchanged && typeof candidate.followUp === 'string'
       ? candidate.followUp.trim().slice(0, 1500)
       : '';
+    let enrichIn = 0;
+    let enrichOut = 0;
+    let finalCandidate = candidate;
+    let finalCommitted = committed;
     if (followUp && !signal?.aborted) {
       controller.setStatus('Enriching workspace', 'busy', followUp.slice(0, 96));
       const enrichState = await controller.inspectWorkspace();
@@ -477,13 +520,27 @@ async function activate(context, vscodeOverride, controllerOptions = {}) {
       } finally {
         enrichCancel.dispose();
       }
+      enrichIn = await estimateTokenCount(model, enrichPrompt);
+      enrichOut = await estimateTokenCount(model, enrichRaw);
       if (!signal?.aborted && enrichRaw.trim()) {
-        const enrichCandidate = extractJsonCandidate(enrichRaw);
-        const enriched = await controller.commitWorkspace({ ...enrichCandidate, ignoreMissingRemovals: true });
-        return { candidate: enrichCandidate, committed: enriched };
+        finalCandidate = extractJsonCandidate(enrichRaw);
+        finalCommitted = await controller.commitWorkspace({ ...finalCandidate, ignoreMissingRemovals: true });
       }
     }
-    return { candidate, committed };
+    const runStatus = signal?.aborted ? 'cancelled' : 'completed';
+    const usage = controller.recordUsage({
+      model: modelLabel,
+      status: runStatus,
+      activeMs: Math.round(performance.now() - started),
+      estimatedInputTokens: seedIn + enrichIn,
+      estimatedOutputTokens: seedOut + enrichOut,
+    });
+    if (notifyUsageOnComplete && runStatus === 'completed') {
+      const footer = controller.formatUsage(usage);
+      if (footer) controller.setStatus('Workspace updated', 'notice', footer);
+    }
+    if (signal?.aborted) return { cancelled: true, usage };
+    return { candidate: finalCandidate, committed: finalCommitted, usage };
   }
 
   async function resolveComposeModel() {
@@ -496,9 +553,16 @@ async function activate(context, vscodeOverride, controllerOptions = {}) {
 
   controller = createVscodeController({
     host: detectIdeHost(vscode.env?.appName),
+    workspacePath: vscode.workspace?.workspaceFolders?.[0]?.uri?.fsPath ?? null,
     storage,
     onQueueChange: syncComposeStatusBar,
     composeHandler: async ({ intent, context: ctxText, command }) => {
+      const { showUsageInChat } = syncConfiguredBudget();
+      const budgetGate = controller.checkUsageBudget();
+      if (!budgetGate.allowed) {
+        controller.setStatus('Usage budget reached', 'error', budgetGate.reason);
+        throw new Error(`Contextarium session token budget reached (${budgetGate.reason}). Raise or clear contextarium.sessionTokenBudget in Settings.`);
+      }
       const model = await resolveComposeModel();
       if (!model) {
         throw new Error('No Copilot language model is available for /api/compose in VS Code.');
@@ -516,6 +580,7 @@ async function activate(context, vscodeOverride, controllerOptions = {}) {
           chatHistory,
           references: [],
           signal,
+          notifyUsageOnComplete: showUsageInChat,
         }),
       });
       return { jobId: queued.jobId, label: queued.label };
@@ -581,6 +646,11 @@ async function activate(context, vscodeOverride, controllerOptions = {}) {
       },
     );
     panel.webview.html = buildWebviewHtml({ ...opened, theme: currentTheme() });
+    if (typeof panel.onDidChangeViewState === 'function') {
+      panel.onDidChangeViewState(e => {
+        if (e?.webviewPanel?.active) controller?.touchBridge?.();
+      });
+    }
     panel.onDidDispose(() => {
       panel = null;
       controller?.closeView('vscode-main');
@@ -929,6 +999,16 @@ async function activate(context, vscodeOverride, controllerOptions = {}) {
       }
       lastChatModel = request.model;
 
+      const { showUsageInChat } = syncConfiguredBudget();
+      const budgetGate = controller.checkUsageBudget();
+      if (!budgetGate.allowed) {
+        controller.setStatus('Usage budget reached', 'error', budgetGate.reason);
+        stream.markdown(
+          `Session token budget reached (${budgetGate.reason}). Raise \`contextarium.sessionTokenBudget\` (or set it to \`0\` for unlimited) in VS Code Settings to run more AI compositions. Zero-AI commands (\`/pr\`, \`/bridge\`, \`/boards\`, \`/clear\`) remain unrestricted.`,
+        );
+        return;
+      }
+
       const editorContext = collectActiveEditorContext(vscode);
       const chatHistory = collectChatHistory(chatContext);
       const references = await collectRequestReferences(request, vscode);
@@ -946,6 +1026,7 @@ async function activate(context, vscodeOverride, controllerOptions = {}) {
             chatHistory,
             references,
             signal,
+            notifyUsageOnComplete: showUsageInChat,
           }),
         });
         queued.settled.then(outcome => {
@@ -963,7 +1044,7 @@ async function activate(context, vscodeOverride, controllerOptions = {}) {
       stream.progress('Composing Contextarium workspace...');
       controller.setStatus('Composing', 'busy', cmd ? `/${cmd}` : null);
       try {
-        const { candidate, committed } = await executeModelComposition({
+        const { candidate, committed, usage } = await executeModelComposition({
           model: request.model,
           command: cmd,
           promptText,
@@ -972,17 +1053,18 @@ async function activate(context, vscodeOverride, controllerOptions = {}) {
           references,
           signal: token?.isCancellationRequested ? AbortSignal.abort() : null,
         });
+        const usageLine = showUsageInChat ? controller.formatUsage(usage) : '';
+        const usageSuffix = usageLine ? `\n\n*${usageLine}*` : '';
         if (committed.unchanged) {
-          stream.markdown(
-            typeof candidate.summary === 'string' && candidate.summary.trim()
-              ? candidate.summary.trim()
-              : `No changes were made to the canvas (still ${committed.compositions.length} panel${committed.compositions.length === 1 ? '' : 's'}). Try naming the topic or file you want mapped, or run \`@contextarium /clear\` to start fresh.`,
-          );
+          const msg = typeof candidate.summary === 'string' && candidate.summary.trim()
+            ? candidate.summary.trim()
+            : `No changes were made to the canvas (still ${committed.compositions.length} panel${committed.compositions.length === 1 ? '' : 's'}). Try naming the topic or file you want mapped, or run \`@contextarium /clear\` to start fresh.`;
+          stream.markdown(msg + usageSuffix);
         } else {
           const summary = typeof candidate.summary === 'string' && candidate.summary.trim()
             ? candidate.summary.trim()
             : `Updated Contextarium (${committed.compositions.length} panel${committed.compositions.length === 1 ? '' : 's'}, ${committed.beats} beat${committed.beats === 1 ? '' : 's'}).`;
-          stream.markdown(summary);
+          stream.markdown(summary + usageSuffix);
         }
         if (typeof stream.button === 'function') {
           stream.button({ command: 'contextarium.openCanvas', title: 'Reveal Contextarium Canvas' });
@@ -997,6 +1079,12 @@ async function activate(context, vscodeOverride, controllerOptions = {}) {
       participant.iconPath = vscode.Uri.joinPath(context.extensionUri, 'icon.png');
     }
     disposables.push(participant);
+  }
+
+  if (typeof vscode.window?.onDidChangeWindowState === 'function') {
+    disposables.push(vscode.window.onDidChangeWindowState(e => {
+      if (e?.focused) controller?.touchBridge?.();
+    }));
   }
 
   context.subscriptions.push(...disposables, {

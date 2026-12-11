@@ -45,9 +45,11 @@ From the canvas **`⋯`** menu:
 - **Export JSON** / **Import workspace…** saves and reloads `.json` workspace files (imports prompt for confirmation because workspace files can contain executable HTML/CSS/JS).
 - **Export playable HTML…** packs the entire board, bundled fonts, and Story Play mode into one offline HTML file with either **Silent** playback or built-in **Browser voice (robotic)**.
 
-For studio-quality neural MP3 voiceover synced to Story Beats (no `ffmpeg` required, works on Windows, macOS, and Linux via Python 3.10+ and `pip install edge-tts`; note that `narrate.py` sends beat narration and caption text to Microsoft Edge's cloud TTS service):
+For studio-quality neural MP3 voiceover synced to Story Beats (no `ffmpeg` required, works on Windows, macOS, and Linux via Python 3.10+ and `pip install edge-tts`):
 
-- **Copilot app / Antigravity:** run `/cx-narrate` in chat to auto-export and narrate the live canvas.
+> **Cloud TTS privacy note:** Unlike Silent and Browser-voice exports (which run 100% offline), `runtime/narrate.py` transmits Story Beat `caption` and `narration` text over the network to Microsoft Edge's cloud text-to-speech service (`edge-tts`). `/cx-narrate` discloses this and asks you to confirm before uploading text. Do not run `runtime/narrate.py` on confidential boards.
+
+- **Copilot app / Antigravity:** run `/cx-narrate` in chat (confirms cloud TTS upload, auto-exports, and embeds MP3 narration).
 - **VS Code / Cursor / Windsurf / CLI:** export a silent HTML file (via **`⋯ → Export playable HTML…`** or `npx -y contextarium export-html explainer.html`) and run:
   ```sh
   python runtime/narrate.py explainer.html
@@ -61,6 +63,17 @@ For studio-quality neural MP3 voiceover synced to Story Beats (no `ffmpeg` requi
 - **Pin & remove (`×`):** Hover or focus any panel to **Pin** it (protecting it from automatic composer pruning) or click **`×`** to remove an unpinned panel immediately via `POST /remove` (pinned panels stay protected until unpinned).
 - **Select text:** Toggle text-selection mode from the top bar when copying text inside panels.
 
-## Background model selection (GitHub Copilot app)
+## Background model selection & automatic mode (GitHub Copilot app)
+
+By default, Contextarium updates only when you explicitly prompt your assistant (automatic background composition defaults to **`off`**). If you want Copilot to add or revise panels automatically after rich replies without a `/cx*` prompt, opt in with `/cx auto smart` (or `/cx auto always`, and `/cx auto off` to return to explicit prompts only).
 
 In the GitHub Copilot app, Contextarium pre-warms the session model catalog and prefers the newest available fast model in order (MAI Flash `mai-code-2-flash`, Claude Haiku, Gemini Flash) with `minimal` or `low` reasoning effort. On hosts or plans that do not expose selectable fast models (such as Copilot Free automatic routing), it caches that result and falls back automatically to inherited session routing. You can ask Copilot to set a canvas-only model override, enable hybrid Art Director → parallel fast workers mode, or restore automatic fast selection.
+
+## Token usage, telemetry & budgets
+
+Contextarium is primarily an AI-driven visual workspace: generating or revising panels via AI commands consumes tokens or Copilot credits on your active assistant plan. Automatic background updates default to `off` so AI runs happen only when you ask.
+
+- **Zero-AI workflows (`0 AI`):** Example boards, `@contextarium /pr` / `/cx-pr` / `pr`, `git diff`, persistent `.bridge.json` watchers, named board snapshots, manual canvas controls, and Silent / Browser-voice HTML exports execute locally with zero LLM calls and are never blocked by AI budgets.
+- **GitHub Copilot app / CLI:** `inspect_workspace` returns `sessionUsage` (AI run counts, status breakdown, cumulative `consumedNanoAiu`, per-model breakdown, and active budget limits). Ask your assistant to set or clear an opt-in session cap with `set_usage_budget` (`maxRuns` or `maxNanoAiu`; `0` or `null` restores unlimited).
+- **Visual Studio Code:** Set `contextarium.sessionTokenBudget` (`0` = unlimited by default) to cap estimated session tokens across `@contextarium` and `/api/compose` AI runs, and `contextarium.showUsageInChat` (`true` by default) to display per-run estimated token totals in Copilot Chat and canvas status updates. `inspectWorkspace` also reports `sessionUsage`.
+- **MCP clients (Antigravity, Cursor, Windsurf, Codex, Claude Code, Gemini CLI):** Your host MCP client meters and bills LLM tokens directly. `inspect_workspace.sessionUsage` reports canvas commits, panels written, and source bytes pushed during the MCP session.

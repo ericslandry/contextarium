@@ -24,7 +24,12 @@ Follow the dedicated setup guide for your tool:
 - **[VSCodium](https://github.com/ericslandry/contextarium/blob/main/docs/tools/vscodium.md):** Loopback bridge + MCP extension config.
 - **[CLI Agents](https://github.com/ericslandry/contextarium/blob/main/docs/CLI.md):** Connect [Codex](https://github.com/ericslandry/contextarium/blob/main/docs/tools/codex.md), [Claude Code](https://github.com/ericslandry/contextarium/blob/main/docs/tools/claude-code.md), [Gemini CLI](https://github.com/ericslandry/contextarium/blob/main/docs/tools/gemini-cli.md), [Copilot CLI](https://github.com/ericslandry/contextarium/blob/main/docs/tools/copilot-cli.md), or [`agy`](https://github.com/ericslandry/contextarium/blob/main/docs/tools/agy.md).
 
-See the [MCP Reference](https://github.com/ericslandry/contextarium/blob/main/docs/MCP.md) for all 6 MCP tools, or [Advanced Features](https://github.com/ericslandry/contextarium/blob/main/docs/ADVANCED.md) for live PR watching, persistent `.bridge.json` watchers, named boards, and narrated HTML export.
+See the [MCP Reference](https://github.com/ericslandry/contextarium/blob/main/docs/MCP.md) for all 6 MCP tools, or [Advanced Features](https://github.com/ericslandry/contextarium/blob/main/docs/ADVANCED.md) for live PR watching (`0 AI`), persistent `.bridge.json` watchers, named boards, token usage/budget notes, and HTML export.
+
+## AI Usage, Telemetry & Cloud Narration
+
+- Visual authoring prompts drive your connected AI assistant over MCP and consume tokens in that host. Zero-AI workflows (Example Canvas, `/cx-pr`, `.bridge.json` watchers, named boards, Silent/Browser HTML exports) use zero LLM tokens.
+- Exported Silent HTML and Browser-voice HTML stay offline. Optional `runtime/narrate.py` (or `/cx-narrate`, which confirms first) sends Story Beat text to Microsoft Edge cloud TTS (`edge-tts`); do not run it on confidential boards.
 
 ## Security & Trust Model
 

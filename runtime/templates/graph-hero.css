@@ -1,0 +1,22 @@
+.graph-hero { padding: 20px 24px; display: flex; flex-direction: column; gap: 10px; }
+.gh-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 14px; flex-wrap: wrap; }
+h1 { font-size: 32px; margin: 4px 0 0; letter-spacing: -.03em; }
+.gh-sub { margin: 4px 0 0; font-size: 13px; color: var(--ct-fg-muted); }
+.legend { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; max-width: 520px; }
+.legend-chip { min-height: 26px; padding: 3px 9px; border-radius: 999px; display: inline-flex; align-items: center; gap: 6px; font: 500 11.5px/1 var(--ct-mono); background: var(--ct-bg); border: 1px solid var(--ct-border); color: var(--ct-fg); }
+.legend-chip[aria-pressed="true"] { border-color: var(--ct-accent); background: #f0b44c1c; }
+.legend-chip small { color: var(--ct-fg-muted); }
+.diff-strip { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 6px 11px; border-radius: 8px; background: #f0b44c16; border: 1px solid #f0b44c55; font: 400 12px/1.3 var(--ct-mono); color: var(--ct-accent); }
+.clear-diff { min-height: 24px; padding: 2px 9px; font-size: 11px; border-radius: 999px; border-color: #f0b44c66; color: var(--ct-fg); }
+.graph-stage { flex: 1; min-height: 0; border-radius: 12px; background: var(--ct-bg); border: 1px solid var(--ct-border); overflow: hidden; }
+.graph-stage svg { width: 100%; height: 100%; display: block; }
+.gnode { cursor: grab; transition: opacity 150ms ease; }
+.gnode:active { cursor: grabbing; }
+.gnode-ring { opacity: 0; transition: opacity 150ms ease; }
+.gnode[data-selected="true"] .gnode-ring, .gnode[data-recency] .gnode-ring { opacity: 1; }
+.gnode[data-recency] .gnode-ring { stroke-dasharray: 4 3; }
+.gnode-label { font: 500 11px/1 var(--ct-mono); fill: var(--ct-fg); paint-order: stroke; stroke: var(--ct-bg); stroke-width: 4px; pointer-events: none; }
+.gh-inspector { min-height: 30px; display: flex; align-items: center; justify-content: space-between; gap: 10px; font: 400 12px/1.3 var(--ct-mono); color: var(--ct-fg-muted); border-top: 1px solid var(--ct-border); padding-top: 8px; }
+.ins-title { color: var(--ct-fg); white-space: nowrap; }
+.ins-sum { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.jump-btn { flex: none; }

@@ -11,7 +11,81 @@ permissions:
   contents: read
 
 jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: npm
+
+      - name: Install dev dependencies
+        run: npm ci
+
+      - name: Run typecheck, lint, example, and skill parity check
+        run: |
+          npm run check
+          node dev/sync-examples.mjs --check
+          node dev/sync-skills.mjs --check
+
   test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        node-version: ['20', '24']
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: ${{ matrix.node-version }}
+
+      - name: Setup Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+
+      - name: Discover browser (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          BROWSER="$(command -v google-chrome || command -v microsoft-edge || command -v chromium || command -v chromium-browser || true)"
+          echo "Using CONTEXTARIUM_BROWSER=$BROWSER"
+          echo "CONTEXTARIUM_BROWSER=$BROWSER" >> "$GITHUB_ENV"
+
+      - name: Discover browser (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $candidates = @(
+            'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
+            'C:/Program Files/Microsoft/Edge/Application/msedge.exe',
+            'C:/Program Files/Google/Chrome/Application/chrome.exe',
+            'C:/Program Files (x86)/Google/Chrome/Application/chrome.exe'
+          )
+          $browser = $candidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+          Write-Host "Using CONTEXTARIUM_BROWSER=$browser"
+          "CONTEXTARIUM_BROWSER=$browser" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+
+      - name: Run deterministic Node and browser test suite
+        run: npm test
+
+      - name: Run Python narration test suite (Linux)
+        if: runner.os == 'Linux'
+        run: python3 -m unittest discover -s tests -p "test_*.py" -v
+
+      - name: Run Python narration test suite (Windows)
+        if: runner.os == 'Windows'
+        run: python -m unittest discover -s tests -p "test_*.py" -v
+
+  vscode-integration:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -22,16 +96,8 @@ jobs:
         with:
           node-version: '24'
 
-      - name: Setup Python
-        uses: actions/setup-python@v7
-        with:
-          python-version: '3.12'
+      - name: Install VS Code test runner devDependency
+        run: npm --prefix vscode ci
 
-      - name: Run deterministic Node and browser test suite
-        run: |
-          export CONTEXTARIUM_BROWSER="$(command -v google-chrome || command -v microsoft-edge || command -v chromium || command -v chromium-browser || true)"
-          echo "Using CONTEXTARIUM_BROWSER=$CONTEXTARIUM_BROWSER"
-          node --test --test-concurrency=1 tests/*.test.mjs
-
-      - name: Run Python narration test suite
-        run: python3 -m unittest discover -s tests -p "test_*.py" -v
+      - name: Run VS Code Extension Host integration tests
+        run: xvfb-run -a npm --prefix vscode run test:integration

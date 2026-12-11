@@ -4,6 +4,7 @@ import { readdir, readFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { syncSkills } from '../dev/sync-skills.mjs';
 import { exportStandaloneHtml } from '../runtime/export-html.mjs';
 import { MCP_TOOLS } from '../runtime/mcp.mjs';
 
@@ -183,9 +184,9 @@ test('runtime defaults, walkthroughs, and docs remain host-isolated and free of 
     assert.doesNotMatch(indexHtml, forbidden, `runtime/index.html leaked host-specific phrase ${forbidden}`);
   }
 
-  const spatialJs = await readFile(join(repoRoot, 'runtime', 'spatial.mjs'), 'utf8');
+  const spatialJs = await readFile(join(repoRoot, 'runtime', 'spatial', 'host-copy.mjs'), 'utf8');
   const genericBlock = spatialJs.match(/generic:\s*\{[\s\S]*?\n\s*\},/)?.[0] ?? '';
-  assert.ok(genericBlock.length > 0, 'HOST_COPY.generic must exist in runtime/spatial.mjs');
+  assert.ok(genericBlock.length > 0, 'HOST_COPY.generic must exist in runtime/spatial/host-copy.mjs');
   for (const forbidden of [/Ask Copilot/i, /Copilot updates/i, /in Copilot chat/i]) {
     assert.doesNotMatch(genericBlock, forbidden, `HOST_COPY.generic leaked host-specific phrase ${forbidden}`);
   }
@@ -281,4 +282,25 @@ test('docs/examples/ HTML explainers and gallery index.html stay in sync with JS
     const resolved = resolve(examplesDir, target.split('#')[0]);
     assert.ok(existsSync(resolved), `docs/examples/index.html asset link broken: ${target} -> ${resolved}`);
   }
+});
+
+test('bundled skills/ and .agents/skills/ stay in sync with dev/skills-source/catalog.mjs', () => {
+  const result = syncSkills({ root: repoRoot, check: true });
+  assert.deepEqual(result.stale, [], `Skill files out of sync (run node dev/sync-skills.mjs): ${result.stale.join(', ')}`);
+  assert.ok(result.ok.length >= 15);
+});
+
+test('narration cloud-TTS confirmation and AI token usage disclaimers are prominent across skills and docs', async () => {
+  for (const skillPath of ['skills/cx-narrate/SKILL.md', '.agents/skills/cx-narrate/SKILL.md']) {
+    const content = await readFile(join(repoRoot, skillPath), 'utf8');
+    assert.match(content, /edge-tts/, `${skillPath} must mention edge-tts cloud service`);
+    assert.match(content, /confirm/i, `${skillPath} must require user confirmation before cloud TTS`);
+  }
+  const readme = await readFile(join(repoRoot, 'README.md'), 'utf8');
+  assert.match(readme, /AI usage, costs & cloud narration/);
+  assert.match(readme, /edge-tts/);
+  assert.match(readme, /consume tokens/i);
+  const sec = await readFile(join(repoRoot, 'SECURITY.md'), 'utf8');
+  assert.match(sec, /Optional cloud TTS/);
+  assert.match(sec, /edge-tts/);
 });

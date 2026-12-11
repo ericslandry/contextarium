@@ -2,6 +2,16 @@
 
 All notable changes to Contextarium (both the GitHub Copilot app plugin and the Visual Studio Code extension) are documented here. Each `v*` release automatically publishes its matching section to [GitHub Releases](https://github.com/ericslandry/contextarium/releases).
 
+## 0.6.0
+
+- **Modular spatial renderer & extracted templates (`runtime/spatial/`, `runtime/templates/`):** Split `runtime/spatial.mjs` into 9 cohesive modules (`state`, `host-copy`, `camera`, `links`, `panels`, `story`, `quick-jump`, `gestures`, `live`) while preserving single-file HTML export bundling, and moved inline PR, Graph, Table, and Timeline HTML/CSS/JS templates into `runtime/templates/`.
+- **Safe Review Companion `/pr` (`runtime/push.mjs`, `runtime/mcp.mjs`, `vscode/controller.mjs`):** Added adaptive compact vs. full PR layouts, best-effort ANSI-stripped failed CI log tails via `gh`, browser-local **Copy for chat** prompts (zero host dispatch), `Live` vs. `Snapshot` mode pills, structured `prContext` in `inspect_workspace`, and `/cx-pr stop` ergonomics.
+- **Session usage telemetry, opt-in budgets & cloud-TTS confirmation (`runtime/usage.mjs`):**
+  - Added `sessionUsage` telemetry across Copilot App (`inspect_workspace` + `set_usage_budget`), VS Code (`contextarium.sessionTokenBudget`, `contextarium.showUsageInChat`, `inspectWorkspace`), and MCP (`commitCount` / `billingNote`), with unlimited caps by default.
+  - Updated `/cx-narrate` skills (`skills/cx-narrate/SKILL.md`, `.agents/skills/cx-narrate/SKILL.md`) to disclose Microsoft Edge cloud TTS egress and ask for confirmation before running `runtime/narrate.py`, and added prominent AI token usage & cloud narration notes across `README.md`, `SECURITY.md`, `docs/ADVANCED.md`, and host guides.
+- **Multi-window bridge registry v2 & Node 20 compatibility (`runtime/bridges.mjs`, `runtime/cdp-ws.mjs`):** Supported concurrent IDE bridge windows matched by workspace path or recency, added `--window` / `status --all` flags, added zero-dependency RFC 6455 loopback fallback for Node 20, configured Node + Browser `tsc --noEmit` & Biome checks (`npm run check`), and expanded CI to Windows + Linux across Node 20 and 24 plus real VS Code Extension Host integration tests (`@vscode/test-electron`).
+- **Stepping-stone narrated examples & synced skills (`docs/examples/`, `dev/sync-skills.mjs`):** Added `ways-to-ask`, `real-session`, and `zero-ai-live-boards`, rewrote `one-canvas-every-ide` for end-user clarity, updated gallery progression, and added `dev/sync-skills.mjs --check` parity.
+
 ## 0.5.51
 
 - **One-command CLI skills installer (`npx -y contextarium setup-skills`):** Added `setup-skills [codex|claude|gemini|all] [--dir <path>] [--uninstall]` in `bin/contextarium.mjs` so OpenAI Codex CLI (`~/.agents/skills/`), Claude Code (`~/.claude/skills/`), and Google Gemini CLI (`~/.agents/skills/`) can install or cleanly remove Contextarium's 7 bundled `cx*` skills without touching unrelated user skills.

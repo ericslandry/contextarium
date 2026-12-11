@@ -12,8 +12,12 @@ import { observeForeground } from '../runtime/foreground.mjs';
 import { startWorkspaceServer } from '../runtime/server.mjs';
 import { exportStandaloneHtml } from '../runtime/export-html.mjs';
 import { createBackdrop, interpolateCamera, planFlight } from '../runtime/environment.mjs';
+import { createHash } from 'node:crypto';
 import { createServer } from 'node:http';
-import { apiRequest, assertLoopbackUrl, buildGitDiffCandidate, buildPrCandidate, ghApiGet, parsePrCommandInput, parsePrTarget, resolvePrTarget, watchPr } from '../runtime/push.mjs';
+import { openCdpWebSocket } from '../runtime/cdp-ws.mjs';
+import { apiRequest, assertLoopbackUrl, buildGitDiffCandidate, buildPrCandidate, ghApiGet, parsePrCommandInput, parsePrTarget, resolvePrTarget, stripAnsiAndTail, watchPr } from '../runtime/push.mjs';
+import { loadTemplate } from '../runtime/templates/load.mjs';
+import { createUsageTracker, formatUsageFooter } from '../runtime/usage.mjs';
 
 const card = (id, props = {}) => ({ id, title: id, x: 0, y: 0, width: 200, height: 120, html: '<h1>' + id + '</h1>', ...props });
 const document = (...compositions) => ({ format: 'contextarium-workspace', version: 1, compositions });
@@ -172,7 +176,7 @@ test('two-stage seed publishes fast first landmark and runs at most one enrich p
   const completions = [];
   const coordinator = new Coordinator({
     workspace, delay: 5, presentation: () => ({ follow: true, rendererId: 'v', epoch: 0 }),
-    onStatus: (text, kind) => statuses.push({ text, kind }),
+    onStatus: (text, kind) => { statuses.push({ text, kind }); },
     compose: (input, signal) => new Promise(resolve => {
       jobs.push({ input, signal });
       completions.push(resolve);
@@ -379,9 +383,10 @@ test('security hardening rejects non-loopback bridge URLs, invalid repo paths, a
     res.writeHead(302, { Location: 'https://evil.example/steal' });
     res.end();
   });
-  await new Promise(resolve => redirectServer.listen(0, '127.0.0.1', resolve));
+  await new Promise(resolve => redirectServer.listen(0, '127.0.0.1', () => resolve(undefined)));
   try {
-    const port = redirectServer.address().port;
+    const addr = redirectServer.address();
+    const port = typeof addr === 'object' && addr ? addr.port : 0;
     await assert.rejects(() => apiRequest(`http://127.0.0.1:${port}/api`, 'tok', 'workspace'));
   } finally {
     redirectServer.close();
@@ -402,7 +407,7 @@ test('security hardening rejects non-loopback bridge URLs, invalid repo paths, a
       maxConcurrentCaptures = Math.max(maxConcurrentCaptures, activeCaptures);
       await wait(40);
       activeCaptures--;
-      return { format, mimeType: 'image/png', width, height, bytes: 4, dataBase64: 'AAAA', consoleErrors: [] };
+      return { format, mimeType: 'image/png', width, height, targetId: null, bytes: 4, dataBase64: 'AAAA', consoleErrors: [] };
     },
   });
   const viewUrl = server.open('view');
@@ -673,7 +678,7 @@ test('exportStandaloneHtml supports narration slot and embedded audio timeline',
   assert.match(narratedHtml, /id="contextarium-narration"/);
   assert.match(narratedHtml, /window\.__CONTEXTARIUM_NARRATION__/);
   assert.match(narratedHtml, /#beat-play\[data-attract="true"\]/);
-  assert.match(narratedHtml, /function dismissPlayAttract\(\)/);
+  assert.match(narratedHtml, /(?:function\s+dismissPlayAttract\(|const\s+dismissPlayAttract\s*=)/);
 });
 
 test('coordinator sanitizes dangling beat/link/focus targets on seed and preserves enrich flow', async () => {
@@ -1040,8 +1045,8 @@ test('per-panel narration and explicit branching choices validate, sanitize, and
     panels: { hub: { start: 0, end: 2 }, 'branch-a': { start: 2, end: 4 } },
   });
   assert.match(html, /id="story-choices"/);
-  assert.match(html, /function presentChoices\(/);
-  assert.match(html, /function playPanel\(/);
+  assert.match(html, /(?:function\s+presentChoices\(|const\s+presentChoices\s*=)/);
+  assert.match(html, /(?:function\s+playPanel\(|const\s+playPanel\s*=)/);
   assert.match(html, /"panels":\{"hub":\{"start":0,"end":2\}/);
 });
 
@@ -1096,7 +1101,7 @@ test('environment.mjs keeps calm dust dots on manual zoom and restricts streaks 
   const prevDpr = globalThis.devicePixelRatio;
   const prevDoc = globalThis.document;
   globalThis.devicePixelRatio = 1;
-  globalThis.document = { documentElement: { dataset: { theme: 'high-contrast' } } };
+  globalThis.document = /** @type {any} */ ({ documentElement: { dataset: { theme: 'high-contrast' } } });
   try {
     const strokes = [];
     let arcs = 0;
@@ -1230,4 +1235,207 @@ test('external loopback bridge supports /api/compose, /api/capture auth/origin g
     srv.close();
     ws.close();
   }
+});
+
+test('openCdpWebSocket fallback client handles RFC 6455 handshake, masked send, ping, and large payloads on Node 20', async () => {
+  const WS_GUID = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11';
+  const decodeFrame = buf => {
+    const opcode = buf[0] & 0x0f;
+    const masked = (buf[1] & 0x80) !== 0;
+    let len = buf[1] & 0x7f;
+    let offset = 2;
+    if (len === 126) { len = buf.readUInt16BE(2); offset = 4; }
+    const mask = masked ? buf.subarray(offset, offset + 4) : null;
+    if (masked) offset += 4;
+    if (buf.length < offset + len) return null;
+    const out = Buffer.allocUnsafe(len);
+    for (let i = 0; i < len; i++) out[i] = mask ? (buf[offset + i] ^ mask[i & 3]) : buf[offset + i];
+    return { opcode, payload: out, bytes: offset + len };
+  };
+  const encodeServerText = text => {
+    const data = Buffer.from(text, 'utf8');
+    if (data.length < 126) return Buffer.concat([Buffer.from([0x81, data.length]), data]);
+    const hdr = Buffer.allocUnsafe(4);
+    hdr[0] = 0x81; hdr[1] = 126; hdr.writeUInt16BE(data.length, 2);
+    return Buffer.concat([hdr, data]);
+  };
+
+  const server = createServer();
+  const seenPongs = [];
+  server.on('upgrade', (req, socket) => {
+    const accept = createHash('sha1').update(String(req.headers['sec-websocket-key']) + WS_GUID).digest('base64');
+    socket.write(
+      'HTTP/1.1 101 Switching Protocols\r\n' +
+      'Upgrade: websocket\r\n' +
+      'Connection: Upgrade\r\n' +
+      `Sec-WebSocket-Accept: ${accept}\r\n\r\n`,
+    );
+    socket.write(Buffer.from([0x89, 0x02, 0x68, 0x69])); // ping "hi"
+    let pending = Buffer.alloc(0);
+    socket.on('data', chunk => {
+      pending = Buffer.concat([pending, chunk]);
+      while (pending.length >= 2) {
+        const frame = decodeFrame(pending);
+        if (!frame) break;
+        pending = pending.subarray(frame.bytes);
+        if (frame.opcode === 0xA) seenPongs.push(frame.payload.toString('utf8'));
+        else if (frame.opcode === 0x1) socket.write(encodeServerText('echo:' + frame.payload.toString('utf8')));
+        else if (frame.opcode === 0x8) socket.end();
+      }
+    });
+  });
+
+  await new Promise(resolve => server.listen(0, '127.0.0.1', () => resolve(undefined)));
+  const addr = server.address();
+  const port = typeof addr === 'object' && addr ? addr.port : 0;
+  const socket = await openCdpWebSocket(`ws://127.0.0.1:${port}/devtools/page/1`, { forceFallback: true });
+  try {
+    const messages = [];
+    socket.addEventListener('message', ev => messages.push(ev.data));
+    const largeText = 'x'.repeat(300);
+    socket.send('hello');
+    socket.send(largeText);
+    for (let i = 0; i < 40 && messages.length < 2; i++) await wait(15);
+    assert.deepEqual(messages, ['echo:hello', 'echo:' + largeText]);
+    assert.deepEqual(seenPongs, ['hi']);
+  } finally {
+    socket.close();
+    server.close();
+  }
+});
+
+test('Safe Review Companion renders adaptive layout, Live/Snapshot badges, ANSI-stripped CI log tails, Copy-for-chat prompts, and prContext', async () => {
+  // Template loader caches extracted CSS/JS files cleanly.
+  const panelJs = loadTemplate('pr-panel.js');
+  assert.equal(panelJs, loadTemplate('pr-panel.js'));
+  assert.match(panelJs, /navigator\.clipboard/);
+  assert.doesNotMatch(panelJs, /fetch\(|post\(/);
+
+  // ANSI stripping keeps last non-empty lines and bounds char count.
+  const stripped = stripAnsiAndTail('\u001b[31mERR!\u001b[0m line1\n\nline2\n\u001b[32mline3\u001b[0m', { maxLines: 2, maxChars: 100 });
+  assert.equal(stripped, 'line2\nline3');
+
+  // Compact layout when <= 5 files and 0 failed checks + Snapshot badge + auto-open small diff.
+  const compact = buildPrCandidate({
+    repo: 'acme/app',
+    pr: {
+      number: 5, title: 'Tight bugfix', state: 'open', draft: false,
+      user: { login: 'alice' }, head: { ref: 'fix', sha: 'abc1234' }, base: { ref: 'main' },
+    },
+    files: [{ filename: 'src/a.mjs', additions: 4, deletions: 2, patch: '@@ -1 +1 @@\n-old\n+new' }],
+    checkRuns: [{ id: 10, name: 'unit', status: 'completed', conclusion: 'success' }],
+  }, null, { mode: 'snapshot' });
+  const compactSummary = compact.candidate.upsert.find(c => c.id === 'pr-5-summary');
+  const compactArea = compact.candidate.upsert.find(c => c.id === 'pr-5-area-src');
+  assert.match(compactSummary.html, /data-layout="compact"/);
+  assert.match(compactSummary.html, /pr-mode--snapshot">Snapshot</);
+  assert.match(compactArea.html, /<details class="fdiff" open>/);
+  assert.equal(compact.meta.prContext.layoutMode, 'compact');
+  assert.equal(compact.meta.prContext.mode, 'snapshot');
+
+  // watchPr live mode + best-effort CI job log excerpt + Copy for chat buttons + prContext payload.
+  const commits = [];
+  const runGh = args => {
+    const endpoint = args[2] ?? args[1];
+    if (endpoint === 'repos/acme/app/pulls/91') {
+      return 'HTTP/2.0 200 OK\r\netag: W/"pr"\r\n\r\n' + JSON.stringify({
+        number: 91, title: 'Fix CI failure', state: 'open', draft: false,
+        html_url: 'https://github.com/acme/app/pull/91',
+        user: { login: 'dev' }, head: { ref: 'ci-fix', sha: 'deadbeef1' }, base: { ref: 'main' },
+      });
+    }
+    if (endpoint.includes('/files')) return 'HTTP/2.0 200 OK\r\netag: W/"f"\r\n\r\n[]';
+    if (endpoint.includes('/check-runs')) {
+      return 'HTTP/2.0 200 OK\r\netag: W/"c"\r\n\r\n' + JSON.stringify({
+        check_runs: [
+          { id: 5001, name: 'test-suite', status: 'completed', conclusion: 'failure', details_url: 'https://github.com/acme/app/actions/runs/1/jobs/5001' },
+          { id: 5002, name: 'missing-log', status: 'completed', conclusion: 'failure', details_url: 'https://github.com/acme/app/actions/runs/1/jobs/5002' },
+        ],
+      });
+    }
+    if (endpoint === 'repos/acme/app/actions/jobs/5001/logs') {
+      return '\u001b[31mAssertionError: expected 1 to equal 2\u001b[0m\nat tests/unit.mjs:42:5';
+    }
+    if (endpoint === 'repos/acme/app/actions/jobs/5002/logs') {
+      throw new Error('404 Not Found');
+    }
+    return 'HTTP/2.0 200 OK\r\netag: W/"empty"\r\n\r\n' + JSON.stringify(
+      endpoint.includes('pulls/91/comments')
+        ? [{ id: 1, user: { login: 'rev' }, path: 'src/a.mjs', line: 9, body: 'Please guard null here', created_at: '2026-12-10T10:00:00Z' }]
+        : [],
+    );
+  };
+  await watchPr({
+    target: 'acme/app#91', intervalSec: 20, once: false, maxPolls: 1,
+    baseUrl: 'http://127.0.0.1:9999/api', token: 'tok',
+    api: async (_u, _t, path, body) => { if (path === 'commit') commits.push(body); return { status: 'committed', revision: 1 }; },
+    runGh,
+  });
+  assert.equal(commits.length, 1);
+  const fullSummary = commits[0].upsert.find(c => c.id === 'pr-91-summary');
+  const fullChecks = commits[0].upsert.find(c => c.id === 'pr-91-checks');
+  const fullActivity = commits[0].upsert.find(c => c.id === 'pr-91-activity');
+  assert.match(fullSummary.html, /Live · 20s/);
+  assert.match(fullChecks.html, /<details class="ci-log">/);
+  assert.match(fullChecks.html, /AssertionError: expected 1 to equal 2/);
+  assert.match(fullChecks.html, /data-copy-prompt="/);
+  assert.match(fullChecks.js, /navigator\.clipboard/);
+  assert.match(fullActivity.html, /data-copy-prompt="/);
+  assert.equal(commits[0].prContext.number, 91);
+  assert.equal(commits[0].prContext.failedChecks.length, 2);
+  assert.match(commits[0].prContext.failedChecks[0].logTail, /AssertionError/);
+  assert.equal(commits[0].prContext.openReviewComments.length, 1);
+});
+
+test('usage tracker meters AI runs and async detail without double counting and enforces opt-in budgets', () => {
+  const tracker = createUsageTracker();
+  assert.deepEqual(tracker.snapshot().budget, { maxRuns: null, maxNanoAiu: null, maxEstimatedTokens: null });
+  assert.equal(tracker.checkBudget().allowed, true);
+
+  const run1 = tracker.recordRun({
+    runId: 'run-1',
+    model: 'claude-haiku-4.5',
+    status: 'completed',
+    activeMs: 500,
+    estimatedInputTokens: 900,
+    estimatedOutputTokens: 300,
+  });
+  assert.equal(run1.estimatedTotalTokens, 1200);
+  // Detail update for the same runId updates activeMs/nanoAiu delta and must NOT double-count model runs.
+  assert.equal(tracker.recordRunDetail('run-1', {
+    activeMs: 900,
+    consumedNanoAiu: 450,
+    agents: [{ model: 'claude-haiku-4.5', activeMs: 900, consumedNanoAiu: 450 }],
+  }), true);
+  assert.equal(tracker.recordRunDetail('run-1', {
+    activeMs: 900,
+    consumedNanoAiu: 450,
+    agents: [{ model: 'claude-haiku-4.5', activeMs: 900, consumedNanoAiu: 450 }],
+  }), true);
+
+  const snap = tracker.snapshot();
+  assert.equal(snap.runs, 1);
+  assert.equal(snap.totalActiveMs, 900);
+  assert.equal(snap.totalConsumedNanoAiu, 450);
+  assert.equal(snap.totalEstimatedTokens, 1200);
+  assert.equal(snap.byModel['claude-haiku-4.5'].runs, 1);
+  assert.equal(snap.byModel['claude-haiku-4.5'].consumedNanoAiu, 450);
+
+  // Enforce opt-in maxEstimatedTokens cap and allow clearing via 0/null.
+  tracker.setBudget({ maxEstimatedTokens: 1200 });
+  const gate = tracker.checkBudget();
+  assert.equal(gate.allowed, false);
+  assert.equal(gate.exceeded, 'maxEstimatedTokens');
+  assert.match(formatUsageFooter(run1, tracker.snapshot()), /1\.2k est\. tokens this run .* 1\.2k session total \/ 1\.2k budget/);
+
+  tracker.setBudget({ maxEstimatedTokens: 0 });
+  assert.equal(tracker.checkBudget().allowed, true);
+  assert.throws(() => tracker.setBudget({ maxRuns: -1 }), /positive number/);
+
+  tracker.recordCommit({ panelsWritten: 3, sourceBytes: 2400 });
+  assert.equal(tracker.snapshot().commitCount, 1);
+  assert.equal(tracker.snapshot().panelsWritten, 3);
+  tracker.reset();
+  assert.equal(tracker.snapshot().runs, 0);
+  assert.equal(tracker.snapshot().commitCount, 0);
 });

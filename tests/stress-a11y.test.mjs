@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { setTimeout as wait } from 'node:timers/promises';
+import { openCdpWebSocket } from '../runtime/cdp-ws.mjs';
 import { Coordinator } from '../runtime/coordinator.mjs';
 import { startWorkspaceServer } from '../runtime/server.mjs';
 import { Workspace } from '../runtime/workspace.mjs';
@@ -143,8 +144,7 @@ test('stress & a11y: 30-panel workspace performs cleanly in narrow 360px sidebar
           return (await (await fetch('http://127.0.0.1:' + port + '/json/list')).json()).find(page => page.type === 'page');
         } catch { return false; }
       }, 'Chromium debug target', process.env.CI === 'true' ? 25_000 : 9_000);
-      socket = new WebSocket(target.webSocketDebuggerUrl);
-      await once(socket, 'open');
+      socket = await openCdpWebSocket(target.webSocketDebuggerUrl);
       const pending = new Map();
       let seq = 0;
       socket.addEventListener('message', ({ data }) => {

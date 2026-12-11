@@ -2,7 +2,7 @@
   "name": "contextarium",
   "displayName": "Contextarium Canvas",
   "description": "A living planetarium for your AI sessions: a zoomable spatial canvas beside your AI chat to keep your understanding from scrolling away.",
-  "version": "0.5.51",
+  "version": "0.6.0",
   "publisher": "ericslandry",
   "license": "MIT",
   "icon": "icon.png",
@@ -41,7 +41,8 @@
   "scripts": {
     "stage": "node scripts/stage.mjs",
     "clean": "node scripts/stage.mjs --clean",
-    "package": "node scripts/stage.mjs && npx --yes @vscode/vsce package --no-dependencies"
+    "package": "node scripts/stage.mjs && npx --yes @vscode/vsce package --no-dependencies",
+    "test:integration": "node tests/integration/run.mjs"
   },
   "contributes": {
     "commands": [
@@ -98,6 +99,17 @@
           "type": "boolean",
           "default": true,
           "description": "Queue @contextarium visual authoring in the extension host so Copilot Chat stays unblocked (< 1s) while panels stream onto the canvas in the background. Disable to block chat until composition finishes."
+        },
+        "contextarium.sessionTokenBudget": {
+          "type": "integer",
+          "minimum": 0,
+          "default": 0,
+          "description": "Optional per-session estimated token budget for @contextarium AI authoring and /api/compose (0 = unlimited). Zero-AI commands (/pr, /bridge, /boards, /clear) are never limited."
+        },
+        "contextarium.showUsageInChat": {
+          "type": "boolean",
+          "default": true,
+          "description": "Display estimated token usage totals in Copilot Chat and canvas status updates after AI authoring runs."
         }
       }
     },
@@ -170,61 +182,147 @@
               "description": "Compositions to create or update by stable ID.",
               "items": {
                 "type": "object",
-                "required": ["id"],
+                "required": [
+                  "id"
+                ],
                 "properties": {
-                  "id": { "type": "string", "description": "Stable alphanumeric/hyphen/underscore ID (max 80 chars)." },
-                  "title": { "type": "string", "description": "Human-readable panel title (max 160 chars)." },
-                  "x": { "type": "number", "description": "World X coordinate." },
-                  "y": { "type": "number", "description": "World Y coordinate." },
-                  "width": { "type": "number", "description": "Local panel width (16 to 10000)." },
-                  "height": { "type": "number", "description": "Local panel height (16 to 10000)." },
-                  "scale": { "type": "number", "description": "Scale factor (1 default; 0.15 to 0.4 for nested zoom detail)." },
-                  "opacity": { "type": "number", "description": "Opacity from 0 to 1." },
-                  "z": { "type": "integer", "description": "Integer stacking order (0 default)." },
-                  "parent": { "type": ["string", "null"], "description": "Optional parent composition ID for semantic hierarchy." },
-                  "html": { "type": "string", "description": "Panel HTML/SVG markup." },
-                  "css": { "type": "string", "description": "Plain local CSS rules (do NOT wrap in @scope; the renderer scopes automatically)." },
-                  "js": { "type": "string", "description": "Optional panel script receiving (root, lifecycle)." }
+                  "id": {
+                    "type": "string",
+                    "description": "Stable alphanumeric/hyphen/underscore ID (max 80 chars)."
+                  },
+                  "title": {
+                    "type": "string",
+                    "description": "Human-readable panel title (max 160 chars)."
+                  },
+                  "x": {
+                    "type": "number",
+                    "description": "World X coordinate."
+                  },
+                  "y": {
+                    "type": "number",
+                    "description": "World Y coordinate."
+                  },
+                  "width": {
+                    "type": "number",
+                    "description": "Local panel width (16 to 10000)."
+                  },
+                  "height": {
+                    "type": "number",
+                    "description": "Local panel height (16 to 10000)."
+                  },
+                  "scale": {
+                    "type": "number",
+                    "description": "Scale factor (1 default; 0.15 to 0.4 for nested zoom detail)."
+                  },
+                  "opacity": {
+                    "type": "number",
+                    "description": "Opacity from 0 to 1."
+                  },
+                  "z": {
+                    "type": "integer",
+                    "description": "Integer stacking order (0 default)."
+                  },
+                  "parent": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "Optional parent composition ID for semantic hierarchy."
+                  },
+                  "html": {
+                    "type": "string",
+                    "description": "Panel HTML/SVG markup."
+                  },
+                  "css": {
+                    "type": "string",
+                    "description": "Plain local CSS rules (do NOT wrap in @scope; the renderer scopes automatically)."
+                  },
+                  "js": {
+                    "type": "string",
+                    "description": "Optional panel script receiving (root, lifecycle)."
+                  }
                 }
               }
             },
             "remove": {
               "type": "array",
               "description": "Exact composition IDs to remove.",
-              "items": { "type": "string" }
+              "items": {
+                "type": "string"
+              }
             },
             "removeIfPresent": {
               "type": "array",
               "description": "Composition IDs to remove if present (missing IDs are skipped).",
-              "items": { "type": "string" }
+              "items": {
+                "type": "string"
+              }
             },
             "focusId": {
-              "type": ["string", "null"],
+              "type": [
+                "string",
+                "null"
+              ],
               "description": "Optional composition ID to suggest focusing when auto-focus is enabled."
             },
             "beats": {
-              "type": ["array", "null"],
+              "type": [
+                "array",
+                "null"
+              ],
               "description": "Ordered Story Beats array (null keeps existing beats, [] clears them).",
               "items": {
                 "type": "object",
-                "required": ["caption"],
+                "required": [
+                  "caption"
+                ],
                 "properties": {
-                  "id": { "type": ["string", "null"], "description": "Existing/upserted composition ID, or null for overview." },
-                  "caption": { "type": "string", "description": "Concise one-line beat caption." },
-                  "narration": { "type": ["string", "null"], "description": "Optional spoken narration line." }
+                  "id": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "Existing/upserted composition ID, or null for overview."
+                  },
+                  "caption": {
+                    "type": "string",
+                    "description": "Concise one-line beat caption."
+                  },
+                  "narration": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "Optional spoken narration line."
+                  }
                 }
               }
             },
             "links": {
-              "type": ["array", "null"],
+              "type": [
+                "array",
+                "null"
+              ],
               "description": "Auto-routing curved SVG connectors (null keeps existing links, [] clears them).",
               "items": {
                 "type": "object",
-                "required": ["from", "to"],
+                "required": [
+                  "from",
+                  "to"
+                ],
                 "properties": {
-                  "from": { "type": "string" },
-                  "to": { "type": "string" },
-                  "label": { "type": ["string", "null"] }
+                  "from": {
+                    "type": "string"
+                  },
+                  "to": {
+                    "type": "string"
+                  },
+                  "label": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
                 }
               }
             }
@@ -241,18 +339,33 @@
         "inputSchema": {
           "type": "object",
           "additionalProperties": false,
-          "required": ["action"],
+          "required": [
+            "action"
+          ],
           "properties": {
             "action": {
               "type": "string",
-              "enum": ["focus", "overview", "play", "pause", "step", "clear"]
+              "enum": [
+                "focus",
+                "overview",
+                "play",
+                "pause",
+                "step",
+                "clear"
+              ]
             },
             "targetId": {
-              "type": ["string", "null"],
+              "type": [
+                "string",
+                "null"
+              ],
               "description": "Composition ID or title for focus."
             },
             "beatIndex": {
-              "type": ["integer", "null"],
+              "type": [
+                "integer",
+                "null"
+              ],
               "description": "Zero-based beat index for step or play."
             }
           }
@@ -359,5 +472,8 @@
         ]
       }
     ]
+  },
+  "devDependencies": {
+    "@vscode/test-electron": "^3.1.0"
   }
 }

@@ -8,6 +8,7 @@ import { pathToFileURL } from 'node:url';
 import { once } from 'node:events';
 import { test } from 'node:test';
 import { setTimeout as wait } from 'node:timers/promises';
+import { openCdpWebSocket } from '../runtime/cdp-ws.mjs';
 import { openDemo } from '../runtime/demo.mjs';
 import { startWorkspaceServer } from '../runtime/server.mjs';
 import { Workspace } from '../runtime/workspace.mjs';
@@ -45,8 +46,7 @@ test('browser renders both scenes, publishes without stealing the camera, and cl
           return (await (await fetch('http://127.0.0.1:' + port + '/json/list')).json()).find(page => page.type === 'page');
         } catch { return false; }
       }, 'Chromium debug target', process.env.CI === 'true' ? 25_000 : 9_000);
-      socket = new WebSocket(target.webSocketDebuggerUrl);
-      await once(socket, 'open');
+      socket = await openCdpWebSocket(target.webSocketDebuggerUrl);
       const pending = new Map();
       let sequence = 0;
       socket.addEventListener('message', ({ data }) => {

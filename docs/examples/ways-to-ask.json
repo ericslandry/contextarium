@@ -1,0 +1,119 @@
+{
+  "format": "contextarium-workspace",
+  "version": 1,
+  "compositions": [
+    {
+      "id": "ways-hero",
+      "title": "Ways to Ask Your Agent",
+      "x": 0,
+      "y": 180,
+      "width": 460,
+      "height": 390,
+      "scale": 1,
+      "opacity": 1,
+      "z": 0,
+      "parent": null,
+      "html": "<section class=\"ct-plate wh-plate\" aria-labelledby=\"wh-title\">\n  <header class=\"wh-head\">\n    <span class=\"ct-tag\">Day-One Prompts</span>\n    <h1 id=\"wh-title\" class=\"wh-title\">Ways to Ask Your Agent</h1>\n    <p class=\"wh-lead\">By default, your board updates whenever you prompt your assistant in plain English or with a <code>/cx*</code> slash command.</p>\n  </header>\n  <div class=\"wh-grid\">\n    <button type=\"button\" class=\"ct-btn ct-btn--info\" data-focus=\"pattern-brief\">1 · Guided Tour</button>\n    <button type=\"button\" class=\"ct-btn ct-btn--accent\" data-focus=\"pattern-lab\">2 · Interactive Lab</button>\n    <button type=\"button\" class=\"ct-btn ct-btn--success\" data-focus=\"pattern-compare\">3 · Comparison</button>\n    <button type=\"button\" class=\"ct-btn\" data-focus=\"pattern-iterate\">4 · Iterative Update</button>\n  </div>\n  <footer class=\"wh-foot\">\n    <span class=\"ct-meta\">4 everyday patterns · Press &#9654; for tour</span>\n    <button type=\"button\" class=\"ct-btn ct-btn--accent\" data-focus=\"pattern-brief\">Start tour &#8594;</button>\n  </footer>\n</section>",
+      "css": ".wh-plate { width: 100%; height: 100%; box-sizing: border-box; padding: 22px 24px; display: flex; flex-direction: column; justify-content: space-between; gap: 14px; color: var(--ct-fg, #ece5d6); }\n.wh-head { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }\n.wh-title { margin: 2px 0 0; font-size: 32px; line-height: 1.04; font-weight: 800; letter-spacing: -0.03em; }\n.wh-lead { margin: 2px 0 0; font-size: 13.5px; line-height: 1.45; color: var(--ct-fg-muted, #8d97a8); }\n.wh-lead code { font-family: var(--ct-mono); font-size: 12px; color: var(--ct-accent); }\n.wh-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; }\n.wh-grid .ct-btn { justify-content: flex-start; min-height: 40px; font-size: 12.5px; }\n.wh-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }",
+      "js": ""
+    },
+    {
+      "id": "pattern-brief",
+      "title": "1 · Guided Tour (/cx-brief)",
+      "x": 640,
+      "y": 0,
+      "width": 520,
+      "height": 295,
+      "scale": 1,
+      "opacity": 1,
+      "z": 0,
+      "parent": null,
+      "html": "<section class=\"ct-panel pt-panel\" aria-labelledby=\"pb-title\">\n  <header class=\"pt-head\">\n    <div><span class=\"ct-tag\">Pattern 01 · Walkthrough</span><h2 id=\"pb-title\" class=\"pt-title\">Guided Tour</h2></div>\n    <code class=\"pt-cmd\">/cx-brief</code>\n  </header>\n  <blockquote class=\"pt-prompt\">\"Walk me through how OAuth PKCE works as a 4-stop Story Beat tour.\"</blockquote>\n  <div class=\"pb-preview\">\n    <div class=\"ct-btn-group\" role=\"group\" aria-label=\"Preview tour stops\">\n      <button type=\"button\" class=\"ct-btn\" data-stop=\"0\" aria-pressed=\"true\">Stop 1</button>\n      <button type=\"button\" class=\"ct-btn\" data-stop=\"1\" aria-pressed=\"false\">Stop 2</button>\n      <button type=\"button\" class=\"ct-btn\" data-stop=\"2\" aria-pressed=\"false\">Stop 3</button>\n    </div>\n    <p class=\"pb-caption\" data-stop-out>1. App generates a random code verifier and SHA-256 challenge.</p>\n  </div>\n  <p class=\"pt-note\">Best for multi-step flows, architecture onboarding, and Play-mode explanations.</p>\n</section>",
+      "css": ".pt-panel { width: 100%; height: 100%; box-sizing: border-box; padding: 18px 20px; display: flex; flex-direction: column; justify-content: space-between; gap: 10px; color: var(--ct-fg); }\n.pt-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }\n.pt-title { margin: 4px 0 0; font-size: 20px; font-weight: 700; }\n.pt-cmd { font: 600 11.5px/1 var(--ct-mono); padding: 5px 9px; border-radius: 999px; background: rgba(127, 176, 218, 0.14); border: 1px solid rgba(127, 176, 218, 0.4); color: var(--ct-info); }\n.pt-prompt { margin: 0; padding: 10px 12px; border-radius: 9px; background: rgba(11, 15, 22, 0.85); border-left: 3px solid var(--ct-info); font: 500 12.5px/1.4 var(--ct-mono); color: var(--ct-fg); }\n.pb-preview { padding: 10px 12px; border-radius: 10px; background: rgba(11, 15, 22, 0.58); border: 1px solid rgba(141, 151, 168, 0.18); display: flex; flex-direction: column; gap: 7px; }\n.pb-caption { margin: 0; font-size: 12px; line-height: 1.38; color: var(--ct-info); }\n.pt-note { margin: 0; font-size: 11.5px; color: var(--ct-fg-muted); }",
+      "js": "const stops = [\n  '1. App generates a random code verifier and SHA-256 challenge.',\n  '2. User signs in and receives a short-lived authorization code.',\n  '3. Backend exchanges code + original verifier for access tokens.'\n];\nconst btns = [...root.querySelectorAll('[data-stop]')];\nconst out = root.querySelector('[data-stop-out]');\nconst setStop = idx => {\n  for (const b of btns) b.setAttribute('aria-pressed', String(Number(b.dataset.stop) === idx));\n  out.textContent = stops[idx] ?? stops[0];\n};\nfor (const b of btns) b.addEventListener('click', () => setStop(Number(b.dataset.stop)), { signal: lifecycle.signal });"
+    },
+    {
+      "id": "pattern-lab",
+      "title": "2 · Interactive Lab (/cx-lab)",
+      "x": 1320,
+      "y": 0,
+      "width": 520,
+      "height": 295,
+      "scale": 1,
+      "opacity": 1,
+      "z": 0,
+      "parent": null,
+      "html": "<section class=\"ct-panel pl-panel\" aria-labelledby=\"pl-title\">\n  <header class=\"pl-head\">\n    <div><span class=\"ct-tag\">Pattern 02 · Simulation</span><h2 id=\"pl-title\" class=\"pt-title\">Interactive Lab</h2></div>\n    <code class=\"pt-cmd pl-cmd\">/cx-lab</code>\n  </header>\n  <blockquote class=\"pl-prompt\">\"Build a retry-backoff simulator with sliders for attempts and jitter.\"</blockquote>\n  <div class=\"pl-sim\">\n    <div class=\"pl-controls\">\n      <label class=\"pl-label\">Max retries: <strong data-retries-val>4</strong><input type=\"range\" min=\"2\" max=\"6\" value=\"4\" data-retries></label>\n      <button type=\"button\" class=\"ct-btn ct-btn--accent\" data-jitter aria-pressed=\"true\">Jitter: On</button>\n    </div>\n    <div class=\"pl-bars\" data-bars aria-live=\"polite\"></div>\n  </div>\n  <p class=\"pt-note\">Test inputs and parameters directly on the canvas instead of reading static tables.</p>\n</section>",
+      "css": ".pl-panel { width: 100%; height: 100%; box-sizing: border-box; padding: 18px 20px; display: flex; flex-direction: column; justify-content: space-between; gap: 10px; color: var(--ct-fg); }\n.pl-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }\n.pt-title { margin: 4px 0 0; font-size: 20px; font-weight: 700; }\n.pt-cmd.pl-cmd { font: 600 11.5px/1 var(--ct-mono); padding: 5px 9px; border-radius: 999px; background: rgba(240, 180, 76, 0.14); border: 1px solid rgba(240, 180, 76, 0.45); color: var(--ct-accent); }\n.pl-prompt { margin: 0; padding: 10px 12px; border-radius: 9px; background: rgba(11, 15, 22, 0.85); border-left: 3px solid var(--ct-accent); font: 500 12.5px/1.4 var(--ct-mono); color: var(--ct-fg); }\n.pl-sim { padding: 10px 12px; border-radius: 10px; background: rgba(11, 15, 22, 0.58); border: 1px solid rgba(141, 151, 168, 0.18); display: flex; flex-direction: column; gap: 8px; }\n.pl-controls { display: flex; align-items: center; justify-content: space-between; gap: 10px; }\n.pl-label { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--ct-fg-muted); }\n.pl-label strong { color: var(--ct-fg); font-family: var(--ct-mono); }\n.pl-bars { display: flex; align-items: flex-end; gap: 6px; height: 42px; }\n.pl-bar { flex: 1; border-radius: 5px 5px 2px 2px; background: linear-gradient(180deg, rgba(240, 180, 76, 0.85), rgba(240, 180, 76, 0.3)); display: flex; align-items: flex-start; justify-content: center; padding-top: 2px; font: 600 9.5px/1 var(--ct-mono); color: #0b0f16; }\n.pt-note { margin: 0; font-size: 11.5px; color: var(--ct-fg-muted); }",
+      "js": "const slider = root.querySelector('[data-retries]');\nconst valEl = root.querySelector('[data-retries-val]');\nconst jitterBtn = root.querySelector('[data-jitter]');\nconst barsEl = root.querySelector('[data-bars]');\nlet jitter = true;\nconst render = () => {\n  const count = Number(slider.value);\n  valEl.textContent = String(count);\n  const delays = Array.from({ length: count }, (_, i) => Math.round((2 ** i) * 100 * (jitter ? 0.78 + (i % 3) * 0.14 : 1)));\n  const maxD = Math.max(...delays, 1);\n  barsEl.innerHTML = delays.map(d => `<div class=\"pl-bar\" style=\"height:${Math.max(28, Math.round((d / maxD) * 100))}%\">${d}ms</div>`).join('');\n};\nslider.addEventListener('input', render, { signal: lifecycle.signal });\njitterBtn.addEventListener('click', () => {\n  jitter = !jitter;\n  jitterBtn.setAttribute('aria-pressed', String(jitter));\n  jitterBtn.textContent = jitter ? 'Jitter: On' : 'Jitter: Off';\n  render();\n}, { signal: lifecycle.signal });\nrender();"
+    },
+    {
+      "id": "pattern-compare",
+      "title": "3 · Side-by-Side Comparison (/cx-compare)",
+      "x": 640,
+      "y": 455,
+      "width": 520,
+      "height": 295,
+      "scale": 1,
+      "opacity": 1,
+      "z": 0,
+      "parent": null,
+      "html": "<section class=\"ct-panel pc-panel\" aria-labelledby=\"pc-title\">\n  <header class=\"pc-head\">\n    <div><span class=\"ct-tag\">Pattern 03 · Trade-Offs</span><h2 id=\"pc-title\" class=\"pt-title\">Side-by-Side Comparison</h2></div>\n    <code class=\"pt-cmd pc-cmd\">/cx-compare</code>\n  </header>\n  <blockquote class=\"pc-prompt\">\"Compare SSE vs WebSockets for live dashboard updates.\"</blockquote>\n  <div class=\"pc-box\">\n    <div class=\"ct-btn-group\" role=\"group\" aria-label=\"Comparison criterion\">\n      <button type=\"button\" class=\"ct-btn\" data-crit=\"flow\" aria-pressed=\"true\">Direction</button>\n      <button type=\"button\" class=\"ct-btn\" data-crit=\"reconnect\" aria-pressed=\"false\">Reconnect</button>\n      <button type=\"button\" class=\"ct-btn\" data-crit=\"ops\" aria-pressed=\"false\">Proxies</button>\n    </div>\n    <div class=\"pc-cols\">\n      <div class=\"pc-col\"><strong>SSE</strong><span data-sse>Server -> browser stream over plain HTTP.</span></div>\n      <div class=\"pc-col\"><strong>WebSockets</strong><span data-ws>Full-duplex frames over upgraded TCP.</span></div>\n    </div>\n  </div>\n  <p class=\"pt-note\">Lays out competing options side by side so trade-offs stay easy to weigh.</p>\n</section>",
+      "css": ".pc-panel { width: 100%; height: 100%; box-sizing: border-box; padding: 18px 20px; display: flex; flex-direction: column; justify-content: space-between; gap: 10px; color: var(--ct-fg); }\n.pc-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }\n.pt-title { margin: 4px 0 0; font-size: 20px; font-weight: 700; }\n.pt-cmd.pc-cmd { font: 600 11.5px/1 var(--ct-mono); padding: 5px 9px; border-radius: 999px; background: rgba(92, 203, 138, 0.14); border: 1px solid rgba(92, 203, 138, 0.4); color: var(--ct-success); }\n.pc-prompt { margin: 0; padding: 10px 12px; border-radius: 9px; background: rgba(11, 15, 22, 0.85); border-left: 3px solid var(--ct-success); font: 500 12.5px/1.4 var(--ct-mono); color: var(--ct-fg); }\n.pc-box { padding: 10px 12px; border-radius: 10px; background: rgba(11, 15, 22, 0.58); border: 1px solid rgba(141, 151, 168, 0.18); display: flex; flex-direction: column; gap: 8px; }\n.pc-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }\n.pc-col { padding: 7px 9px; border-radius: 8px; background: rgba(18, 26, 38, 0.85); border: 1px solid rgba(141, 151, 168, 0.18); display: flex; flex-direction: column; gap: 2px; }\n.pc-col strong { font-size: 12px; color: var(--ct-fg); }\n.pc-col span { font-size: 11px; line-height: 1.32; color: var(--ct-fg-muted); }\n.pt-note { margin: 0; font-size: 11.5px; color: var(--ct-fg-muted); }",
+      "js": "const criteria = {\n  flow: ['Server -> browser stream over plain HTTP.', 'Full-duplex frames over upgraded TCP.'],\n  reconnect: ['Built-in EventSource backoff & Last-Event-ID.', 'Manual reconnect loop and heartbeat needed.'],\n  ops: ['Works cleanly with standard HTTP proxies.', 'Requires Upgrade header forwarding.']\n};\nconst btns = [...root.querySelectorAll('[data-crit]')];\nconst sseEl = root.querySelector('[data-sse]');\nconst wsEl = root.querySelector('[data-ws]');\nconst setCrit = key => {\n  const pair = criteria[key] ?? criteria.flow;\n  for (const b of btns) b.setAttribute('aria-pressed', String(b.dataset.crit === key));\n  sseEl.textContent = pair[0];\n  wsEl.textContent = pair[1];\n};\nfor (const b of btns) b.addEventListener('click', () => setCrit(b.dataset.crit), { signal: lifecycle.signal });"
+    },
+    {
+      "id": "pattern-iterate",
+      "title": "4 · Iterative Update (In Place)",
+      "x": 1320,
+      "y": 455,
+      "width": 520,
+      "height": 295,
+      "scale": 1,
+      "opacity": 1,
+      "z": 0,
+      "parent": null,
+      "html": "<section class=\"ct-panel pi-panel\" aria-labelledby=\"pi-title\">\n  <header class=\"pi-head\">\n    <div><span class=\"ct-tag\">Pattern 04 · Follow-Up</span><h2 id=\"pi-title\" class=\"pt-title\">Iterative Update</h2></div>\n    <code class=\"pt-cmd\">Plain English</code>\n  </header>\n  <blockquote class=\"pi-prompt\">\"Add a circuit breaker next to the gateway and keep everything else.\"</blockquote>\n  <div class=\"pi-stage\">\n    <div class=\"ct-btn-group\" role=\"group\" aria-label=\"Before and after follow-up prompt\">\n      <button type=\"button\" class=\"ct-btn\" data-rev=\"before\" aria-pressed=\"true\">Before prompt</button>\n      <button type=\"button\" class=\"ct-btn\" data-rev=\"after\" aria-pressed=\"false\">After follow-up</button>\n    </div>\n    <div class=\"pi-nodes\">\n      <span class=\"pi-node\">Client</span><span class=\"pi-arr\">&#8594;</span>\n      <span class=\"pi-node\">Gateway</span><span class=\"pi-arr\" data-cb hidden>&#8594;</span>\n      <span class=\"pi-node pi-node--new\" data-cb hidden>Breaker</span><span class=\"pi-arr\">&#8594;</span>\n      <span class=\"pi-node\">Store</span>\n    </div>\n  </div>\n  <p class=\"pt-note\">Existing panels keep their place and update in place instead of starting from scratch.</p>\n</section>",
+      "css": ".pi-panel { width: 100%; height: 100%; box-sizing: border-box; padding: 18px 20px; display: flex; flex-direction: column; justify-content: space-between; gap: 10px; color: var(--ct-fg); }\n.pi-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }\n.pt-title { margin: 4px 0 0; font-size: 20px; font-weight: 700; }\n.pt-cmd { font: 600 11.5px/1 var(--ct-mono); padding: 5px 9px; border-radius: 999px; background: rgba(127, 176, 218, 0.14); border: 1px solid rgba(127, 176, 218, 0.4); color: var(--ct-info); }\n.pi-prompt { margin: 0; padding: 10px 12px; border-radius: 9px; background: rgba(11, 15, 22, 0.85); border-left: 3px solid var(--ct-accent); font: 500 12.5px/1.4 var(--ct-mono); color: var(--ct-fg); }\n.pi-stage { padding: 10px 12px; border-radius: 10px; background: rgba(11, 15, 22, 0.58); border: 1px solid rgba(141, 151, 168, 0.18); display: flex; flex-direction: column; gap: 9px; }\n.pi-nodes { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }\n.pi-node { padding: 5px 10px; border-radius: 7px; background: rgba(18, 26, 38, 0.92); border: 1px solid rgba(127, 176, 218, 0.4); font: 600 11.5px/1 var(--ct-mono); }\n.pi-node--new { border-color: var(--ct-accent); color: var(--ct-accent); background: rgba(240, 180, 76, 0.12); }\n.pi-arr { color: var(--ct-fg-muted); font-family: var(--ct-mono); }\n.pt-note { margin: 0; font-size: 11.5px; color: var(--ct-fg-muted); }",
+      "js": "const btns = [...root.querySelectorAll('[data-rev]')];\nconst cbEls = [...root.querySelectorAll('[data-cb]')];\nconst setRev = mode => {\n  const show = mode === 'after';\n  for (const b of btns) b.setAttribute('aria-pressed', String(b.dataset.rev === mode));\n  for (const el of cbEls) el.hidden = !show;\n};\nfor (const b of btns) b.addEventListener('click', () => setRev(b.dataset.rev), { signal: lifecycle.signal });"
+    }
+  ],
+  "links": [
+    { "from": "ways-hero", "to": "pattern-brief", "label": "Guided tour" },
+    { "from": "ways-hero", "to": "pattern-lab", "label": "Live simulation" },
+    { "from": "ways-hero", "to": "pattern-compare", "label": "Trade-offs" },
+    { "from": "ways-hero", "to": "pattern-iterate", "label": "Update in place" }
+  ],
+  "beats": [
+    {
+      "id": null,
+      "caption": "Four everyday ways to ask your assistant for a board.",
+      "narration": "Contextarium updates when you ask. Here are four everyday prompt patterns you can use in plain English or with slash commands."
+    },
+    {
+      "id": "ways-hero",
+      "caption": "Start with a plain-English request or /cx* command whenever you want a visual.",
+      "narration": "By default, your assistant never edits the board unprompted. Pick the pattern that matches what you are trying to understand."
+    },
+    {
+      "id": "pattern-brief",
+      "caption": "Ask for a Guided Tour (/cx-brief) when you want a multi-stop Story Beat walkthrough.",
+      "narration": "Use Guided Tour when you want a sequence of connected stops you can step through with Play mode, like explaining OAuth PKCE."
+    },
+    {
+      "id": "pattern-lab",
+      "caption": "Ask for an Interactive Lab (/cx-lab) to test sliders, formulas, and live outputs.",
+      "narration": "Use Interactive Lab when static tables fall short. Your assistant builds real controls right on the panel so you can test parameters live."
+    },
+    {
+      "id": "pattern-compare",
+      "caption": "Ask for a Comparison (/cx-compare) to weigh trade-offs side by side.",
+      "narration": "Use Side-by-Side Comparison to contrast competing options like server-sent events versus WebSockets with clickable trade-off links."
+    },
+    {
+      "id": "pattern-iterate",
+      "caption": "Follow up in plain English to update existing panels in place without losing layout.",
+      "narration": "And when your design evolves, ask for a targeted follow-up update. Existing panels stay anchored and update cleanly in place."
+    }
+  ]
+}

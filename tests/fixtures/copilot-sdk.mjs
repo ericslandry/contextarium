@@ -49,7 +49,7 @@ export async function joinSession({ canvases, workflows }) {
         fixture.runs.set(runId, job);
         return { runId, attempt: 1, status: 'running' };
       },
-      async waitForRun(runId, { signal } = {}) {
+      async waitForRun(runId, { signal = undefined } = {}) {
         const { run, plan } = fixture.runs.get(runId);
         if (plan.waitError) throw plan.waitError;
         if (!signal || plan.ignoreCancellation) return run;

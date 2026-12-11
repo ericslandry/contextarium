@@ -235,8 +235,13 @@ export function summarizeTranscriptEntries(entries, {
 
 export async function readAntigravityTranscript(conversationId, {
   brainDir = defaultAntigravityBrainDir(),
-  ...options
+  parentId = null,
+  role = 'agent',
+  requestedModel = null,
+  startStepIndex = 0,
+  endStepIndex = Infinity,
 } = {}) {
+  const options = { parentId, role, requestedModel, startStepIndex, endStepIndex };
   const path = transcriptPathFor(conversationId, brainDir);
   if (!existsSync(path)) {
     return {

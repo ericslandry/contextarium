@@ -2,7 +2,6 @@
 name: cx
 description: Plain-English shorthand to drive the Contextarium spatial canvas over MCP (visualize, tidy, clear, steer camera, or manage named boards).
 ---
-
 # Drive Contextarium (`/cx`)
 
 Drive the user's open Contextarium spatial canvas using the `contextarium` MCP server tools (`inspect_workspace`, `commit_workspace`, `control_canvas`, `capture_canvas`, `manage_boards`, `sync_pr`):

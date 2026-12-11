@@ -1,0 +1,119 @@
+{
+  "format": "contextarium-workspace",
+  "version": 1,
+  "compositions": [
+    {
+      "id": "zero-ai-hero",
+      "title": "Live Boards with Zero AI",
+      "x": 0,
+      "y": 110,
+      "width": 460,
+      "height": 380,
+      "scale": 1,
+      "opacity": 1,
+      "z": 0,
+      "parent": null,
+      "html": "<section class=\"ct-plate za-plate\" aria-labelledby=\"za-title\">\n  <header class=\"za-head\">\n    <span class=\"ct-tag\">0 AI Tokens · 100% Deterministic</span>\n    <h1 id=\"za-title\" class=\"za-title\">Live Boards with Zero AI</h1>\n    <p class=\"za-lead\">Contextarium is not only for AI chat. Stream live GitHub PRs, local <code>git diff</code> maps, CLI tool output, and saved boards directly to your canvas with zero LLM calls.</p>\n  </header>\n  <div class=\"za-stats\">\n    <div class=\"za-stat\"><strong>0 tokens</strong><span>No model calls at runtime</span></div>\n    <div class=\"za-stat\"><strong>304 ETag</strong><span>Fast conditional polling</span></div>\n    <div class=\"za-stat\"><strong>Auto-reconnect</strong><span>Survives IDE restarts</span></div>\n  </div>\n  <footer class=\"za-foot\">\n    <button type=\"button\" class=\"ct-btn ct-btn--accent\" data-focus=\"live-pr\">Live GitHub PR &#8594;</button>\n    <button type=\"button\" class=\"ct-btn ct-btn--info\" data-focus=\"cli-watchers\">CLI Watchers</button>\n  </footer>\n</section>",
+      "css": ".za-plate { width: 100%; height: 100%; box-sizing: border-box; padding: 22px 24px; display: flex; flex-direction: column; justify-content: space-between; gap: 14px; color: var(--ct-fg); }\n.za-head { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }\n.za-title { margin: 2px 0 0; font-size: 32px; line-height: 1.04; font-weight: 800; letter-spacing: -0.03em; }\n.za-lead { margin: 2px 0 0; font-size: 13.5px; line-height: 1.45; color: var(--ct-fg-muted); }\n.za-lead code { font-family: var(--ct-mono); font-size: 12px; color: var(--ct-accent); }\n.za-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }\n.za-stat { padding: 10px; border-radius: 10px; background: rgba(18, 26, 38, 0.82); border: 1px solid rgba(141, 151, 168, 0.2); display: flex; flex-direction: column; gap: 3px; }\n.za-stat strong { font: 700 13px/1.1 var(--ct-mono); color: var(--ct-success); }\n.za-stat span { font-size: 11px; line-height: 1.3; color: var(--ct-fg-muted); }\n.za-foot { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }",
+      "js": ""
+    },
+    {
+      "id": "live-pr",
+      "title": "Live GitHub PR Board",
+      "x": 670,
+      "y": 0,
+      "width": 540,
+      "height": 300,
+      "scale": 1,
+      "opacity": 1,
+      "z": 0,
+      "parent": null,
+      "html": "<section class=\"ct-panel pr-demo\" aria-labelledby=\"pr-title\">\n  <header class=\"pr-head\">\n    <div><span class=\"ct-tag\">gh CLI · ETag 304</span><h2 id=\"pr-title\" class=\"pr-title\">Live Pull Request Watching</h2></div>\n    <span class=\"pr-live\"><span class=\"ct-dot ct-pulse\"></span>Live · 15s</span>\n  </header>\n  <div class=\"pr-cards\">\n    <div class=\"pr-item pr-item--fail\"><strong>✕ CI Failures First</strong><span>Surfaces failing checks and truncated failure logs right at the top.</span></div>\n    <div class=\"pr-item\"><strong>Changed File Areas</strong><span>Groups modified files with expandable inline diff previews.</span></div>\n    <div class=\"pr-item\"><strong>Review Threads</strong><span>Streams inline code comments and general PR reviews in real time.</span></div>\n  </div>\n  <footer class=\"pr-cmds\">\n    <code>/cx-pr</code><code>@contextarium /pr</code><code>npx -y contextarium pr</code>\n  </footer>\n</section>",
+      "css": ".pr-demo { width: 100%; height: 100%; box-sizing: border-box; padding: 18px 20px; display: flex; flex-direction: column; justify-content: space-between; gap: 10px; color: var(--ct-fg); }\n.pr-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }\n.pr-title { margin: 4px 0 0; font-size: 20px; font-weight: 700; }\n.pr-live { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; background: rgba(92, 203, 138, 0.12); border: 1px solid rgba(92, 203, 138, 0.4); font: 600 11px/1 var(--ct-mono); color: var(--ct-success); }\n.pr-cards { display: grid; gap: 7px; }\n.pr-item { padding: 9px 11px; border-radius: 9px; background: rgba(11, 15, 22, 0.72); border: 1px solid rgba(141, 151, 168, 0.2); display: flex; flex-direction: column; gap: 2px; }\n.pr-item--fail { border-color: rgba(229, 142, 115, 0.45); } .pr-item--fail strong { color: var(--ct-warn); }\n.pr-item strong { font-size: 12.5px; } .pr-item span { font-size: 11.5px; color: var(--ct-fg-muted); }\n.pr-cmds { display: flex; flex-wrap: wrap; gap: 6px; }\n.pr-cmds code { font: 500 11px/1.2 var(--ct-mono); padding: 3px 8px; border-radius: 6px; background: rgba(11, 15, 22, 0.9); border: 1px solid rgba(141, 151, 168, 0.24); color: var(--ct-info); }",
+      "js": ""
+    },
+    {
+      "id": "cli-watchers",
+      "title": "Local git diff & CLI Watchers",
+      "x": 1350,
+      "y": 0,
+      "width": 540,
+      "height": 300,
+      "scale": 1,
+      "opacity": 1,
+      "z": 0,
+      "parent": null,
+      "html": "<section class=\"ct-panel cw-panel\" aria-labelledby=\"cw-title\">\n  <header class=\"cw-head\">\n    <div><span class=\"ct-tag\">Built-in Deterministic Renderers</span><h2 id=\"cw-title\" class=\"cw-title\">Scripts, Diffs &amp; Watchers</h2></div>\n    <button type=\"button\" class=\"ct-btn ct-btn--ghost\" data-focus=\"bridge-manifest\">Manifest &#8600;</button>\n  </header>\n  <div class=\"ct-btn-group\" role=\"group\" aria-label=\"Built-in zero-AI renderer\">\n    <button type=\"button\" class=\"ct-btn\" data-ren=\"diff\" aria-pressed=\"true\">git diff</button>\n    <button type=\"button\" class=\"ct-btn\" data-ren=\"graph\" aria-pressed=\"false\">Graph</button>\n    <button type=\"button\" class=\"ct-btn\" data-ren=\"table\" aria-pressed=\"false\">Table</button>\n    <button type=\"button\" class=\"ct-btn\" data-ren=\"timeline\" aria-pressed=\"false\">Timeline</button>\n  </div>\n  <div class=\"cw-box\" aria-live=\"polite\">\n    <code class=\"cw-cmd\" data-cmd>npx -y contextarium diff main</code>\n    <p class=\"cw-desc\" data-desc>Maps uncommitted or branch changes grouped by directory with +/- churn bars and zero AI calls.</p>\n  </div>\n  <p class=\"cw-note\">Turn on the loopback bridge in your IDE so CLI scripts stream straight into your open tab.</p>\n</section>",
+      "css": ".cw-panel { width: 100%; height: 100%; box-sizing: border-box; padding: 18px 20px; display: flex; flex-direction: column; justify-content: space-between; gap: 10px; color: var(--ct-fg); }\n.cw-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }\n.cw-title { margin: 4px 0 0; font-size: 20px; font-weight: 700; }\n.cw-box { padding: 12px 14px; border-radius: 10px; background: rgba(11, 15, 22, 0.82); border: 1px solid rgba(127, 176, 218, 0.25); display: flex; flex-direction: column; gap: 6px; }\n.cw-cmd { font: 600 12px/1.3 var(--ct-mono); color: var(--ct-accent); }\n.cw-desc { margin: 0; font-size: 12px; line-height: 1.42; color: var(--ct-fg); }\n.cw-note { margin: 0; font-size: 11.5px; color: var(--ct-fg-muted); }",
+      "js": "const modes = {\n  diff: ['npx -y contextarium diff main', 'Maps uncommitted or branch changes grouped by directory with +/- churn bars and zero AI calls.'],\n  graph: ['npx -y contextarium graph data.json', 'Renders typed entities, ontology icons, linked brushing, and persistent item diff cues.'],\n  table: ['\"renderer\": \"table\" in .bridge.json', 'Formats structured rows from any local CLI command with live change badges.'],\n  timeline: ['\"renderer\": \"timeline\" in .bridge.json', 'Plots chronological builds, deploys, or trace events as a scannable feed.']\n};\nconst btns = [...root.querySelectorAll('[data-ren]')];\nconst cmdEl = root.querySelector('[data-cmd]');\nconst descEl = root.querySelector('[data-desc]');\nconst setMode = k => {\n  const m = modes[k] ?? modes.diff;\n  for (const b of btns) b.setAttribute('aria-pressed', String(b.dataset.ren === k));\n  cmdEl.textContent = m[0];\n  descEl.textContent = m[1];\n};\nfor (const b of btns) b.addEventListener('click', () => setMode(b.dataset.ren), { signal: lifecycle.signal });"
+    },
+    {
+      "id": "bridge-manifest",
+      "title": "Persistent .bridge.json Manifest (Zoom In)",
+      "x": 1410,
+      "y": 420,
+      "width": 480,
+      "height": 290,
+      "scale": 0.34,
+      "opacity": 1,
+      "z": 1,
+      "parent": "cli-watchers",
+      "html": "<section class=\"ct-lod-stack bm-root\" aria-label=\"Bridge manifest example\">\n  <div class=\"ct-lod-far bm-far\" data-focus=\"bridge-manifest\" role=\"button\" tabindex=\"0\">\n    <span class=\"ct-tag\">Zoom In · .bridge.json</span>\n    <strong class=\"bm-far-title\">Auto-Reconnect Watcher</strong>\n    <span class=\"ct-meta\">Click or scroll closer &#8600;</span>\n  </div>\n  <div class=\"ct-panel ct-lod-detail bm-detail\">\n    <header class=\"bm-head\">\n      <div><span class=\"ct-tag\">~/.contextarium/bridges/</span><h3 class=\"bm-title\">Sample .bridge.json</h3></div>\n      <button type=\"button\" class=\"ct-btn ct-btn--ghost\" data-focus=\"cli-watchers\">&#8592; Watchers</button>\n    </header>\n    <pre class=\"bm-pre\">{\n  \"format\": \"contextarium-bridge\", \"version\": 1,\n  \"name\": \"service-health\",\n  \"command\": [\"my-cli\", \"status\", \"--json\"],\n  \"renderer\": \"graph\", \"interval\": 15\n}</pre>\n    <p class=\"bm-note\">Personal manifests under <code>~/.contextarium/bridges/</code> run cleanly and reconnect across IDE restarts.</p>\n  </div>\n</section>",
+      "css": ".bm-root { width: 100%; height: 100%; }\n.bm-far { height: 100%; padding: 22px; border-radius: 16px; background: rgba(18, 26, 38, 0.92); border: 2px dashed var(--ct-info); display: flex; flex-direction: column; justify-content: center; align-items: flex-start; gap: 8px; cursor: pointer; }\n.bm-far-title { font-family: var(--ct-display); font-size: 28px; font-weight: 800; }\n.bm-detail { height: 100%; box-sizing: border-box; padding: 16px 18px; display: flex; flex-direction: column; justify-content: space-between; gap: 8px; }\n.bm-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }\n.bm-title { margin: 4px 0 0; font-size: 17px; font-weight: 700; }\n.bm-pre { margin: 0; padding: 10px 12px; border-radius: 9px; background: rgba(11, 15, 22, 0.9); border: 1px solid rgba(141, 151, 168, 0.22); font: 400 11.5px/1.4 var(--ct-mono); color: var(--ct-accent); overflow: hidden; }\n.bm-note { margin: 0; font-size: 11.5px; color: var(--ct-fg-muted); }",
+      "js": ""
+    },
+    {
+      "id": "portable-boards",
+      "title": "Named Boards & Offline HTML Export",
+      "x": 640,
+      "y": 440,
+      "width": 540,
+      "height": 270,
+      "scale": 1,
+      "opacity": 1,
+      "z": 0,
+      "parent": null,
+      "html": "<section class=\"ct-plate pb-plate\" aria-labelledby=\"pb2-title\">\n  <header class=\"pb2-head\">\n    <span class=\"ct-tag\">Zero-AI Storage &amp; Sharing</span>\n    <h2 id=\"pb2-title\" class=\"pb2-title\">Save, Switch &amp; Export</h2>\n  </header>\n  <div class=\"pb2-grid\">\n    <div class=\"pb2-card\">\n      <strong>Named Board Snapshots</strong>\n      <span>Save and switch boards across projects and editors under <code>~/.contextarium/boards/</code> using <code>/cx-boards</code> or Command Palette.</span>\n    </div>\n    <div class=\"pb2-card\">\n      <strong>Playable HTML Export</strong>\n      <span>Pack any board with fonts and Story Beats into one offline HTML file via <code>&#8943; &#8594; Export playable HTML</code> or <code>export-html</code>.</span>\n    </div>\n  </div>\n</section>",
+      "css": ".pb-plate { width: 100%; height: 100%; box-sizing: border-box; padding: 18px 22px; display: flex; flex-direction: column; justify-content: space-between; gap: 10px; color: var(--ct-fg); }\n.pb2-title { margin: 4px 0 0; font-size: 20px; font-weight: 700; }\n.pb2-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }\n.pb2-card { padding: 12px; border-radius: 10px; background: rgba(18, 26, 38, 0.8); border: 1px solid rgba(141, 151, 168, 0.2); display: flex; flex-direction: column; gap: 5px; }\n.pb2-card strong { font-size: 13px; color: var(--ct-fg); }\n.pb2-card span { font-size: 11.5px; line-height: 1.4; color: var(--ct-fg-muted); }\n.pb2-card code { font: 500 11px var(--ct-mono); color: var(--ct-info); }",
+      "js": ""
+    }
+  ],
+  "links": [
+    { "from": "zero-ai-hero", "to": "live-pr", "label": "GitHub PRs" },
+    { "from": "zero-ai-hero", "to": "cli-watchers", "label": "CLI & diffs" },
+    { "from": "cli-watchers", "to": "bridge-manifest", "label": "Bridge config" },
+    { "from": "zero-ai-hero", "to": "portable-boards", "label": "Boards & HTML" }
+  ],
+  "beats": [
+    {
+      "id": null,
+      "caption": "Live Contextarium boards work without AI tokens too: PRs, git diffs, CLI watchers, and saved boards.",
+      "narration": "Contextarium also powers deterministic live boards that run with zero AI tokens."
+    },
+    {
+      "id": "zero-ai-hero",
+      "caption": "Deterministic workflows use your existing tools and conditional polling without calling an LLM.",
+      "narration": "These workflows pull directly from GitHub, git, or your own scripts, using conditional polling and automatic reconnect."
+    },
+    {
+      "id": "live-pr",
+      "caption": "Watch any GitHub pull request live: failing checks surface first alongside diffs and comments.",
+      "narration": "Run slash c x p r or contextarium p r to watch a pull request live, with failing CI checks, diff previews, and review comments."
+    },
+    {
+      "id": "cli-watchers",
+      "caption": "Stream git diff or structured JSON from any CLI tool into graph, table, or timeline panels.",
+      "narration": "Map local git diffs or stream JSON from any script into Contextarium's built-in graph, table, or timeline renderers."
+    },
+    {
+      "id": "bridge-manifest",
+      "caption": "Zoom into a .bridge.json manifest to see how recurring CLI watchers reconnect across restarts.",
+      "narration": "Zoom closer to inspect a compact bridge manifest that keeps recurring watchers connected across editor restarts."
+    },
+    {
+      "id": "portable-boards",
+      "caption": "Save named boards under ~/.contextarium/boards/ or export single-file offline HTML anytime.",
+      "narration": "And whenever you want to switch context or share your work, save a named board locally or export a single offline HTML file."
+    }
+  ]
+}

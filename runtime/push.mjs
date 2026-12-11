@@ -5,8 +5,33 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
-import { listBridgeManifests, readActiveBridge, runBridge, saveBridgeManifest } from './bridges.mjs';
+import { listActiveBridges, listBridgeManifests, readActiveBridge, runBridge, saveBridgeManifest } from './bridges.mjs';
 import { buildGraphCandidate } from './graph-renderer.mjs';
+import { loadTemplate } from './templates/load.mjs';
+
+const ANSI_CSI = new RegExp(String.fromCharCode(27) + '\\[[0-9;?]*[ -/]*[@-~]', 'g');
+const ANSI_OSC = new RegExp(String.fromCharCode(27) + '\\][^' + String.fromCharCode(7, 27) + ']*(?:' + String.fromCharCode(7) + '|' + String.fromCharCode(27) + '\\\\)', 'g');
+
+export function stripAnsiAndTail(rawText, { maxLines = 12, maxChars = 800 } = {}) {
+  if (typeof rawText !== 'string' || !rawText.trim()) return '';
+  const clean = rawText.replace(ANSI_CSI, '').replace(ANSI_OSC, '');
+  const lines = clean
+    .split(/\r?\n/)
+    .map(line => line.replace(/\s+$/, ''))
+    .filter(line => line.length > 0);
+  if (!lines.length) return '';
+  let tail = lines.slice(-maxLines).join('\n');
+  if (tail.length > maxChars) tail = '…' + tail.slice(-(maxChars - 1));
+  return tail;
+}
+
+function extractCheckRunJobId(check) {
+  if (typeof check?.id === 'number' && Number.isSafeInteger(check.id) && check.id > 0) return check.id;
+  if (typeof check?.id === 'string' && /^\d+$/.test(check.id)) return Number(check.id);
+  const url = String(check?.details_url ?? check?.html_url ?? '');
+  const match = url.match(/\/jobs?\/(\d+)/);
+  return match ? Number(match[1]) : null;
+}
 
 const escapeHtml = text => String(text).replace(/[&<>"']/g, ch => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
@@ -34,6 +59,7 @@ function parseFlags(args) {
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
     if (arg === '--once') flags.once = true;
+    else if (arg === '--all') flags.all = true;
     else if (arg === '--allow-repo-bridge') flags.allowRepoBridge = true;
     else if (arg.startsWith('--') && i + 1 < args.length) flags[arg.slice(2)] = args[++i];
     else rest.push(arg);
@@ -223,7 +249,7 @@ export function parsePrCommandInput(input = '', { allowOnce = true, allowInterva
   return { target, repoFlag, once, intervalSec, argv };
 }
 
-export function resolvePrTarget({ target, repoFlag = null, cwd = process.cwd(), runGh = defaultRunGh } = {}) {
+export function resolvePrTarget({ target = null, repoFlag = null, cwd = process.cwd(), runGh = defaultRunGh } = {}) {
   if (typeof target === 'string' && target.trim()) {
     const parsed = parsePrTarget(target, repoFlag);
     const repo = parsed.repo ?? validateRepo(runGh(['repo', 'view', '--json', 'nameWithOwner', '-q', '.nameWithOwner'], cwd).trim());
@@ -250,7 +276,7 @@ function slugId(prefix, value) {
   return (prefix + (clean || 'root')).slice(0, 72);
 }
 
-export function buildPrCandidate({ repo, pr, files = [], checkRuns = [], reviews = [], comments = [], reviewComments = [] }, previous = null) {
+export function buildPrCandidate({ repo, pr, files = [], checkRuns = [], reviews = [], comments = [], reviewComments = [], failedLogs = {} }, previous = null, options = {}) {
   const num = pr.number;
   const prefix = 'pr-' + num + '-';
   const stateLabel = pr.merged_at ? 'MERGED' : pr.draft ? 'DRAFT' : String(pr.state || 'open').toUpperCase();
@@ -261,11 +287,15 @@ export function buildPrCandidate({ repo, pr, files = [], checkRuns = [], reviews
   const totalAdded = pr.additions ?? files.reduce((s, f) => s + (f.additions || 0), 0);
   const totalDeleted = pr.deletions ?? files.reduce((s, f) => s + (f.deletions || 0), 0);
   const prUrl = safeUrl(pr.html_url) ?? (repo ? `https://github.com/${repo}/pull/${num}` : null);
+  const mode = options?.mode === 'snapshot' ? 'snapshot' : 'live';
+  const intervalSec = Math.max(5, Number(options?.intervalSec ?? 15) || 15);
 
   const passedChecks = checkRuns.filter(c => c.status === 'completed' && ['success', 'neutral', 'skipped'].includes(c.conclusion));
   const failedChecks = checkRuns.filter(c => c.status === 'completed' && !['success', 'neutral', 'skipped'].includes(c.conclusion));
   const runningChecks = checkRuns.filter(c => c.status !== 'completed');
   const totalActivity = reviews.length + Math.max(comments.length, pr.comments ?? 0) + Math.max(reviewComments.length, pr.review_comments ?? 0);
+  const layoutMode = files.length <= 5 && failedChecks.length === 0 ? 'compact' : 'full';
+  const compactLayout = layoutMode === 'compact';
 
   const changeReasons = [];
   if (previous) {
@@ -278,6 +308,9 @@ export function buildPrCandidate({ repo, pr, files = [], checkRuns = [], reviews
   }
 
   const stateTone = pr.merged_at ? 'merged' : pr.draft ? 'draft' : stateLabel === 'CLOSED' ? 'closed' : 'open';
+  const modeBadgeHtml = mode === 'snapshot'
+    ? '<span class="pr-mode pr-mode--snapshot">Snapshot</span>'
+    : `<span class="pr-mode pr-mode--live">Live · ${intervalSec}s</span>`;
   const ghLinkPill = prUrl
     ? `<a class="ct-btn ct-btn--info gh-link" href="${escapeHtml(prUrl)}" target="_blank" rel="noopener noreferrer">Open on GitHub ↗</a>`
     : '';
@@ -289,13 +322,15 @@ export function buildPrCandidate({ repo, pr, files = [], checkRuns = [], reviews
       `${ghLinkPill}</div>`
     : '<p class="meta">No CI checks reported yet.</p>';
 
-  const summaryHeight = 300;
+  const summaryHeight = compactLayout ? 276 : 300;
+  const summaryWidth = compactLayout ? 780 : 820;
+  const rightColX = compactLayout ? 860 : 1000;
   const summary = {
     id: prefix + 'summary',
     title: `PR #${num}: ${pr.title ?? 'Pull request'}`.slice(0, 155),
-    x: 0, y: 0, width: 820, height: summaryHeight, scale: 1, opacity: 1, z: 0, parent: null,
-    html: `<section class="ct-plate pr-head">` +
-      `<div class="pr-top-row"><span class="ct-tag">${escapeHtml(repo ?? 'GITHUB PR')} · #${num}</span><span class="pr-state pr-state--${stateTone}">${escapeHtml(stateLabel)}</span></div>` +
+    x: 0, y: 0, width: summaryWidth, height: summaryHeight, scale: 1, opacity: 1, z: 0, parent: null,
+    html: `<section class="ct-plate pr-head" data-layout="${layoutMode}">` +
+      `<div class="pr-top-row"><span class="ct-tag">${escapeHtml(repo ?? 'GITHUB PR')} · #${num}</span><div class="pr-badges">${modeBadgeHtml}<span class="pr-state pr-state--${stateTone}">${escapeHtml(stateLabel)}</span></div></div>` +
       `<h1>${escapeHtml(pr.title ?? 'Pull request #' + num)}</h1>` +
       `<div class="pr-meta-row">` +
         `<span class="pr-author">@${escapeHtml(author)}</span>` +
@@ -304,27 +339,12 @@ export function buildPrCandidate({ repo, pr, files = [], checkRuns = [], reviews
         `<span class="pr-churn"><span class="add">+${totalAdded}</span> / <span class="del">-${totalDeleted}</span> · ${files.length} file${files.length === 1 ? '' : 's'}</span>` +
       `</div>` +
       `${checkSummaryHtml}</section>`,
-    css: '.pr-head { padding: 24px 28px; display: flex; flex-direction: column; justify-content: space-between; gap: 12px; box-sizing: border-box; width: 100%; height: 100%; } ' +
-      '.pr-top-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; } ' +
-      '.pr-state { font: 700 11px/1 var(--ct-mono); letter-spacing: .1em; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--ct-border); background: rgba(18, 26, 38, 0.85); color: var(--ct-fg-muted); } ' +
-      '.pr-state--open { color: var(--ct-success); border-color: rgba(92, 203, 138, 0.48); background: rgba(92, 203, 138, 0.14); } ' +
-      '.pr-state--draft { color: var(--ct-info); border-color: rgba(127, 176, 218, 0.45); background: rgba(127, 176, 218, 0.14); } ' +
-      '.pr-state--merged { color: #c4a7ff; border-color: rgba(196, 167, 255, 0.45); background: rgba(196, 167, 255, 0.14); } ' +
-      '.pr-state--closed { color: var(--ct-warn); border-color: rgba(229, 142, 115, 0.45); background: rgba(229, 142, 115, 0.14); } ' +
-      '.pr-head h1 { font-size: 36px; margin: 0; letter-spacing: -.03em; line-height: 1.08; color: var(--ct-fg); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; } ' +
-      '.pr-meta-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; font-size: 13.5px; color: var(--ct-fg-muted); } ' +
-      '.pr-author { font-weight: 700; color: var(--ct-fg); } ' +
-      '.pr-branch, .pr-sha { font: 500 12px/1.2 var(--ct-mono); padding: 3px 8px; border-radius: 6px; background: rgba(18, 26, 38, 0.9); border: 1px solid rgba(141, 151, 168, 0.24); color: var(--ct-fg); } ' +
-      '.pr-sha { color: var(--ct-accent); } ' +
-      '.pr-churn { font: 500 12.5px/1.2 var(--ct-mono); color: var(--ct-fg-muted); } ' +
-      '.add { color: var(--ct-success); font-weight: 600; } .del { color: var(--ct-warn); font-weight: 600; } ' +
-      '.pills { display: flex; flex-wrap: wrap; gap: 8px; padding-top: 10px; border-top: 1px solid rgba(141, 151, 168, 0.18); align-items: center; } ' +
-      '.pills .ct-btn { min-height: 30px; padding: 5px 12px; font: 600 12px/1.2 var(--ct-mono); text-decoration: none; } ' +
-      '.meta { margin: 6px 0 0; font: 400 13px var(--ct-mono); color: var(--ct-fg-muted); }',
+    css: loadTemplate('pr-summary.css'),
     js: '',
   };
 
   const orderedChecks = [...failedChecks, ...runningChecks, ...passedChecks];
+  let anyFailedLogs = false;
   const checkRows = orderedChecks.slice(0, 8).map(c => {
     const failed = c.status === 'completed' && !['success', 'neutral', 'skipped'].includes(c.conclusion);
     const ok = c.status === 'completed' && !failed;
@@ -335,7 +355,22 @@ export function buildPrCandidate({ repo, pr, files = [], checkRuns = [], reviews
     const nameHtml = checkUrl
       ? `<a class="cname" href="${escapeHtml(checkUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(c.name)} ↗</a>`
       : `<span class="cname">${escapeHtml(c.name)}</span>`;
-    return `<li class="${cls}"><span class="mark${cls === 'run' ? ' ct-pulse' : ''}">${mark}</span>${nameHtml}<span class="cstate">${escapeHtml(statusText)}</span></li>`;
+    const logExcerpt = failed
+      ? (failedLogs?.[String(c.id ?? '')] ?? failedLogs?.[String(c.name ?? '')] ?? '')
+      : '';
+    if (logExcerpt) anyFailedLogs = true;
+    const copyPrompt = failed
+      ? (logExcerpt
+          ? `PR #${num} (${repo ?? 'PR'}) failing check "${c.name}" (${statusText}):\n${logExcerpt}\nExplain the failure and suggest a fix.`
+          : `PR #${num} (${repo ?? 'PR'}) failing check "${c.name}" (${statusText})${checkUrl ? ` (${checkUrl})` : ''}. Explain the failure and suggest a fix.`)
+      : '';
+    const copyBtn = failed
+      ? `<button type="button" class="copy-btn" data-copy-prompt="${escapeHtml(copyPrompt)}" aria-label="Copy ${escapeHtml(c.name)} failure prompt for chat">Copy for chat</button>`
+      : '<span></span>';
+    const logHtml = logExcerpt
+      ? `<details class="ci-log"><summary>Failed CI log tail</summary><pre data-native-scroll>${escapeHtml(logExcerpt)}</pre></details>`
+      : '';
+    return `<li class="${cls}"><div class="ci-row"><span class="mark${cls === 'run' ? ' ct-pulse' : ''}">${mark}</span>${nameHtml}<span class="cstate">${escapeHtml(statusText)}</span>${copyBtn}</div>${logHtml}</li>`;
   }).join('') || '<li class="empty">No check runs reported yet.</li>';
   const moreChecks = orderedChecks.length > 8 ? `<p class="more">+${orderedChecks.length - 8} more checks</p>` : '';
 
@@ -350,33 +385,15 @@ export function buildPrCandidate({ repo, pr, files = [], checkRuns = [], reviews
   const checksCard = {
     id: prefix + 'checks',
     title: `PR #${num} checks`,
-    x: 1000, y: 0, width: 460,
-    height: Math.min(420, 120 + Math.max(1, Math.min(orderedChecks.length, 8)) * 38 + (moreChecks ? 26 : 0)),
+    x: rightColX, y: 0, width: 460,
+    height: Math.min(540, 120 + Math.max(1, Math.min(orderedChecks.length, 8)) * 42 + (moreChecks ? 26 : 0) + (anyFailedLogs ? 105 : 0)),
     scale: 1, opacity: 1, z: 0, parent: prefix + 'summary',
     html: `<section class="ct-panel checks ${checksTone}">` +
       `<header class="card-head"><span class="ct-tag">CI CHECKS · ${checkRuns.length}</span><span class="status-pill">${escapeHtml(checksHeading)}</span></header>` +
       `<h2>${escapeHtml(checksHeading)}</h2>` +
       `<ul>${checkRows}</ul>${moreChecks}</section>`,
-    css: '.checks { padding: 18px 20px; box-sizing: border-box; width: 100%; height: 100%; display: flex; flex-direction: column; gap: 10px; } ' +
-      '.checks.has-fail { border-color: rgba(229, 142, 115, 0.55); } ' +
-      '.checks.has-run { border-color: rgba(240, 180, 76, 0.45); } ' +
-      '.checks.has-ok { border-color: rgba(92, 203, 138, 0.4); } ' +
-      '.card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; } ' +
-      '.status-pill { font: 600 10.5px/1 var(--ct-mono); padding: 3px 8px; border-radius: 999px; background: rgba(92, 203, 138, 0.14); color: var(--ct-success); border: 1px solid rgba(92, 203, 138, 0.4); } ' +
-      '.has-fail .status-pill { background: rgba(229, 142, 115, 0.16); color: var(--ct-warn); border-color: rgba(229, 142, 115, 0.48); } ' +
-      '.has-run .status-pill { background: rgba(240, 180, 76, 0.16); color: var(--ct-accent); border-color: rgba(240, 180, 76, 0.48); } ' +
-      'h2 { font-size: 22px; margin: 0; letter-spacing: -.02em; color: var(--ct-fg); } ' +
-      'ul { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; font: 500 12.5px/1.3 var(--ct-mono); } ' +
-      'li { display: grid; grid-template-columns: 18px 1fr auto; gap: 8px; align-items: center; padding: 7px 10px; border-radius: 8px; background: rgba(11, 15, 22, 0.72); border: 1px solid rgba(141, 151, 168, 0.16); } ' +
-      'li.fail { border-color: rgba(229, 142, 115, 0.4); background: rgba(229, 142, 115, 0.08); } ' +
-      'li.run { border-color: rgba(240, 180, 76, 0.32); } ' +
-      'li.empty { grid-template-columns: 1fr; color: var(--ct-fg-muted); } ' +
-      '.cname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ct-fg); text-decoration: none; } ' +
-      'a.cname:hover { text-decoration: underline; color: var(--ct-accent); } ' +
-      '.cstate { font-size: 11px; padding: 2px 7px; border-radius: 999px; background: rgba(18, 26, 38, 0.9); } ' +
-      'li.ok .mark, li.ok .cstate { color: var(--ct-success); } li.fail .mark, li.fail .cstate { color: var(--ct-warn); } li.run .mark, li.run .cstate { color: var(--ct-accent); } ' +
-      '.more { margin: 2px 0 0; font: 400 11.5px var(--ct-mono); color: var(--ct-fg-muted); }',
-    js: '',
+    css: loadTemplate('pr-checks.css'),
+    js: failedChecks.length ? loadTemplate('pr-panel.js') : '',
   };
 
   const recentEvents = [
@@ -411,7 +428,9 @@ export function buildPrCandidate({ repo, pr, files = [], checkRuns = [], reviews
     const tagHtml = e.url
       ? `<a class="ev-link" href="${escapeHtml(e.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(e.tag)} ↗</a>`
       : `<span class="ev-tag">${escapeHtml(e.tag)}</span>`;
-    return `<li><div class="ev-top"><strong>@${escapeHtml(e.who)}</strong>${tagHtml}</div><p>${escapeHtml(e.text)}</p></li>`;
+    const copyPrompt = `PR #${num} (${repo ?? 'PR'}) ${e.tag} from @${e.who}: "${e.text}"${e.url ? ` (${e.url})` : ''}. Summarize what needs to be changed and propose the edit.`;
+    const copyBtn = `<button type="button" class="copy-btn" data-copy-prompt="${escapeHtml(copyPrompt)}" aria-label="Copy comment from @${escapeHtml(e.who)} for chat">Copy for chat</button>`;
+    return `<li><div class="ev-top"><strong>@${escapeHtml(e.who)}</strong><div class="ev-actions">${copyBtn}${tagHtml}</div></div><p>${escapeHtml(e.text)}</p></li>`;
   }).join('') || '<li class="empty">No reviews or comments yet.</li>';
 
   const pulseBanner = changeReasons.length
@@ -420,21 +439,12 @@ export function buildPrCandidate({ repo, pr, files = [], checkRuns = [], reviews
   const activityCard = {
     id: prefix + 'activity',
     title: `PR #${num} review activity`,
-    x: 1000, y: checksCard.height + 120, width: 460,
-    height: Math.min(480, 128 + (pulseBanner ? 40 : 0) + Math.max(1, recentEvents.length) * 66),
+    x: rightColX, y: checksCard.height + (compactLayout ? 88 : 120), width: 460,
+    height: Math.min(480, 128 + (pulseBanner ? 40 : 0) + Math.max(1, recentEvents.length) * 68),
     scale: 1, opacity: 1, z: 0, parent: prefix + 'summary',
     html: `<section class="ct-panel act"><header class="card-head"><span class="ct-tag">LIVE REVIEW STREAM</span><span class="ct-meta">${totalActivity} total</span></header><h2>Reviews &amp; comments</h2>${pulseBanner}<ul>${eventRows}</ul></section>`,
-    css: '.act { padding: 18px 20px; box-sizing: border-box; width: 100%; height: 100%; display: flex; flex-direction: column; gap: 10px; border-color: rgba(240, 180, 76, 0.32); } ' +
-      '.card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; } ' +
-      'h2 { font-size: 22px; margin: 0; letter-spacing: -.02em; color: var(--ct-fg); } ' +
-      '.pulse { padding: 6px 10px; border-radius: 8px; background: rgba(240, 180, 76, 0.14); border: 1px solid rgba(240, 180, 76, 0.45); color: var(--ct-accent); font: 600 11.5px/1.3 var(--ct-mono); } ' +
-      'ul { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; } ' +
-      'li { padding: 9px 11px; border-radius: 9px; background: rgba(11, 15, 22, 0.72); border: 1px solid rgba(141, 151, 168, 0.18); } ' +
-      '.ev-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; font: 600 12px/1.2 var(--ct-mono); color: var(--ct-info); } ' +
-      '.ev-link, .ev-tag { font-size: 11px; padding: 2px 7px; border-radius: 999px; background: rgba(240, 180, 76, 0.12); border: 1px solid rgba(240, 180, 76, 0.35); color: var(--ct-accent); text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } ' +
-      '.ev-link:hover { border-color: var(--ct-accent); text-decoration: underline; } ' +
-      'li p { margin: 5px 0 0; font-size: 12.5px; line-height: 1.4; color: #d4dce8; } li.empty { font: 400 12.5px var(--ct-mono); color: var(--ct-fg-muted); }',
-    js: '',
+    css: loadTemplate('pr-activity.css'),
+    js: recentEvents.length ? loadTemplate('pr-panel.js') : '',
   };
 
   const byGroup = new Map();
@@ -472,18 +482,19 @@ export function buildPrCandidate({ repo, pr, files = [], checkRuns = [], reviews
   const preparedAreas = groups.map(([group, groupFiles], index) => {
     const row = Math.floor(index / 2);
     const hasMore = groupFiles.length > 6;
-    const height = Math.min(350, 102 + Math.max(1, Math.min(groupFiles.length, 6)) * 42 + (hasMore ? 26 : 0));
+    const height = Math.min(350, (compactLayout ? 94 : 102) + Math.max(1, Math.min(groupFiles.length, 6)) * (compactLayout ? 38 : 42) + (hasMore ? 26 : 0));
     rowHeights[row] = Math.max(rowHeights[row] ?? 0, height);
     return { group, groupFiles, index, row, col: index % 2, height, hasMore };
   });
 
   const rowTopY = [];
-  let cursorY = summaryHeight + 140;
+  let cursorY = summaryHeight + (compactLayout ? 96 : 140);
   for (let r = 0; r < rowHeights.length; r++) {
     rowTopY[r] = cursorY;
-    cursorY += rowHeights[r] + 92;
+    cursorY += rowHeights[r] + (compactLayout ? 72 : 92);
   }
 
+  const autoOpenDiff = compactLayout && files.length <= 3;
   for (const item of preparedAreas) {
     const { group, groupFiles, index, row, col, height, hasMore } = item;
     const id = slugId(prefix + 'area-', group);
@@ -499,7 +510,7 @@ export function buildPrCandidate({ repo, pr, files = [], checkRuns = [], reviews
       if (patchHtml) {
         anyDiff = true;
         const header = `<span class="chev" aria-hidden="true">▸</span><span class="fname">${escapeHtml(f.name)}</span><span class="fstat"><span class="add">+${f.added}</span>/<span class="del">-${f.deleted}</span></span>${extLink}<span class="fbar"><i style="width:${pct}%"></i></span>`;
-        return `<li class="has-diff"><details class="fdiff"><summary>${header}</summary>${patchHtml}</details></li>`;
+        return `<li class="has-diff"><details class="fdiff"${autoOpenDiff ? ' open' : ''}><summary>${header}</summary>${patchHtml}</details></li>`;
       }
       const header = `<span class="chev chev--plain" aria-hidden="true">·</span><span class="fname">${escapeHtml(f.name)}</span><span class="fstat"><span class="add">+${f.added}</span>/<span class="del">-${f.deleted}</span></span>${extLink}<span class="fbar"><i style="width:${pct}%"></i></span>`;
       return `<li class="plain">${header}</li>`;
@@ -507,33 +518,11 @@ export function buildPrCandidate({ repo, pr, files = [], checkRuns = [], reviews
     const more = hasMore ? `<p class="more">+${groupFiles.length - 6} more files</p>` : '';
     const diffHint = anyDiff ? '<span class="ct-meta">Click file to inspect diff</span>' : '';
     upsert.push({
-      id, title: `${displayGroup} (${groupFiles.length})`, x: col * 430, y: rowTopY[row],
-      width: 390, height,
+      id, title: `${displayGroup} (${groupFiles.length})`, x: col * (compactLayout ? 405 : 430), y: rowTopY[row],
+      width: compactLayout ? 375 : 390, height,
       scale: 1, opacity: 1, z: 0, parent: summary.id,
-      html: `<section class="ct-panel area"><header class="area-head"><span class="ct-tag">${escapeHtml(displayGroup)}</span>${diffHint}</header><h2>${groupFiles.length} file${groupFiles.length === 1 ? '' : 's'} <small><span class="add">+${ga}</span> / <span class="del">-${gd}</span></small></h2><ul>${rows}</ul>${more}</section>`,
-      css: '.area { padding: 16px 18px; min-height: 100%; height: auto; box-sizing: border-box; display: flex; flex-direction: column; gap: 8px; } ' +
-        '.area-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; } ' +
-        'h2 { font-size: 20px; margin: 0; display: flex; justify-content: space-between; align-items: baseline; color: var(--ct-fg); } ' +
-        'h2 small { font: 600 12px var(--ct-mono); color: var(--ct-fg-muted); } ' +
-        '.add { color: var(--ct-success); } .del { color: var(--ct-warn); } ' +
-        'ul { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; font: 500 12px/1.3 var(--ct-mono); } ' +
-        'li { padding: 7px 9px; border-radius: 8px; background: rgba(11, 15, 22, 0.72); border: 1px solid rgba(141, 151, 168, 0.16); transition: border-color 140ms ease; } ' +
-        'li.has-diff:hover { border-color: rgba(127, 176, 218, 0.48); } ' +
-        'li.plain, .fdiff > summary { display: grid; grid-template-columns: 12px 1fr auto auto; gap: 4px 6px; align-items: center; } ' +
-        '.fdiff > summary { list-style: none; cursor: pointer; } .fdiff > summary::-webkit-details-marker { display: none; } ' +
-        '.chev { color: var(--ct-info); font-size: 11px; transition: transform 140ms ease; display: inline-block; } ' +
-        '.chev--plain { color: var(--ct-fg-muted); } ' +
-        '.fdiff[open] > summary .chev { transform: rotate(90deg); color: var(--ct-accent); } ' +
-        '.fdiff > summary:hover .fname { color: var(--ct-fg); text-decoration: underline; } ' +
-        '.fname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ct-fg); } ' +
-        '.fstat { font-size: 11px; color: var(--ct-fg-muted); } .flink { color: var(--ct-info); text-decoration: none; padding: 0 2px; } .flink:hover { color: var(--ct-accent); } ' +
-        '.fbar { grid-column: 1 / -1; height: 3px; border-radius: 99px; background: rgba(40, 51, 70, 0.7); overflow: hidden; margin-top: 2px; } ' +
-        '.fbar i { display: block; height: 100%; background: linear-gradient(90deg, var(--ct-success), var(--ct-accent)); } ' +
-        '.patch { margin: 8px 0 2px; padding: 8px 10px; border-radius: 7px; background: #080c13; border: 1px solid rgba(141, 151, 168, 0.22); font: 400 11px/1.4 var(--ct-mono); max-height: 200px; overflow: auto; white-space: pre; } ' +
-        '.dl.add { display: inline-block; min-width: 100%; background: rgba(92, 203, 138, 0.1); color: var(--ct-success); } ' +
-        '.dl.del { display: inline-block; min-width: 100%; background: rgba(229, 142, 115, 0.1); color: var(--ct-warn); } ' +
-        '.dl.hunk { color: var(--ct-info); } .dl.more { color: var(--ct-fg-muted); } ' +
-        '.more { margin: 2px 0 0; font: 400 11px var(--ct-mono); color: var(--ct-fg-muted); }',
+      html: `<section class="ct-panel area" data-layout="${layoutMode}"><header class="area-head"><span class="ct-tag">${escapeHtml(displayGroup)}</span>${diffHint}</header><h2>${groupFiles.length} file${groupFiles.length === 1 ? '' : 's'} <small><span class="add">+${ga}</span> / <span class="del">-${gd}</span></small></h2><ul>${rows}</ul>${more}</section>`,
+      css: loadTemplate('pr-files.css'),
       js: '',
     });
     const linkFrom = row === 0 ? summary.id : areaIds[index - 2];
@@ -549,6 +538,34 @@ export function buildPrCandidate({ repo, pr, files = [], checkRuns = [], reviews
     else if (headSha !== previous.headSha) focusId = summary.id;
   }
 
+  const prContext = {
+    repo: repo ?? null,
+    number: num,
+    title: String(pr.title ?? '').slice(0, 200),
+    headSha: headSha || null,
+    mode,
+    ...(mode === 'live' ? { intervalSec } : {}),
+    layoutMode,
+    failedChecks: failedChecks.slice(0, 12).map(c => {
+      const logTail = failedLogs?.[String(c.id ?? '')] ?? failedLogs?.[String(c.name ?? '')] ?? '';
+      const url = safeUrl(c.html_url ?? c.details_url);
+      return {
+        name: c.name,
+        conclusion: c.conclusion || 'failure',
+        ...(url ? { url } : {}),
+        ...(logTail ? { logTail } : {}),
+      };
+    }),
+    openReviewComments: recentEvents.slice(0, 6).map(e => ({
+      who: e.who,
+      tag: e.tag,
+      excerpt: e.text,
+      ...(e.url ? { url: e.url } : {}),
+    })),
+    changedFilesCount: files.length,
+    updatedAt: new Date().toISOString(),
+  };
+
   const meta = {
     headSha,
     fileCount: files.length,
@@ -557,9 +574,10 @@ export function buildPrCandidate({ repo, pr, files = [], checkRuns = [], reviews
     runningCount: runningChecks.length,
     activityCount: totalActivity,
     areaIds,
-    fingerprint: JSON.stringify([stateLabel, pr.title, headSha, totalAdded, totalDeleted,
+    prContext,
+    fingerprint: JSON.stringify([mode, intervalSec, layoutMode, stateLabel, pr.title, headSha, totalAdded, totalDeleted,
       files.map(f => [f.filename, f.additions, f.deletions, f.patch?.length ?? 0]),
-      checkRuns.map(c => [c.name, c.status, c.conclusion]),
+      checkRuns.map(c => [c.name, c.status, c.conclusion, failedLogs?.[String(c.id ?? '')] ?? failedLogs?.[String(c.name ?? '')] ?? '']),
       reviews.map(r => [r.id, r.state]),
       comments.map(c => [c.id, c.updated_at]),
       reviewComments.map(c => [c.id, c.updated_at])]),
@@ -611,10 +629,10 @@ export function ghApiGet(endpoint, etag = null, cwd = process.cwd(), runGh = def
 }
 
 export async function watchPr({
-  target, repoFlag = null, intervalSec = 15, once = false, cwd = process.cwd(), baseUrl, token,
-  errorThreshold = 3, api = apiRequest, runGh = defaultRunGh, sleep = delay,
+  target = null, repoFlag = null, intervalSec = 15, once = false, cwd = process.cwd(), baseUrl = null, token = null,
+  errorThreshold = 3, api = apiRequest, runGh = defaultRunGh, sleep = ms => delay(ms),
   onError = msg => console.error('PR sync error:', msg), maxPolls = Infinity,
-}) {
+} = {}) {
   const { repo, number: num } = resolvePrTarget({ target, repoFlag, cwd, runGh });
   const cache = {
     pr: { etag: null, data: null },
@@ -687,16 +705,36 @@ export async function watchPr({
         const commentsChanged = pollLatest('comments', `repos/${repo}/issues/${num}/comments`);
         const reviewCommentsChanged = poll('reviewComments', `repos/${repo}/pulls/${num}/comments?sort=created&direction=desc&per_page=100`);
 
+        let failedLogs = previous?.failedLogs ?? {};
+        const checkList = Array.isArray(cache.checks.data) ? cache.checks.data : [];
+        const failing = checkList.filter(c => c.status === 'completed' && !['success', 'neutral', 'skipped'].includes(c.conclusion));
+        if (!previous || checksChanged || prChanged) {
+          failedLogs = {};
+          for (const check of failing.slice(0, 3)) {
+            const jobId = extractCheckRunJobId(check);
+            if (!jobId) continue;
+            try {
+              const rawLog = runGh(['api', `repos/${repo}/actions/jobs/${jobId}/logs`], cwd);
+              const tail = stripAnsiAndTail(rawLog);
+              if (tail) {
+                failedLogs[String(jobId)] = tail;
+                if (check.name) failedLogs[String(check.name)] = tail;
+              }
+            } catch {}
+          }
+        }
+
         consecutiveFailures = 0;
         let committed = false;
         if (!previous || prChanged || filesChanged || checksChanged || reviewsChanged || commentsChanged || reviewCommentsChanged) {
           const { candidate, meta } = buildPrCandidate({
             repo, pr: cache.pr.data, files: cache.files.data, checkRuns: cache.checks.data,
             reviews: cache.reviews.data, comments: cache.comments.data, reviewComments: cache.reviewComments.data,
-          }, previous);
+            failedLogs,
+          }, previous, { mode: once ? 'snapshot' : 'live', intervalSec });
           if (!previous || meta.fingerprint !== previous.fingerprint) {
-            const result = await callBridge('commit', candidate);
-            previous = meta;
+            const result = await callBridge('commit', { ...candidate, prContext: meta.prContext });
+            previous = { ...meta, failedLogs };
             committed = true;
             console.log(JSON.stringify({ pr: num, repo, status: result.status, revision: result.revision, headSha: meta.headSha }));
           }
@@ -780,7 +818,17 @@ export async function runPushCli(argv = process.argv.slice(2)) {
     }
     throw new Error('Usage: node runtime/push.mjs bridge <list|save|run> [...]');
   }
-  const discovered = (!flags.url && !process.env.CONTEXTARIUM_URL) ? readActiveBridge() : null;
+  if (command === 'status' && flags.all) {
+    const windows = listActiveBridges({ workspacePath: cwd, windowKey: flags.window ?? null })
+      .map(({ windowKey, url, host, workspacePath, pid, active, updatedAt }) => ({
+        windowKey, url, host, workspacePath, pid, active, updatedAt,
+      }));
+    console.log(JSON.stringify({ windows }, null, 2));
+    return;
+  }
+  const discovered = (!flags.url && !process.env.CONTEXTARIUM_URL)
+    ? readActiveBridge({ workspacePath: cwd, windowKey: flags.window ?? null })
+    : null;
   const baseUrl = flags.url ?? process.env.CONTEXTARIUM_URL ?? discovered?.url;
   const token = flags.token ?? process.env.CONTEXTARIUM_TOKEN ?? discovered?.token;
   if (!command || !baseUrl || !token) {

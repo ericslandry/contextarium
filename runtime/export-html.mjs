@@ -1,4 +1,5 @@
 import { readFile } from 'node:fs/promises';
+import { SPATIAL_MODULE_FILES } from './spatial/manifest.mjs';
 
 const fontFiles = [
   'bricolage-grotesque.woff2',
@@ -44,17 +45,23 @@ const standaloneCsp =
   "base-uri 'none'; " +
   "form-action 'none';";
 
+function stripModuleGlue(source) {
+  return source
+    .replace(/^\s*import\s+[\s\S]*?\s+from\s+['"]\.\/[^'"]+['"];?\s*$/gm, '')
+    .replace(/^\s*export\s+(?=function\b|const\b|let\b|class\b)/gm, '');
+}
+
 export async function exportStandaloneHtml(workspaceDocument, narration = null) {
-  const [template, rawCss, rawEnv, rawSpatial] = await Promise.all([
+  const [template, rawCss, rawEnv, rawSpatial, ...rawModules] = await Promise.all([
     readFile(new URL('./index.html', import.meta.url), 'utf8'),
     readFile(new URL('./spatial.css', import.meta.url), 'utf8'),
     readFile(new URL('./environment.mjs', import.meta.url), 'utf8'),
     readFile(new URL('./spatial.mjs', import.meta.url), 'utf8'),
+    ...SPATIAL_MODULE_FILES.map(file => readFile(new URL('./' + file, import.meta.url), 'utf8')),
   ]);
   const css = (await inlineCssFonts(rawCss)).replace(/<\/style/gi, '<\\/style');
-  const envJs = rawEnv.replace(/^\s*export\s+(?=function\b|const\b|let\b|class\b)/gm, '');
-  const spatialJs = rawSpatial.replace(/^\s*import\s+\{[^}]*\}\s+from\s+['"]\.\/environment\.mjs['"];?\s*$/m, '');
-  const bundleJs = (envJs + '\n' + spatialJs).replace(/<\/script/gi, '<\\/script');
+  const bundledParts = [rawEnv, ...rawModules, rawSpatial].map(stripModuleGlue);
+  const bundleJs = bundledParts.join('\n').replace(/<\/script/gi, '<\\/script');
   const firstTitle = workspaceDocument?.compositions?.[0]?.title;
   const title = firstTitle ? `${firstTitle} — Contextarium` : 'Contextarium Explainer';
   const narrationTag = narration

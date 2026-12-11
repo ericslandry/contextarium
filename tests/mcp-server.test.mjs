@@ -3,7 +3,9 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { registerActiveBridge } from '../runtime/bridges.mjs';
 import { createMcpHandler, MCP_TOOLS } from '../runtime/mcp.mjs';
+import { apiRequest } from '../runtime/push.mjs';
 import { startWorkspaceServer } from '../runtime/server.mjs';
 import { Workspace } from '../runtime/workspace.mjs';
 
@@ -143,6 +145,8 @@ test('MCP server falls back cleanly to local loopback browser mode when no IDE b
     assert.equal(committed.mode, 'local-browser');
     const after = await mcp.callTool('inspect_workspace', {});
     assert.equal(after.workspace.compositions.length, 1);
+    assert.equal(typeof after.runtimeMetrics?.nodeVersion, 'string');
+    assert.ok(after.runtimeMetrics?.memoryMb?.rss > 0);
 
     // sync_pr rejects injected CLI flags and non-existent working directories.
     await assert.rejects(
@@ -159,6 +163,46 @@ test('MCP server falls back cleanly to local loopback browser mode when no IDE b
     );
   } finally {
     mcp.dispose();
+    await rm(dir, { recursive: true, force: true }).catch(() => {});
+  }
+});
+
+test('MCP server falls through unreachable bridge window to next live IDE window', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'contextarium-mcp-multi-'));
+  const registryPath = join(dir, 'active-bridge.json');
+  const workspace = new Workspace('live-win');
+  const server = await startWorkspaceServer({
+    workspace,
+    activity: () => ({ text: 'Ready', kind: 'idle' }),
+    host: 'vscode',
+    workspacePath: dir,
+    bridgeRegistryPath: registryPath,
+  });
+  const mcp = createMcpHandler({ bridgeRegistryPath: registryPath, boardsDir: join(dir, 'boards') });
+  try {
+    const liveBridge = server.configureBridge(true);
+    // Register a higher-ranked unreachable window on the same pid/port 1 so tryIdeBridge must fall through to liveBridge.
+    registerActiveBridge({
+      registryPath,
+      windowKey: `${process.pid}:stale-port`,
+      url: 'http://127.0.0.1:1/api',
+      token: 'unreachable',
+      pid: process.pid,
+      workspacePath: process.cwd(),
+    });
+    const inspected = await mcp.callTool('inspect_workspace', {});
+    assert.equal(inspected.mode, 'ide-bridge');
+    assert.ok(inspected.runtimeMetrics?.bridgeWindows >= 1);
+    const committed = await mcp.callTool('commit_workspace', {
+      upsert: [{ id: 'mw-1', title: 'Multi Window', x: 0, y: 0, width: 300, height: 180, html: '<p>OK</p>' }],
+    });
+    assert.equal(committed.ok, true);
+    assert.equal(workspace.snapshot().compositions[0].id, 'mw-1');
+    assert.ok(liveBridge.url.startsWith('http://127.0.0.1:'));
+  } finally {
+    mcp.dispose();
+    server.close();
+    workspace.close();
     await rm(dir, { recursive: true, force: true }).catch(() => {});
   }
 });
@@ -211,6 +255,66 @@ test('contextarium setup-skills installs and uninstalls bundled cx* skills witho
 
     assert.throws(() => installCliSkills({ target: 'unknown-cli' }), /Unknown skills target/);
   } finally {
+    await rm(dir, { recursive: true, force: true }).catch(() => {});
+  }
+});
+
+test('MCP inspect_workspace surfaces prContext after PR commit, clears on clear, and sync_pr supports stop action', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'contextarium-mcp-prctx-'));
+  const registryPath = join(dir, 'active-bridge.json');
+  const workspace = new Workspace('prctx-win');
+  const server = await startWorkspaceServer({
+    workspace,
+    activity: () => ({ text: 'Ready', kind: 'idle' }),
+    host: 'vscode',
+    workspacePath: dir,
+    bridgeRegistryPath: registryPath,
+  });
+  const mcp = createMcpHandler({ bridgeRegistryPath: registryPath, boardsDir: join(dir, 'boards') });
+  try {
+    const bridge = server.configureBridge(true);
+    await apiRequest(bridge.url, bridge.token, 'commit', {
+      upsert: [{ id: 'pr-12-summary', title: 'PR #12', x: 0, y: 0, width: 400, height: 220, html: '<p>PR</p>' }],
+      remove: [],
+      prContext: {
+        repo: 'acme/app',
+        number: 12,
+        title: 'Add Safe Review Companion',
+        headSha: 'abc1234',
+        mode: 'live',
+        intervalSec: 15,
+        layoutMode: 'full',
+        failedChecks: [{ name: 'lint', conclusion: 'failure', logTail: 'Lint error on line 3' }],
+        openReviewComments: [{ who: 'alice', tag: 'file.mjs:3', excerpt: 'Fix import' }],
+        changedFilesCount: 2,
+      },
+    });
+    const inspected = await mcp.callTool('inspect_workspace', {});
+    assert.equal(inspected.prContext?.number, 12);
+    assert.equal(inspected.prContext?.failedChecks[0]?.name, 'lint');
+
+    const stopped = await mcp.callTool('sync_pr', { action: 'stop' });
+    assert.equal(stopped.status, 'stopped');
+
+    const stoppedTarget = await mcp.callTool('sync_pr', { target: 'stop' });
+    assert.equal(stoppedTarget.status, 'stopped');
+
+    await mcp.callTool('control_canvas', { action: 'clear' });
+    const cleared = await mcp.callTool('inspect_workspace', {});
+    assert.equal(cleared.prContext, undefined);
+    assert.equal(cleared.sessionUsage.commitCount, 0);
+    assert.match(cleared.sessionUsage.billingNote, /managed by your host MCP client/);
+    await mcp.callTool('commit_workspace', {
+      upsert: [{ id: 'usage-1', title: 'Usage 1', x: 0, y: 0, width: 320, height: 180, html: '<p>Tracked</p>' }],
+    });
+    const afterCommit = await mcp.callTool('inspect_workspace', {});
+    assert.equal(afterCommit.sessionUsage.commitCount, 1);
+    assert.equal(afterCommit.sessionUsage.panelsWritten, 1);
+    assert.ok(afterCommit.sessionUsage.totalSourceBytes > 0);
+  } finally {
+    mcp.dispose();
+    server.close();
+    workspace.close();
     await rm(dir, { recursive: true, force: true }).catch(() => {});
   }
 });

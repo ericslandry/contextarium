@@ -1,17 +1,18 @@
 
 import { createServer } from 'node:http';
 import { randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
-import { chmodSync, lstatSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
-import { dirname } from 'node:path';
+import { listActiveBridges, registerActiveBridge, touchActiveBridge, unregisterActiveBridge } from './bridges.mjs';
 import { captureCanvasView } from './capture.mjs';
 import { exportStandaloneHtml } from './export-html.mjs';
+import { SPATIAL_MODULE_FILES } from './spatial/manifest.mjs';
 
 const files = {
   '': ['index.html', 'text/html; charset=utf-8'],
   'spatial.css': ['spatial.css', 'text/css; charset=utf-8'],
   'spatial.mjs': ['spatial.mjs', 'text/javascript; charset=utf-8'],
   'environment.mjs': ['environment.mjs', 'text/javascript; charset=utf-8'],
+  ...Object.fromEntries(SPATIAL_MODULE_FILES.map(f => [f, [f, 'text/javascript; charset=utf-8']])),
   'bricolage-grotesque.woff2': ['fonts/bricolage-grotesque.woff2', 'font/woff2'],
   'ibm-plex-sans.woff2': ['fonts/ibm-plex-sans.woff2', 'font/woff2'],
   'ibm-plex-mono.woff2': ['fonts/ibm-plex-mono.woff2', 'font/woff2'],
@@ -85,6 +86,41 @@ function sanitizeDiagnostics(value) {
     if (result.length >= 40) break;
   }
   return result;
+}
+
+function sanitizePrContext(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const num = Number(raw.number);
+  if (!Number.isInteger(num) || num <= 0) return null;
+  const failedChecks = Array.isArray(raw.failedChecks)
+    ? raw.failedChecks.slice(0, 12).map(c => ({
+        name: typeof c?.name === 'string' ? c.name.slice(0, 120) : 'check',
+        conclusion: typeof c?.conclusion === 'string' ? c.conclusion.slice(0, 40) : 'failure',
+        ...(typeof c?.url === 'string' ? { url: c.url.slice(0, 300) } : {}),
+        ...(typeof c?.logTail === 'string' && c.logTail ? { logTail: c.logTail.slice(0, 900) } : {}),
+      }))
+    : [];
+  const openReviewComments = Array.isArray(raw.openReviewComments)
+    ? raw.openReviewComments.slice(0, 8).map(e => ({
+        who: typeof e?.who === 'string' ? e.who.slice(0, 80) : 'reviewer',
+        tag: typeof e?.tag === 'string' ? e.tag.slice(0, 80) : 'COMMENT',
+        excerpt: typeof e?.excerpt === 'string' ? e.excerpt.slice(0, 180) : '',
+        ...(typeof e?.url === 'string' ? { url: e.url.slice(0, 300) } : {}),
+      }))
+    : [];
+  return {
+    repo: typeof raw.repo === 'string' ? raw.repo.slice(0, 140) : null,
+    number: num,
+    title: typeof raw.title === 'string' ? raw.title.slice(0, 200) : '',
+    headSha: typeof raw.headSha === 'string' ? raw.headSha.slice(0, 40) : null,
+    mode: raw.mode === 'snapshot' ? 'snapshot' : 'live',
+    ...(Number.isFinite(raw.intervalSec) ? { intervalSec: Number(raw.intervalSec) } : {}),
+    ...(typeof raw.layoutMode === 'string' ? { layoutMode: raw.layoutMode.slice(0, 24) } : {}),
+    failedChecks,
+    openReviewComments,
+    changedFilesCount: Number.isFinite(raw.changedFilesCount) ? Number(raw.changedFilesCount) : 0,
+    ...(typeof raw.updatedAt === 'string' ? { updatedAt: raw.updatedAt.slice(0, 40) } : {}),
+  };
 }
 
 function escapeHtmlText(text) {
@@ -164,24 +200,27 @@ export async function startWorkspaceServer({
   activity,
   host = 'generic',
   loadExample = null,
-  onImport,
-  onPresentation,
-  onExternalCommit,
-  onExternalStatus,
-  onExternalControl,
+  onImport = null,
+  onPresentation = null,
+  onExternalCommit = null,
+  onExternalStatus = null,
+  onExternalControl = null,
   onCompose = null,
   composeStatus = null,
   captureView = captureCanvasView,
-  onViewConnect,
-  onHttpRequest,
+  onViewConnect = null,
+  onHttpRequest = null,
   bridgeRegistryPath = null,
-  demo,
+  workspacePath = null,
+  demo = null,
 }) {
   const views = new Map();
   let origin;
+  let windowKey = null;
   let bridgeToken = null;
   let latestPresentation = null;
   let latestDiagnostics = [];
+  let latestPrContext = null;
   let captureQueue = Promise.resolve();
   const enqueueCapture = task => {
     const run = captureQueue.then(task, task);
@@ -202,32 +241,26 @@ export async function startWorkspaceServer({
     return origin + '/' + rendererId + '/';
   };
   const syncRegistry = enabled => {
-    if (!bridgeRegistryPath) return;
+    if (!bridgeRegistryPath || !origin) return;
     try {
-      if (enabled && bridgeToken && origin) {
-        mkdirSync(dirname(bridgeRegistryPath), { recursive: true, mode: 0o700 });
-        try {
-          if (lstatSync(bridgeRegistryPath).isSymbolicLink()) return;
-        } catch {}
-        const tmpPath = bridgeRegistryPath + '.' + process.pid + '.' + randomBytes(6).toString('hex') + '.tmp';
-        writeFileSync(tmpPath, JSON.stringify({
-          format: 'contextarium-active-bridge',
-          version: 1,
-          url: origin + '/api',
+      const apiUrl = origin + '/api';
+      if (enabled && bridgeToken) {
+        windowKey = registerActiveBridge({
+          registryPath: bridgeRegistryPath,
+          windowKey,
+          url: apiUrl,
           token: bridgeToken,
           sessionId: workspace.sessionId,
           pid: process.pid,
-          updatedAt: new Date().toISOString(),
-        }, null, 2) + '\n', { encoding: 'utf8', mode: 0o600, flag: 'wx' });
-        try { chmodSync(tmpPath, 0o600); } catch {}
-        renameSync(tmpPath, bridgeRegistryPath);
+          host,
+          workspacePath,
+        });
       } else {
-        let owns = true;
-        try {
-          const existing = JSON.parse(readFileSync(bridgeRegistryPath, 'utf8'));
-          if (existing?.url && origin && existing.url !== origin + '/api') owns = false;
-        } catch {}
-        if (owns) unlinkSync(bridgeRegistryPath);
+        unregisterActiveBridge({
+          registryPath: bridgeRegistryPath,
+          windowKey,
+          url: apiUrl,
+        });
       }
     } catch {}
   };
@@ -280,6 +313,7 @@ export async function startWorkspaceServer({
             workspace: workspace.snapshot(),
             presentation: latestPresentation,
             diagnostics: latestDiagnostics,
+            ...(latestPrContext ? { prContext: latestPrContext } : {}),
             capabilities: { capture: true, compose: Boolean(onCompose) },
             ...(composeStatus ? { compose: composeStatus() } : {}),
           });
@@ -318,6 +352,9 @@ export async function startWorkspaceServer({
             ignoreMissingRemovals: Boolean(body.ignoreMissingRemovals),
           });
           if (result.status === 'committed') {
+            if (Object.hasOwn(body, 'prContext')) {
+              latestPrContext = sanitizePrContext(body.prContext);
+            }
             onExternalCommit?.(result);
             const nextStatus = customStatus ?? { text: 'Workspace updated', kind: 'notice' };
             if (customStatus) onExternalStatus?.(nextStatus);
@@ -346,20 +383,20 @@ export async function startWorkspaceServer({
             const captureId = 'capture-' + randomUUID();
             const captureUrl = openView(captureId);
             try {
-              return await captureView({
+              return /** @type {Record<string, any>} */ (await captureView({
                 url: captureUrl,
                 targetId: resolvedTarget?.id ?? null,
                 expectedCount: snapshot.compositions.length,
                 width,
                 height,
                 format,
-              });
+              }));
             } finally {
               closeViewById(captureId);
             }
           });
           return json(response, 200, {
-            ...shot,
+            ...(/** @type {any} */ (shot)),
             targetTitle: resolvedTarget?.title ?? null,
             diagnostics: structuredClone(latestDiagnostics),
           });
@@ -426,6 +463,7 @@ export async function startWorkspaceServer({
           }
           if (action === 'clear') {
             onExternalControl?.({ action: 'clear' });
+            latestPrContext = null;
             workspace.import({ format: 'contextarium-workspace', version: 1, compositions: [] }, workspace.ticket());
             broadcastStatus({ text: 'Workspace cleared', kind: 'notice' });
             return json(response, 200, { status: 'cleared' });
@@ -441,14 +479,16 @@ export async function startWorkspaceServer({
         return json(response, 404, { error: 'Unknown external bridge route' });
       }
 
-      const [, rendererId, route] = url.pathname.split('/');
+      const segments = url.pathname.split('/');
+      const rendererId = segments[1];
+      const route = segments.slice(2).join('/');
       const view = views.get(rendererId);
       if (!view) return json(response, 404, { error: 'Unknown workspace route' });
       if (request.method === 'GET' && url.pathname === '/' + rendererId) {
         response.writeHead(308, { Location: '/' + rendererId + '/' });
         return response.end();
       }
-      if (url.pathname !== '/' + rendererId + '/' + (route ?? '')) {
+      if (segments.length < 3 || url.pathname !== '/' + rendererId + '/' + route) {
         return json(response, 404, { error: 'Unknown workspace route' });
       }
 
@@ -542,6 +582,7 @@ export async function startWorkspaceServer({
         const result = workspace.import(body.document, body.base);
         if (result.status === 'committed') {
           latestDiagnostics = [];
+          latestPrContext = null;
           onImport();
         }
         return json(response, result.status === 'stale' ? 409 : 200, result);
@@ -553,6 +594,7 @@ export async function startWorkspaceServer({
         const result = workspace.import(doc, body.base);
         if (result.status === 'committed') {
           latestDiagnostics = [];
+          latestPrContext = null;
           onImport?.();
         }
         return json(response, result.status === 'stale' ? 409 : 200, result);
@@ -591,9 +633,10 @@ export async function startWorkspaceServer({
 
   await new Promise((resolve, reject) => {
     server.once('error', reject);
-    server.listen(0, '127.0.0.1', resolve);
+    server.listen(0, '127.0.0.1', () => resolve(undefined));
   });
-  origin = 'http://127.0.0.1:' + server.address().port;
+  const addr = server.address();
+  origin = 'http://127.0.0.1:' + (typeof addr === 'object' && addr ? addr.port : 0);
 
   return {
     open(instanceId) {
@@ -610,6 +653,12 @@ export async function startWorkspaceServer({
     diagnostics() {
       return structuredClone(latestDiagnostics);
     },
+    prContext() {
+      return structuredClone(latestPrContext);
+    },
+    clearPrContext() {
+      latestPrContext = null;
+    },
     configureBridge(enabled) {
       if (enabled) {
         bridgeToken ??= randomBytes(32).toString('hex');
@@ -623,6 +672,15 @@ export async function startWorkspaceServer({
     bridgeStatus() {
       return { enabled: Boolean(bridgeToken), url: bridgeToken ? origin + '/api' : null };
     },
+    touchBridge() {
+      if (!bridgeRegistryPath || !bridgeToken || !origin) return false;
+      return touchActiveBridge({ registryPath: bridgeRegistryPath, windowKey, url: origin + '/api' });
+    },
+    metrics() {
+      let streams = 0;
+      for (const view of views.values()) streams += view.streams.size;
+      return { views: views.size, streams };
+    },
     close() {
       bridgeToken = null;
       syncRegistry(false);
@@ -632,5 +690,33 @@ export async function startWorkspaceServer({
       server.close();
       server.closeAllConnections();
     },
+  };
+}
+
+export function collectRuntimeMetrics({ server = null, registryPath = null, home = null } = {}) {
+  const mem = process.memoryUsage();
+  const cpu = process.cpuUsage();
+  const srv = typeof server?.metrics === 'function' ? server.metrics() : { views: 0, streams: 0 };
+  let bridgeWindows = 0;
+  try {
+    bridgeWindows = listActiveBridges({ registryPath, home }).length;
+  } catch {}
+  return {
+    nodeVersion: process.version,
+    platform: process.platform,
+    arch: process.arch,
+    uptimeSec: Math.round(process.uptime()),
+    memoryMb: {
+      rss: Math.round((mem.rss / 1048576) * 10) / 10,
+      heapUsed: Math.round((mem.heapUsed / 1048576) * 10) / 10,
+      heapTotal: Math.round((mem.heapTotal / 1048576) * 10) / 10,
+    },
+    cpuMs: {
+      user: Math.round(cpu.user / 1000),
+      system: Math.round(cpu.system / 1000),
+    },
+    views: srv.views,
+    sseStreams: srv.streams,
+    bridgeWindows,
   };
 }

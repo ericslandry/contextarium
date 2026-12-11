@@ -1,0 +1,35 @@
+{
+  "$schema": "https://biomejs.dev/schemas/2.6.10/schema.json",
+  "files": {
+    "includes": [
+      "runtime/**/*.mjs",
+      "vscode/**/*.mjs",
+      "vscode/**/*.cjs",
+      "plugins/**/*.mjs",
+      "bin/**/*.mjs",
+      "dev/**/*.mjs",
+      "tests/**/*.mjs",
+      "!**/node_modules/**",
+      "!vscode/bundled/**",
+      "!vscode/.vscode-test/**"
+    ]
+  },
+  "linter": {
+    "enabled": true,
+    "rules": {
+      "recommended": true,
+      "style": {
+        "recommended": false
+      },
+      "complexity": {
+        "noForEach": "off",
+        "useArrowFunction": "off",
+        "noUselessCatch": "off"
+      },
+      "suspicious": {
+        "noAssignInExpressions": "off",
+        "noExplicitAny": "off"
+      }
+    }
+  }
+}

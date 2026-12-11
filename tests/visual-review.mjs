@@ -13,8 +13,9 @@ const browserPath = process.env.CONTEXTARIUM_BROWSER ||
 if (!output || !browserPath) throw new Error('Run visual-review.mjs <output-dir> [checkout] with Edge or CONTEXTARIUM_BROWSER');
 
 const runtime = pathToFileURL(resolve(checkout, 'runtime') + '/');
-const { Workspace } = await import(new URL('workspace.mjs', runtime));
-const { startWorkspaceServer } = await import(new URL('server.mjs', runtime));
+const { openCdpWebSocket } = await import(new URL('cdp-ws.mjs', runtime).href);
+const { Workspace } = await import(new URL('workspace.mjs', runtime).href);
+const { startWorkspaceServer } = await import(new URL('server.mjs', runtime).href);
 const relay = JSON.parse(await readFile(new URL('../docs/examples/relay.json', import.meta.url), 'utf8'));
 const reading = JSON.parse(await readFile(new URL('./fixtures/reading.json', import.meta.url), 'utf8'));
 const document = compositions => ({ format: 'contextarium-workspace', version: 1, compositions });
@@ -53,8 +54,7 @@ try {
       return tabs.find(page => page.type === 'page')?.webSocketDebuggerUrl;
     } catch { return false; }
   }, 'browser debug target');
-  socket = new WebSocket(debuggerUrl);
-  await once(socket, 'open');
+  socket = await openCdpWebSocket(debuggerUrl);
   let sequence = 0;
   let motionFrames;
   const pending = new Map();
@@ -90,7 +90,7 @@ try {
   await rpc('Runtime.enable');
   await rpc('Page.enable');
   for (const [name, width, height] of [['wide', 1280, 800], ['narrow', 430, 660]]) {
-    const directory = resolve(output, name);
+    const directory = resolve(output, String(name));
     const motionDirectory = join(directory, 'motion');
     await mkdir(motionDirectory, { recursive: true });
     const screenshot = async name => {

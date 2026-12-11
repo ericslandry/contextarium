@@ -1,5 +1,6 @@
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
+import { openCdpWebSocket } from './cdp-ws.mjs';
 import { existsSync } from 'node:fs';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -45,7 +46,7 @@ async function pollUntil(check, description, timeoutMs = 12_000, intervalMs = 45
 }
 
 export async function captureCanvasView({
-  url,
+  url = '',
   targetId = null,
   expectedCount = 0,
   width = 960,
@@ -87,8 +88,7 @@ export async function captureCanvasView({
       } catch { return false; }
     }, 'headless browser debug target', startupTimeout);
 
-    socket = new WebSocket(wsUrl);
-    await once(socket, 'open');
+    socket = await openCdpWebSocket(wsUrl);
     const pending = new Map();
     let seq = 0;
     socket.addEventListener('message', ({ data }) => {

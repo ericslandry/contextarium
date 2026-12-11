@@ -124,7 +124,11 @@ test('native adapter publishes workflow results, reports failures, and recovers 
 
     const beforeFailure = (await inspect()).workspace;
     const timeoutError = 'Workflow agent reached its execution deadline';
-    const delayedDetail = Promise.withResolvers();
+    let resolveDelayedDetail;
+    const delayedDetail = {
+      promise: new Promise(resolve => { resolveDelayedDetail = resolve; }),
+      resolve: resolveDelayedDetail,
+    };
     fixture.plans.set('Deadline', { outcome: { status: 'error', error: timeoutError }, detail: delayedDetail.promise });
     await invoke('request_visualization', { intent: 'Deadline' });
     await eventually(() => events.some(message => message.type === 'status' && message.kind === 'error' && message.text === timeoutError));
@@ -210,7 +214,7 @@ test('native adapter publishes workflow results, reports failures, and recovers 
     assert.equal(fixture.modelListCalls, listCallsBeforeEmpty + 1);
     assert.equal((await inspect()).lastWorkflow.fallback, 'empty-model-catalog');
 
-    fixture.models = [{ id: 'conversation-model' }];
+    fixture.models = [{ id: 'conversation-model', name: 'conversation-model', supportedReasoningEfforts: [], supportedContextTiers: [] }];
     assert.deepEqual(await invoke('set_background_model', { mode: 'fast' }), { backgroundAgent: { mode: 'fast' } });
     await invoke('request_visualization', { intent: 'Unavailable fast model fallback' });
     await eventually(() => events.find(message => message.type === 'delta' && message.revision === 7));
@@ -219,8 +223,8 @@ test('native adapter publishes workflow results, reports failures, and recovers 
 
     // Newer Haiku 5.5 with empty supportedReasoningEfforts defaults to low effort over Gemini 4 Flash.
     fixture.models = [
-      { id: 'gemini-4-flash', supportedReasoningEfforts: [] },
-      { id: 'claude-haiku-5.5', supportedReasoningEfforts: [] },
+      { id: 'gemini-4-flash', name: 'gemini-4-flash', supportedReasoningEfforts: [], supportedContextTiers: [] },
+      { id: 'claude-haiku-5.5', name: 'claude-haiku-5.5', supportedReasoningEfforts: [], supportedContextTiers: [] },
     ];
     assert.deepEqual(await invoke('set_background_model', { mode: 'fast' }), { backgroundAgent: { mode: 'fast' } });
     await invoke('request_visualization', { intent: 'Use the first available fast alternative' });
@@ -420,6 +424,34 @@ test('native adapter publishes workflow results, reports failures, and recovers 
     assert.equal((await fetch(rotated.url)).status, 200);
     // Opening an already-closed previous sessionId is rejected as inactive.
     await assert.rejects(() => canvas.open({ sessionId: 'cleared-session-2', instanceId }), /inactive/);
+
+    // Verify session.clear event resets cleanly, rotates session, and exposes runtimeMetrics.
+    event('session.clear');
+    const afterClear = await canvas.open({ sessionId: 'cleared-session-4', instanceId });
+    assert.equal((await fetch(afterClear.url)).status, 200);
+    const afterInspect = await inspect();
+    assert.equal(typeof afterInspect.runtimeMetrics?.nodeVersion, 'string');
+    assert.ok(afterInspect.runtimeMetrics?.memoryMb?.rss > 0);
+    assert.ok(afterInspect.lifecycleLog.some(entry => entry.event === 'session.clear'));
+    assert.equal(afterInspect.sessionUsage.runs, 0);
+    assert.deepEqual(afterInspect.sessionUsage.budget, { maxRuns: null, maxNanoAiu: null, maxEstimatedTokens: null });
+
+    // Opt-in session budget allows up to maxRuns and blocks further background AI runs until cleared.
+    fixture.plans.set('Budget check 1', {
+      upsert: [{ id: 'budget-card', title: 'Budget 1', x: 0, y: 0, width: 320, height: 180, html: '<p>One</p>' }],
+      focusId: 'budget-card',
+    });
+    assert.deepEqual((await invoke('set_usage_budget', { maxRuns: 1 })).budget, { maxRuns: 1, maxNanoAiu: null, maxEstimatedTokens: null });
+    await invoke('request_visualization', { intent: 'Budget check 1' });
+    await eventually(async () => (await inspect()).sessionUsage?.runs === 1);
+    const gatedSnap = (await inspect()).sessionUsage;
+    assert.equal(gatedSnap.budgetExceeded, true);
+    assert.ok(gatedSnap.totalActiveMs >= 0);
+
+    await invoke('request_visualization', { intent: 'Budget check 2' });
+    await eventually(async () => /usage budget reached/i.test((await inspect()).lastWorkflowFailure?.error ?? ''));
+    await invoke('set_usage_budget', { maxRuns: 0 });
+    assert.equal((await inspect()).sessionUsage.budgetExceeded, false);
   } finally {
     event('session.shutdown');
     await reader.cancel().catch(() => {});

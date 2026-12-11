@@ -3,7 +3,6 @@ name: cx-bridge
 description: Toggle Contextarium's opt-in local loopback API bridge, manage persistent bridge manifests, or launch a live zero-AI watcher for any CLI or system of record.
 argument-hint: "[on|off | list | run <name> | <cli or source> <what to track> [--once]]"
 ---
-
 # Contextarium external bridge (`/cx-bridge`)
 
 ## Status, toggle, or saved bridges

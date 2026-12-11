@@ -1,5 +1,9 @@
 .vscode/**
 scripts/**
+tests/**
+node_modules/**
+.vscode-test/**
+package-lock.json
 *.vsix
 README.openvsx.md
 **/__pycache__/**

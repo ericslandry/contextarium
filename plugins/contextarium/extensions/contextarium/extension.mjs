@@ -10,7 +10,8 @@ import { deleteBoard, listBoards, loadBoard, saveBoard } from '../../../../runti
 import { captureCanvasView } from '../../../../runtime/capture.mjs';
 import { Coordinator } from '../../../../runtime/coordinator.mjs';
 import { observeForeground } from '../../../../runtime/foreground.mjs';
-import { startWorkspaceServer } from '../../../../runtime/server.mjs';
+import { collectRuntimeMetrics, startWorkspaceServer } from '../../../../runtime/server.mjs';
+import { createUsageTracker } from '../../../../runtime/usage.mjs';
 import { Workspace } from '../../../../runtime/workspace.mjs';
 
 const load = path => readFile(new URL(path, import.meta.url), 'utf8');
@@ -202,6 +203,7 @@ let session;
 let activeSessionId;
 let workspace;
 let coordinator;
+let usageTracker;
 let observer;
 let unsubscribe;
 let server;
@@ -281,7 +283,7 @@ function warmFastModel() {
   warmingFastAgent = modelCatalog().catch(() => {}).finally(() => { warmingFastAgent = null; });
 }
 
-async function configureBackgroundAgent({ model, reasoningEffort, contextTier, mode } = {}) {
+async function configureBackgroundAgent({ model = undefined, reasoningEffort = undefined, contextTier = undefined, mode = undefined } = {}) {
   if (mode !== undefined) {
     if (!['fast', 'hybrid'].includes(mode) || model !== undefined || reasoningEffort !== undefined || contextTier !== undefined) {
       throw new Error('Supply only mode "fast" or "hybrid" to configure automatic model selection');
@@ -350,6 +352,13 @@ async function collectRunDetail(diagnostic, cancellation) {
         consumedNanoAiu: consumedNanoAiu ?? null,
       };
     }) ?? null;
+    if (diagnostic.runId) {
+      usageTracker?.recordRunDetail(diagnostic.runId, {
+        activeMs: diagnostic.activeMs,
+        consumedNanoAiu: diagnostic.consumedNanoAiu,
+        agents: diagnostic.agents,
+      });
+    }
   } catch (error) {
     diagnostic.detailError = errorMessage(error);
   }
@@ -385,6 +394,11 @@ async function compose(input, signal, timing) {
   };
   try {
     signal.throwIfAborted();
+    const budgetGate = usageTracker?.checkBudget();
+    if (budgetGate && !budgetGate.allowed) {
+      setStatus('Usage budget reached', 'error', budgetGate.reason);
+      throw new Error(`Contextarium session usage budget reached (${budgetGate.reason}). Call set_usage_budget to raise or clear the cap.`);
+    }
     const useParallel = input?.request?.strategy === 'parallel' || (input?.request?.strategy !== 'single' && backgroundAgent?.mode === 'hybrid');
     if (agentOptions === null || useParallel) {
       if (warmingFastAgent) await warmingFastAgent;
@@ -450,6 +464,14 @@ async function compose(input, signal, timing) {
     recentWorkflows.push(diagnostic);
     if (recentWorkflows.length > 5) recentWorkflows.shift();
     if (failureMessage && !signal.aborted) lastWorkflowFailure = diagnostic;
+    if (diagnostic.runId) {
+      usageTracker?.recordRun({
+        runId: diagnostic.runId,
+        model: null,
+        status: diagnostic.status,
+        activeMs: diagnostic.elapsedMs,
+      });
+    }
     // Diagnostic RPCs must never hold up publication or the next request.
     if (run) void collectRunDetail(diagnostic, cancellation);
   }
@@ -475,13 +497,32 @@ const canvas = createCanvas({
           recommendedInstanceId: openInstanceIds[0] ?? 'contextarium',
           workspace: workspace?.snapshot() ?? null, presentation: presentation ?? null,
           diagnostics: server?.diagnostics() ?? [],
+          ...(server?.prContext() ? { prContext: server.prContext() } : {}),
           guide, status: activity.text,
           automaticMode: coordinator?.mode ?? 'off', externalBridge: server?.bridgeStatus() ?? { enabled: false, url: null },
           savedBoards: listBoards().map(({ name, title, savedAt, panelCount, beatCount }) => ({ name, title, savedAt, panelCount, beatCount })),
           backgroundAgent: backgroundAgent ?? fastDefault,
           lastUsage: lastWorkflow?.agents ?? null, lastWorkflow, lastWorkflowFailure, recentWorkflows,
           lifecycleLog,
+          sessionUsage: usageTracker?.snapshot() ?? null,
+          runtimeMetrics: collectRuntimeMetrics({ server, registryPath: bridgeRegistryPath() }),
         };
+      },
+    },
+    {
+      name: 'set_usage_budget',
+      description: 'Read or configure an opt-in session usage budget for Contextarium background AI runs (unlimited by default; pass 0 or null to clear a limit). Zero-AI tools like /cx-pr, /cx-bridge, control_canvas, and manage_boards are never blocked.',
+      inputSchema: {
+        type: 'object', additionalProperties: false,
+        properties: {
+          maxRuns: { type: ['integer', 'null'] },
+          maxNanoAiu: { type: ['number', 'null'] },
+          resetUsage: { type: 'boolean' },
+        },
+      },
+      handler: ({ input }) => {
+        if (!usageTracker) usageTracker = createUsageTracker();
+        return usageTracker.setBudget(input ?? {});
       },
     },
     {
@@ -658,6 +699,7 @@ const canvas = createCanvas({
         if (action === 'load') {
           const { meta, workspace: doc } = loadBoard(name);
           coordinator.reset(`Loaded board "${meta.title}"`);
+          server?.clearPrContext();
           const imported = workspace.import(doc, workspace.ticket());
           if (imported.status !== 'committed') throw new Error(`Failed to load board "${meta.name}"`);
           activated = true;
@@ -733,6 +775,7 @@ const canvas = createCanvas({
       startingServer ??= startWorkspaceServer({
         workspace, activity: () => activity,
         host: 'copilot-app',
+        workspacePath: process.cwd(),
         loadExample: async () => JSON.parse(await load('../../../../docs/examples/about-contextarium.json')),
         bridgeRegistryPath: bridgeRegistryPath(),
         onImport: () => { coordinator.reset(); setStatus('Workspace imported'); },
@@ -772,7 +815,7 @@ const canvas = createCanvas({
       throw error;
     }
   },
-  onClose: async ({ sessionId, instanceId } = {}) => {
+  onClose: async ({ sessionId = null, instanceId = null } = {}) => {
     recordLifecycle('onClose', { sameSession: !sessionId || sessionId === activeSessionId });
     if (sessionId && sessionId !== activeSessionId) return;
     const staleBeforeReset = unclosedBeforeReset.get(instanceId) ?? 0;
@@ -852,6 +895,7 @@ function startSession(sessionId) {
   lastWorkflowFailure = null;
   recentWorkflows = [];
   workspace = new Workspace(sessionId);
+  usageTracker = createUsageTracker();
   coordinator = new Coordinator({
     workspace, compose, presentation: () => presentation, onStatus: setStatus, onPublicationError: recordPublicationError,
   });

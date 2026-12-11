@@ -2,7 +2,6 @@
 name: cx-brief
 description: Build a 4-5 stop guided Story Beat walkthrough on the Contextarium spatial canvas over MCP, ready for Play mode.
 ---
-
 # Guided Story Beat walkthrough (`/cx-brief`)
 
 1. Call `inspect_workspace` on the `contextarium` MCP server to inspect existing panels, diagnostics, and load the canonical authoring guide (`guide`).

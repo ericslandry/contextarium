@@ -24,6 +24,7 @@ All fonts shipped in `runtime/fonts/` (and embedded into offline HTML exports by
 ## Runtime & build dependencies
 
 - **Node.js runtime (`runtime/`, `plugins/contextarium/`, `vscode/`):** Zero third-party runtime npm dependencies; uses Node.js built-in modules (`node:http`, `node:fs`, `node:crypto`, `node:child_process`, etc.) plus the host-provided `@github/copilot-sdk/extension` (Copilot app) or `vscode` API (VS Code).
+- **Development-only tooling (`devDependencies`, never bundled or published):** `typescript` (Apache-2.0), `@types/node` (MIT), `@biomejs/biome` (MIT/Apache-2.0), and `@vscode/test-electron` (MIT in `vscode/package.json`) are used strictly for local/CI typechecking, linting, and Extension Host testing and are excluded from the published npm package and `.vsix` bundle.
 - **Optional Python narration (`runtime/narrate.py`):** Uses Python standard library modules for MP3 frame inspection, silence synthesis, and HTML embedding. Neural voice synthesis calls the optional external `edge-tts` package (LGPL-3.0, **not vendored** in this repository) only when a user explicitly installs it and runs `/cx-narrate` or `runtime/narrate.py`.
 - **CI packaging (`publish-vscode.yml`):** Invokes `@vscode/vsce` at build time in GitHub Actions to package and publish `.vsix` bundles over OIDC Trusted Publishing; `@vscode/vsce` is not bundled inside the extension.
 - **Icons & brand art (`vscode/icon.png`, `docs/social-preview.jpg`, inline Planetarium Dome SVG):** Created specifically for Contextarium in this repository.

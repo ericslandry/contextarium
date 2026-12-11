@@ -1,0 +1,123 @@
+{
+  "format": "contextarium-workspace",
+  "version": 1,
+  "compositions": [
+    {
+      "id": "session-timeline",
+      "title": "A Real Session, Turn by Turn",
+      "x": 0,
+      "y": 0,
+      "width": 500,
+      "height": 420,
+      "scale": 1,
+      "opacity": 1,
+      "z": 0,
+      "parent": null,
+      "html": "<section class=\"ct-panel st-panel\" data-ct-stepper=\"session-turns\" data-initial=\"1\" aria-labelledby=\"st-title\">\n  <header class=\"st-head\">\n    <div><span class=\"ct-tag\">4-Turn Debugging Session</span><h1 id=\"st-title\" class=\"st-title\">Turn by Turn</h1></div>\n    <span class=\"ct-meta st-pill\" data-step-status>Turn 1 · Map the flow</span>\n  </header>\n  <div class=\"ct-btn-group st-btns\" role=\"group\" aria-label=\"Conversation turns\">\n    <button type=\"button\" class=\"ct-btn\" data-step-btn=\"1\" data-step-label=\"Turn 1 · Map the flow\">1 · Map</button>\n    <button type=\"button\" class=\"ct-btn\" data-step-btn=\"2\" data-step-label=\"Turn 2 · Spot the spike\">2 · Zoom</button>\n    <button type=\"button\" class=\"ct-btn\" data-step-btn=\"3\" data-step-label=\"Turn 3 · Add backoff lab\">3 · Lab</button>\n    <button type=\"button\" class=\"ct-btn\" data-step-btn=\"4\" data-step-label=\"Turn 4 · Pin &amp; prune\">4 · Refine</button>\n  </div>\n  <div class=\"st-turns\">\n    <article class=\"st-turn\" data-step-min=\"1\" data-step-dim-past>\n      <strong>Turn 1 · You ask:</strong>\n      <span>\"Map our webhook delivery path from ingest to downstream API.\"</span>\n    </article>\n    <article class=\"st-turn\" data-step-min=\"2\" data-step-dim-past>\n      <strong>Turn 2 · Follow-up:</strong>\n      <span>\"Zoom into why retries spike after a 3-second outage, plus check DNS TTL.\"</span>\n    </article>\n    <article class=\"st-turn\" data-step-min=\"3\" data-step-dim-past>\n      <strong>Turn 3 · Interactive test:</strong>\n      <span>\"Add an exponential backoff + jitter lab beside the worker so I can test peak load.\"</span>\n    </article>\n    <article class=\"st-turn\" data-step-min=\"4\">\n      <strong>Turn 4 · Final curation:</strong>\n      <span>\"DNS TTL was fine; fade that note out and lock the backoff design.\"</span>\n    </article>\n  </div>\n</section>",
+      "css": ".st-panel { width: 100%; height: 100%; box-sizing: border-box; padding: 18px 20px; display: flex; flex-direction: column; gap: 10px; color: var(--ct-fg); }\n.st-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }\n.st-title { margin: 4px 0 0; font-size: 24px; font-weight: 800; letter-spacing: -0.02em; }\n.st-pill { padding: 3px 9px; border-radius: 999px; border: 1px solid rgba(127, 176, 218, 0.35); background: rgba(11, 15, 22, 0.7); color: var(--ct-info); }\n.st-btns { flex-wrap: wrap; }\n.st-turns { display: flex; flex-direction: column; gap: 8px; }\n.st-turn { padding: 9px 11px; border-radius: 9px; background: rgba(11, 15, 22, 0.68); border: 1px solid rgba(141, 151, 168, 0.22); display: flex; flex-direction: column; gap: 2px; transition: opacity 0.2s ease, border-color 0.2s ease; }\n.st-turn[data-step-state=\"future\"] { display: flex !important; opacity: 0.38; }\n.st-turn[data-step-state=\"active\"] { border-color: rgba(240, 180, 76, 0.55); opacity: 1; }\n.st-turn strong { font-size: 11.5px; font-family: var(--ct-mono); color: var(--ct-accent); }\n.st-turn span { font-size: 12px; line-height: 1.38; color: var(--ct-fg); }",
+      "js": ""
+    },
+    {
+      "id": "webhook-map",
+      "title": "Webhook Delivery Architecture",
+      "x": 680,
+      "y": 0,
+      "width": 640,
+      "height": 330,
+      "scale": 1,
+      "opacity": 1,
+      "z": 0,
+      "parent": null,
+      "html": "<section class=\"ct-plate wm-plate\" data-ct-stepper=\"session-turns\" data-initial=\"1\" aria-labelledby=\"wm-title\">\n  <header class=\"wm-head\">\n    <div><span class=\"ct-tag\">Anchored Landmark · Updates in Place</span><h2 id=\"wm-title\" class=\"wm-title\">Webhook Retry Path</h2></div>\n    <span class=\"ct-meta\" data-step-show=\"1\">Turn 1: Baseline pipeline</span>\n    <span class=\"ct-meta wm-warn\" data-step-show=\"2\">Turn 2: Bottleneck at immediate retry</span>\n    <span class=\"ct-meta wm-gold\" data-step-show=\"3\">Turn 3: Backoff gate wired in</span>\n    <span class=\"ct-meta wm-ok\" data-step-show=\"4\">Turn 4: Verified steady state</span>\n  </header>\n  <svg class=\"wm-svg\" viewBox=\"0 0 600 186\" role=\"img\" aria-label=\"Webhook pipeline from ingest to queue, worker, optional backoff gate, and downstream API\">\n    <defs>\n      <marker id=\"wm-arr\" viewBox=\"0 0 10 10\" refX=\"8\" refY=\"5\" markerWidth=\"6\" markerHeight=\"6\" orient=\"auto\">\n        <path d=\"M 1 1.5 L 8.5 5 L 1 8.5 z\" fill=\"#56ccf2\" />\n      </marker>\n      <marker id=\"wm-arr-gold\" viewBox=\"0 0 10 10\" refX=\"8\" refY=\"5\" markerWidth=\"6\" markerHeight=\"6\" orient=\"auto\">\n        <path d=\"M 1 1.5 L 8.5 5 L 1 8.5 z\" fill=\"#f0b44c\" />\n      </marker>\n    </defs>\n    <rect width=\"600\" height=\"186\" rx=\"12\" fill=\"rgba(11, 15, 22, 0.82)\" stroke=\"rgba(141, 151, 168, 0.18)\" />\n    <path d=\"M 118 76 L 166 76\" stroke=\"#56ccf2\" stroke-width=\"2\" class=\"ct-signal-flow\" marker-end=\"url(#wm-arr)\" />\n    <path d=\"M 276 76 L 324 76\" stroke=\"#56ccf2\" stroke-width=\"2\" class=\"ct-signal-flow\" marker-end=\"url(#wm-arr)\" />\n    <path d=\"M 434 76 L 478 76\" stroke=\"#56ccf2\" stroke-width=\"2\" class=\"ct-signal-flow\" marker-end=\"url(#wm-arr)\" />\n\n    <rect x=\"20\" y=\"48\" width=\"98\" height=\"56\" rx=\"10\" fill=\"#121a26\" stroke=\"#56ccf2\" stroke-width=\"1.5\" />\n    <text x=\"69\" y=\"73\" text-anchor=\"middle\" class=\"wm-n\">Ingest</text>\n    <text x=\"69\" y=\"90\" text-anchor=\"middle\" class=\"wm-s\">Events in</text>\n\n    <rect x=\"172\" y=\"48\" width=\"104\" height=\"56\" rx=\"10\" fill=\"#121a26\" stroke=\"#56ccf2\" stroke-width=\"1.5\" />\n    <text x=\"224\" y=\"73\" text-anchor=\"middle\" class=\"wm-n\">Queue</text>\n    <text x=\"224\" y=\"90\" text-anchor=\"middle\" class=\"wm-s\">Durable log</text>\n\n    <rect x=\"330\" y=\"48\" width=\"104\" height=\"56\" rx=\"10\" fill=\"#121a26\" stroke=\"#56ccf2\" stroke-width=\"1.5\" />\n    <text x=\"382\" y=\"73\" text-anchor=\"middle\" class=\"wm-n\">Worker</text>\n    <text x=\"382\" y=\"90\" text-anchor=\"middle\" class=\"wm-s\">HTTP POST</text>\n\n    <rect x=\"484\" y=\"48\" width=\"98\" height=\"56\" rx=\"10\" fill=\"#121a26\" stroke=\"#56ccf2\" stroke-width=\"1.5\" />\n    <text x=\"533\" y=\"73\" text-anchor=\"middle\" class=\"wm-n\">Partner API</text>\n    <text x=\"533\" y=\"90\" text-anchor=\"middle\" class=\"wm-s\">Target host</text>\n\n    <g data-step-show=\"2\">\n      <path d=\"M 533 106 C 533 152, 224 152, 224 108\" fill=\"none\" stroke=\"#e58e73\" stroke-width=\"2.2\" class=\"ct-signal-flow\" />\n      <rect x=\"276\" y=\"138\" width=\"206\" height=\"26\" rx=\"13\" fill=\"rgba(229, 142, 115, 0.18)\" stroke=\"#e58e73\" />\n      <text x=\"379\" y=\"155\" text-anchor=\"middle\" class=\"wm-bad\">400 req/s immediate retry storm</text>\n    </g>\n    <g data-step-min=\"3\">\n      <path d=\"M 533 106 C 533 150, 410 150, 390 150\" fill=\"none\" stroke=\"#f0b44c\" stroke-width=\"2\" class=\"ct-signal-flow\" />\n      <path d=\"M 278 150 C 245 150, 224 134, 224 108\" fill=\"none\" stroke=\"#f0b44c\" stroke-width=\"2\" class=\"ct-signal-flow\" marker-end=\"url(#wm-arr-gold)\" />\n      <rect x=\"278\" y=\"135\" width=\"122\" height=\"30\" rx=\"9\" fill=\"rgba(240, 180, 76, 0.16)\" stroke=\"#f0b44c\" stroke-width=\"1.5\" />\n      <text x=\"339\" y=\"154\" text-anchor=\"middle\" class=\"wm-good\">Jittered Backoff</text>\n    </g>\n  </svg>\n  <footer class=\"wm-foot\">\n    <span class=\"ct-meta\">Same panel ID updated across all 4 turns</span>\n    <button type=\"button\" class=\"ct-btn ct-btn--ghost\" data-focus=\"retry-zoom\">Zoom into storm detail &#8600;</button>\n  </footer>\n</section>",
+      "css": ".wm-plate { width: 100%; height: 100%; box-sizing: border-box; padding: 18px 20px; display: flex; flex-direction: column; justify-content: space-between; gap: 10px; color: var(--ct-fg); }\n.wm-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }\n.wm-title { margin: 4px 0 0; font-size: 20px; font-weight: 700; }\n.wm-warn { color: var(--ct-warn); } .wm-gold { color: var(--ct-accent); } .wm-ok { color: var(--ct-success); }\n.wm-svg { width: 100%; height: auto; display: block; }\n.wm-n { fill: #ece5d6; font-size: 13px; font-weight: 700; }\n.wm-s { fill: #8d97a8; font-size: 10.5px; }\n.wm-bad { fill: #e58e73; font: 600 10.5px/1 var(--ct-mono); }\n.wm-good { fill: #f0b44c; font: 700 10.5px/1 var(--ct-mono); }\n.wm-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; }",
+      "js": ""
+    },
+    {
+      "id": "retry-zoom",
+      "title": "Why Immediate Retries Spike (Zoom In)",
+      "x": 760,
+      "y": 470,
+      "width": 520,
+      "height": 330,
+      "scale": 0.38,
+      "opacity": 1,
+      "z": 1,
+      "parent": "webhook-map",
+      "html": "<section class=\"ct-lod-stack rz-root\" aria-label=\"Why Immediate Retries Spike\">\n  <div class=\"ct-lod-far rz-far\" data-focus=\"retry-zoom\" role=\"button\" tabindex=\"0\" aria-label=\"Zoom into retry spike breakdown\">\n    <span class=\"ct-tag\">Turn 2 · Nested Detail</span>\n    <strong class=\"rz-far-title\">Retry Storm Math</strong>\n    <span class=\"ct-meta\">Click or zoom closer &#8600;</span>\n  </div>\n  <div class=\"ct-panel ct-lod-detail rz-detail\">\n    <header class=\"rz-head\">\n      <div><span class=\"ct-tag\">Turn 2 Detail</span><h3 class=\"rz-title\">Synchronized Retries Multiply Load</h3></div>\n      <button type=\"button\" class=\"ct-btn ct-btn--ghost\" data-focus=\"webhook-map\">&#8592; Map</button>\n    </header>\n    <p class=\"rz-copy\">A 3-second downstream pause queues 120 failed deliveries. Without delay + jitter, every worker retries in lockstep on the exact same second, turning 40 req/s into 400 req/s.</p>\n    <div class=\"rz-metrics\">\n      <div class=\"rz-box\"><span>Normal rate</span><strong>40 req/s</strong></div>\n      <div class=\"rz-box rz-box--warn\"><span>Immediate retry peak</span><strong>400 req/s</strong></div>\n      <div class=\"rz-box rz-box--ok\"><span>With jitter</span><strong>48 req/s</strong></div>\n    </div>\n  </div>\n</section>",
+      "css": ".rz-root { width: 100%; height: 100%; }\n.rz-far { height: 100%; padding: 24px; border-radius: 16px; background: rgba(18, 26, 38, 0.92); border: 2px dashed var(--ct-warn); display: flex; flex-direction: column; justify-content: center; align-items: flex-start; gap: 10px; cursor: pointer; }\n.rz-far-title { font-family: var(--ct-display); font-size: 32px; font-weight: 800; color: var(--ct-fg); }\n.rz-detail { height: 100%; box-sizing: border-box; padding: 18px 20px; display: flex; flex-direction: column; justify-content: space-between; gap: 10px; }\n.rz-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }\n.rz-title { margin: 4px 0 0; font-size: 18px; font-weight: 700; color: var(--ct-fg); }\n.rz-copy { margin: 0; font-size: 12.5px; line-height: 1.45; color: var(--ct-fg-muted); }\n.rz-metrics { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }\n.rz-box { padding: 10px; border-radius: 9px; background: rgba(11, 15, 22, 0.72); border: 1px solid rgba(141, 151, 168, 0.2); display: flex; flex-direction: column; gap: 3px; }\n.rz-box span { font-size: 11px; color: var(--ct-fg-muted); } .rz-box strong { font: 700 15px/1 var(--ct-mono); color: var(--ct-fg); }\n.rz-box--warn strong { color: var(--ct-warn); } .rz-box--ok strong { color: var(--ct-success); }",
+      "js": ""
+    },
+    {
+      "id": "backoff-lab",
+      "title": "Turn 3 · Backoff & Jitter Lab",
+      "x": 1500,
+      "y": 0,
+      "width": 470,
+      "height": 330,
+      "scale": 1,
+      "opacity": 1,
+      "z": 0,
+      "parent": null,
+      "html": "<section class=\"ct-panel bl-panel\" aria-labelledby=\"bl-title\">\n  <header class=\"bl-head\">\n    <div><span class=\"ct-tag\">Turn 3 · Added Panel</span><h2 id=\"bl-title\" class=\"bl-title\">Backoff Peak Load Lab</h2></div>\n    <span class=\"ct-meta\" data-peak-badge>Safe</span>\n  </header>\n  <div class=\"bl-controls\">\n    <label class=\"bl-field\">Base delay: <strong data-delay-lbl>500 ms</strong><input type=\"range\" min=\"100\" max=\"1500\" step=\"100\" value=\"500\" data-delay></label>\n    <label class=\"bl-field\">Spread jitter: <strong data-jitter-lbl>50%</strong><input type=\"range\" min=\"0\" max=\"80\" step=\"10\" value=\"50\" data-jitter></label>\n  </div>\n  <div class=\"bl-readout\">\n    <div><span>Estimated retry peak</span><strong data-peak>54 req/s</strong></div>\n    <div class=\"bl-meter\"><div class=\"bl-fill\" data-fill style=\"width: 14%\"></div></div>\n  </div>\n  <p class=\"bl-foot\">Adjust sliders directly during the session instead of guessing numbers in chat.</p>\n</section>",
+      "css": ".bl-panel { width: 100%; height: 100%; box-sizing: border-box; padding: 18px 20px; display: flex; flex-direction: column; justify-content: space-between; gap: 10px; color: var(--ct-fg); }\n.bl-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }\n.bl-title { margin: 4px 0 0; font-size: 20px; font-weight: 700; }\n.bl-controls { display: grid; gap: 10px; padding: 12px; border-radius: 10px; background: rgba(11, 15, 22, 0.68); border: 1px solid rgba(141, 151, 168, 0.18); }\n.bl-field { display: grid; grid-template-columns: 1fr auto; gap: 6px; font-size: 12.5px; color: var(--ct-fg-muted); }\n.bl-field strong { font-family: var(--ct-mono); color: var(--ct-accent); }\n.bl-field input { grid-column: 1 / -1; }\n.bl-readout { padding: 12px; border-radius: 10px; background: rgba(11, 15, 22, 0.85); border: 1px solid rgba(92, 203, 138, 0.3); display: flex; flex-direction: column; gap: 8px; }\n.bl-readout > div:first-child { display: flex; justify-content: space-between; align-items: baseline; }\n.bl-readout span { font-size: 12px; color: var(--ct-fg-muted); } .bl-readout strong { font: 700 18px/1 var(--ct-mono); color: var(--ct-success); }\n.bl-meter { height: 10px; border-radius: 999px; background: rgba(141, 151, 168, 0.18); overflow: hidden; }\n.bl-fill { height: 100%; background: linear-gradient(90deg, #5ccb8a, #f0b44c); transition: width 0.15s ease; }\n.bl-foot { margin: 0; font-size: 11.5px; color: var(--ct-fg-muted); }",
+      "js": "const dIn = root.querySelector('[data-delay]');\nconst jIn = root.querySelector('[data-jitter]');\nconst dLbl = root.querySelector('[data-delay-lbl]');\nconst jLbl = root.querySelector('[data-jitter-lbl]');\nconst peakEl = root.querySelector('[data-peak]');\nconst badgeEl = root.querySelector('[data-peak-badge]');\nconst fillEl = root.querySelector('[data-fill]');\nconst update = () => {\n  const d = Number(dIn.value);\n  const j = Number(jIn.value);\n  dLbl.textContent = d + ' ms';\n  jLbl.textContent = j + '%';\n  const peak = Math.round(40 + (360 * (100 / Math.max(d, 100))) * (1 - j / 120));\n  peakEl.textContent = peak + ' req/s';\n  fillEl.style.width = Math.min(100, Math.round((peak / 400) * 100)) + '%';\n  badgeEl.textContent = peak <= 90 ? 'Safe' : peak <= 180 ? 'Watch' : 'Overload';\n  peakEl.style.color = peak <= 90 ? 'var(--ct-success)' : peak <= 180 ? 'var(--ct-accent)' : 'var(--ct-warn)';\n};\ndIn.addEventListener('input', update, { signal: lifecycle.signal });\njIn.addEventListener('input', update, { signal: lifecycle.signal });\nupdate();"
+    },
+    {
+      "id": "dead-end-note",
+      "title": "Turn 2 Hypothesis: DNS TTL (Ruled Out)",
+      "x": 1500,
+      "y": 470,
+      "width": 470,
+      "height": 210,
+      "scale": 1,
+      "opacity": 0.42,
+      "z": 0,
+      "parent": null,
+      "html": "<section class=\"ct-panel dn-panel\" aria-labelledby=\"dn-title\">\n  <header class=\"dn-head\">\n    <span class=\"ct-tag\">Turn 4 · Faded Hypothesis</span>\n    <h2 id=\"dn-title\" class=\"dn-title\">DNS TTL Check (Ruled Out)</h2>\n  </header>\n  <p class=\"dn-body\">Turn 2 checked resolver caching, but logs showed 0 lookup failures. Dimmed into background so the backoff fix stays prominent (or click <strong>&#215;</strong> to remove).</p>\n</section>",
+      "css": ".dn-panel { width: 100%; height: 100%; box-sizing: border-box; padding: 18px 20px; display: flex; flex-direction: column; justify-content: center; gap: 8px; color: var(--ct-fg); border-style: dashed; }\n.dn-title { margin: 4px 0 0; font-size: 18px; font-weight: 700; }\n.dn-body { margin: 0; font-size: 12.5px; line-height: 1.45; color: var(--ct-fg-muted); }",
+      "js": ""
+    }
+  ],
+  "links": [
+    { "from": "session-timeline", "to": "webhook-map", "label": "Turn 1: Anchors map" },
+    { "from": "webhook-map", "to": "retry-zoom", "label": "Turn 2: Zoom detail" },
+    { "from": "webhook-map", "to": "backoff-lab", "label": "Turn 3: Test fix" },
+    { "from": "session-timeline", "to": "dead-end-note", "label": "Turn 4: Ruled out" }
+  ],
+  "beats": [
+    {
+      "id": null,
+      "caption": "How one board grows across a 4-turn debugging session instead of getting buried in chat.",
+      "narration": "Here is what a real debugging session looks like across four turns. Instead of repeating diagrams down your chat thread, one spatial board grows and stays organized."
+    },
+    {
+      "id": "session-timeline",
+      "step": "1",
+      "caption": "Turn 1: You ask to map the webhook delivery pipeline; your agent anchors the main landmark.",
+      "narration": "In turn one, you ask for a map of your webhook pipeline. Your agent places a clean starting landmark on the right."
+    },
+    {
+      "id": "webhook-map",
+      "step": "2",
+      "caption": "Turn 2: Follow-up updates the same map in place to highlight the immediate retry spike.",
+      "narration": "In turn two, you investigate a retry storm. Instead of drawing a second copy, your assistant updates the existing map in place."
+    },
+    {
+      "id": "retry-zoom",
+      "caption": "Zoom in closer to read the retry storm math tucked beneath the pipeline.",
+      "narration": "Supporting details like the retry storm breakdown sit nested below at a smaller scale, ready when you zoom closer."
+    },
+    {
+      "id": "backoff-lab",
+      "step": "3",
+      "caption": "Turn 3: You ask for an interactive backoff lab to test peak load with sliders.",
+      "narration": "In turn three, you ask for a live backoff and jitter lab so you can dial delay and spread directly on the board."
+    },
+    {
+      "id": "dead-end-note",
+      "step": "4",
+      "caption": "Turn 4: Ruled-out hypotheses fade into the background while the verified fix stays sharp.",
+      "narration": "Finally, in turn four, the ruled-out D N S hypothesis gently fades back, keeping your verified solution front and center."
+    }
+  ]
+}

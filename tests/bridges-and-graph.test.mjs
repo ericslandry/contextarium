@@ -7,11 +7,14 @@ import { test } from 'node:test';
 import { openBenchmarkBrowser, poll } from '../dev/benchmark-browser.mjs';
 import { captureCanvasView, findBrowserExecutable } from '../runtime/capture.mjs';
 import {
+  listActiveBridges,
   listBridgeManifests,
   loadBridgeManifest,
   readActiveBridge,
+  registerActiveBridge,
   runBridge,
   saveBridgeManifest,
+  touchActiveBridge,
   validateBridgeManifest,
 } from '../runtime/bridges.mjs';
 import { buildGraphCandidate, buildTableCandidate, buildTimelineCandidate, resolveOntology } from '../runtime/graph-renderer.mjs';
@@ -397,3 +400,87 @@ test('browser supports lifecycle linked-brushing bus, semantic CSS tokens, and p
       await browser?.close();
     }
   });
+
+test('multi-window active-bridge registry supports concurrent servers, workspace matching, focus promotion, and dead-PID pruning', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'contextarium-multi-win-'));
+  const registryPath = join(dir, 'active-bridge.json');
+  const wsA = new Workspace('win-a');
+  const wsB = new Workspace('win-b');
+  const repoA = join(dir, 'repo-a');
+  const repoB = join(dir, 'repo-b');
+  const srvA = await startWorkspaceServer({
+    workspace: wsA,
+    activity: () => ({ text: 'Ready', kind: 'idle' }),
+    host: 'vscode',
+    workspacePath: repoA,
+    bridgeRegistryPath: registryPath,
+  });
+  const srvB = await startWorkspaceServer({
+    workspace: wsB,
+    activity: () => ({ text: 'Ready', kind: 'idle' }),
+    host: 'copilot-app',
+    workspacePath: repoB,
+    bridgeRegistryPath: registryPath,
+  });
+  try {
+    const bA = srvA.configureBridge(true);
+    const bB = srvB.configureBridge(true);
+    assert.ok(existsSync(registryPath));
+
+    const all = listActiveBridges({ registryPath });
+    assert.equal(all.length, 2);
+    assert.equal(readActiveBridge({ registryPath, workspacePath: join(repoA, 'src') }).url, bA.url);
+    assert.equal(readActiveBridge({ registryPath, workspacePath: repoB }).url, bB.url);
+
+    // Focus promotion moves activeKey back to srvA without dropping srvB.
+    assert.equal(srvA.touchBridge(), true);
+    assert.equal(readActiveBridge({ registryPath }).url, bA.url);
+    assert.equal(listActiveBridges({ registryPath }).length, 2);
+
+    // Dead PID entries are pruned automatically when reading or registering.
+    registerActiveBridge({
+      registryPath,
+      windowKey: '99999999:dead-win',
+      url: 'http://127.0.0.1:59999/api',
+      token: 'dead-token',
+      pid: 99999999,
+      workspacePath: repoA,
+    });
+    assert.equal(listActiveBridges({ registryPath }).length, 2);
+
+    // Closing srvB preserves srvA; closing srvA deletes the registry file.
+    srvB.close();
+    assert.equal(listActiveBridges({ registryPath }).length, 1);
+    assert.equal(readActiveBridge({ registryPath }).url, bA.url);
+    assert.equal(touchActiveBridge({ registryPath, url: bB.url }), false);
+
+    srvA.close();
+    assert.equal(existsSync(registryPath), false);
+  } finally {
+    srvA.close();
+    srvB.close();
+    wsA.close();
+    wsB.close();
+    await rm(dir, { recursive: true, force: true }).catch(() => {});
+  }
+});
+
+test('extracted CSS/JS templates render cleanly across graph, table, and timeline builders', () => {
+  const graph = buildGraphCandidate({
+    title: 'Template Graph',
+    nodes: [{ id: 'n1', title: 'Alpha', type: 'Service' }],
+    edges: [],
+  });
+  const hero = graph.candidate.upsert.find(p => p.id === 'graph-hero');
+  const group = graph.candidate.upsert.find(p => p.id === 'graph-type-Service');
+  assert.match(hero.css, /\.graph-stage svg/);
+  assert.match(hero.js, /const data =/);
+  assert.match(group.css, /\.ecard\[data-selected="true"\]/);
+  assert.match(group.js, /const heroId =/);
+
+  const table = buildTableCandidate({ title: 'Rows', columns: ['id'], rows: [{ id: 'r1' }] });
+  assert.match(table.candidate.upsert[0].css, /\.tbl-wrap/);
+
+  const timeline = buildTimelineCandidate({ title: 'Events', events: [{ id: 'e1', time: '10:00', label: 'Start' }] });
+  assert.match(timeline.candidate.upsert[0].css, /\.tl-list/);
+});

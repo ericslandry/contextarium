@@ -4,6 +4,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
+import { openCdpWebSocket } from '../runtime/cdp-ws.mjs';
 
 export async function poll(check, description, timeout = 10_000, interval = 50) {
   for (const end = Date.now() + timeout; Date.now() < end;) {
@@ -42,8 +43,7 @@ export async function openBenchmarkBrowser(browserPath) {
         return pages.find(page => page.type === 'page')?.webSocketDebuggerUrl;
       } catch { return false; }
     }, 'Chromium page', process.env.CI === 'true' ? 45_000 : 10_000);
-    socket = new WebSocket(address);
-    await once(socket, 'open');
+    socket = await openCdpWebSocket(address);
     const pending = new Map();
     let sequence = 0;
     socket.addEventListener('message', ({ data }) => {

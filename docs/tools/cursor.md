@@ -13,7 +13,7 @@ Pair the Open VSX **Contextarium Canvas** extension with Contextarium's zero-dep
 1. **Enable the loopback bridge** so Cursor's MCP server streams panels straight into your open Contextarium tab (the bridge is off by default):
    - Run **`Contextarium: Open Canvas`**, then run **`Contextarium: Toggle Loopback Bridge`** in the Command Palette.
    - To avoid toggling it each session, set `contextarium.autoEnableBridge` to `true` in Cursor Settings.
-   - *(If the bridge is off, MCP calls fall back to launching a separate `127.0.0.1` browser tab instead of updating your Cursor tab.)*
+   - *(If the bridge is off, MCP calls fall back to launching a separate `127.0.0.1` browser tab instead of updating your Cursor tab. Multiple open IDE windows are tracked in `~/.contextarium/active-bridge.json` and matched by workspace path.)*
 2. **Add Contextarium to `~/.cursor/mcp.json`** (global) or `.cursor/mcp.json` (project-only):
    ```json
    {

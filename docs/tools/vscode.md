@@ -54,9 +54,14 @@ Add a zoomable spatial canvas beside **GitHub Copilot Chat** inside **Visual Stu
 - **`Contextarium: Cancel Background Composition`**: Cancel an in-progress async `@contextarium` authoring job.
 - **`Contextarium: Save Named Board`** / **`Contextarium: Switch Named Board`** / **`Contextarium: Delete Named Board`**: Manage persistent named boards under `~/.contextarium/boards/`.
 - **`Contextarium: Stop Live PR Watcher`**: Stop an active `@contextarium /pr` live polling session.
-- **`Contextarium: Toggle Loopback Bridge`**: Enable or disable the opt-in loopback `/api` bridge (`~/.contextarium/active-bridge.json`) so external MCP clients and CLI watchers can drive your open VS Code canvas. Set `contextarium.autoEnableBridge` to `true` in Settings to enable it automatically whenever the canvas opens.
+- **`Contextarium: Toggle Loopback Bridge`**: Enable or disable the opt-in loopback `/api` bridge (`~/.contextarium/active-bridge.json`, supporting multiple open IDE windows matched by workspace path) so external MCP clients and CLI watchers can drive your open VS Code canvas. Set `contextarium.autoEnableBridge` to `true` in Settings to enable it automatically whenever the canvas opens.
 
-For live GitHub PR watching, persistent `.bridge.json` CLI watchers, named boards, and offline or neural-narrated HTML export (`runtime/narrate.py`), see [Advanced Features](../ADVANCED.md) or browse the [Examples Gallery](../examples/).
+For live GitHub PR watching, persistent `.bridge.json` CLI watchers, named boards, optional session token budgets (`contextarium.sessionTokenBudget` and `contextarium.showUsageInChat`), and offline or neural-narrated HTML export (`runtime/narrate.py` sends Story Beat text to Microsoft Edge cloud TTS), see [Advanced Features](../ADVANCED.md) or browse the [Examples Gallery](../examples/) (including *Ways to Ask Your Agent*, *A Real Session, Turn by Turn*, and *Live Boards with Zero AI*).
+
+### Token usage & budgets
+
+- Authoring boards via `@contextarium` (or Agent Mode tools `#contextariumCommit`) invokes your selected Copilot Chat model and consumes Copilot tokens/requests.
+- By default, VS Code shows estimated per-run and session token totals (`contextarium.showUsageInChat: true`) and leaves the session budget unlimited (`contextarium.sessionTokenBudget: 0`). Set `contextarium.sessionTokenBudget` to any positive integer to stop further AI runs once the cap is reached; zero-AI commands (`/pr`, `/bridge`, `/boards`, `/clear`) remain unrestricted.
 
 ## Security & Trust Model
 

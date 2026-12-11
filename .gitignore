@@ -5,6 +5,8 @@ __pycache__/
 .env.*
 playwright-report/
 test-results/
+.vscode-test/
+vscode/node_modules/
 vscode/bundled/
 vscode/*.vsix
 vscode/LICENSE

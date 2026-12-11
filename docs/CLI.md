@@ -16,12 +16,14 @@ Using a different MCP CLI? See the generic `mcpServers` config and `--dir` skill
 
 ## Zero-AI terminal scripts
 
-When an IDE canvas has its loopback bridge enabled (`~/.contextarium/active-bridge.json`), you can push panels, diffs, graphs, and live GitHub PRs directly from your shell with **zero AI calls**:
+When an IDE canvas has its loopback bridge enabled (`~/.contextarium/active-bridge.json`, supporting multiple concurrent IDE windows matched by workspace path or `--window`), you can push panels, diffs, graphs, and live GitHub PRs directly from your shell with **zero AI calls**:
 
 ```sh
+npx -y contextarium status --all    # list all active IDE bridge windows
 npx -y contextarium diff            # map uncommitted git changes against HEAD
-npx -y contextarium pr --once       # one-shot sync for the current branch PR
-npx -y contextarium inspect         # inspect workspace JSON and diagnostics
+npx -y contextarium pr --once       # one-shot PR sync (Snapshot mode, log tails, Copy-for-chat prompts)
+npx -y contextarium pr              # live polling PR watcher (Live mode, adaptive compact/full layout)
+npx -y contextarium inspect         # inspect workspace JSON, prContext, and diagnostics
 npx -y contextarium card --id notes --title "Status" --text "All checks green"
 npx -y contextarium graph data.json
 npx -y contextarium control focus notes

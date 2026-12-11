@@ -2,7 +2,6 @@
 name: cx-lab
 description: Build an interactive Contextarium simulation panel with live sliders, controls, and readouts over MCP.
 ---
-
 # Interactive simulation lab (`/cx-lab`)
 
 1. Call `inspect_workspace` on the `contextarium` MCP server to inspect existing panels and load the authoring guide (`guide`).

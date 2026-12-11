@@ -212,6 +212,7 @@ test('VS Code extension.cjs exposes Marketplace metadata, 4 Language Model Tools
 
   class FakeTextPart { constructor(value) { this.value = value; } }
   class FakeToolResult { constructor(parts) { this.content = parts; } }
+  const lmModels = [];
 
   const fakeVscode = {
     ViewColumn: { Active: -1, Beside: 2 },
@@ -427,6 +428,8 @@ test('VS Code @contextarium Chat Participant handles /brief, /pr, /bridge, /clea
   class FakeToolResult { constructor(parts) { this.content = parts; } }
 
   const asyncSetting = { value: true };
+  const budgetSetting = { value: 0 };
+  const showUsageSetting = { value: true };
   let lmModels = [];
 
   const makeFakeVscode = () => ({
@@ -438,7 +441,12 @@ test('VS Code @contextarium Chat Participant handles /brief, /pr, /bridge, /clea
     workspace: {
       workspaceFolders: [{ uri: { fsPath: regDir } }],
       getConfiguration: () => ({
-        get: (key, fallback) => (key === 'asyncComposition' ? asyncSetting.value : fallback),
+        get: (key, fallback) => {
+          if (key === 'asyncComposition') return asyncSetting.value;
+          if (key === 'sessionTokenBudget') return budgetSetting.value;
+          if (key === 'showUsageInChat') return showUsageSetting.value;
+          return fallback;
+        },
       }),
       asRelativePath: uri => uri?.relative || 'src/auth.ts',
       openTextDocument: async uri => ({
@@ -596,7 +604,8 @@ test('VS Code @contextarium Chat Participant handles /brief, /pr, /bridge, /clea
       {},
     );
     assert.equal(panels.length, 1);
-    assert.deepEqual(briefStream.events.markdown, ['Composed an OAuth PKCE walkthrough.']);
+    assert.equal(briefStream.events.markdown.length, 1);
+    assert.match(briefStream.events.markdown[0], /^Composed an OAuth PKCE walkthrough\.\n\n\*~.+ est\. tokens this run · .+ session total\*$/);
     assert.equal(briefStream.events.buttons[0].command, 'contextarium.openCanvas');
     const savedDoc = persisted.get(vscodeExt.STORAGE_KEY);
     assert.equal(savedDoc.format, 'contextarium-workspace');
@@ -691,8 +700,9 @@ test('VS Code @contextarium Chat Participant handles /brief, /pr, /bridge, /clea
     // 7. Async extension-host queue (default asyncComposition = true) unblocks chat immediately,
     // commits in background, supersedes older jobs, and supports POST /api/compose.
     asyncSetting.value = true;
-    const delayed1 = Promise.withResolvers();
-    const delayed2 = Promise.withResolvers();
+    let resolve1, resolve2;
+    const delayed1 = { promise: new Promise(r => { resolve1 = r; }), resolve: resolve1 };
+    const delayed2 = { promise: new Promise(r => { resolve2 = r; }), resolve: resolve2 };
     let reqCount = 0;
     const slowModel = {
       async sendRequest(_messages, _opts, token) {
@@ -762,6 +772,28 @@ test('VS Code @contextarium Chat Participant handles /brief, /pr, /bridge, /clea
       const s = JSON.parse((await tools.get('contextarium_inspect_workspace').invoke({ input: {} })).content[0].value);
       return s.workspace.compositions.some(c => c.id === 'via-api-compose');
     }, 'POST /api/compose committed async panel');
+
+    // sessionUsage telemetry tracks runs/tokens and sessionTokenBudget blocks further AI authoring while leaving /pr unrestricted.
+    const usageSnap = JSON.parse((await tools.get('contextarium_inspect_workspace').invoke({ input: {} })).content[0].value).sessionUsage;
+    assert.ok(usageSnap.runs >= 2);
+    assert.ok(usageSnap.totalEstimatedTokens > 0);
+    budgetSetting.value = 1;
+    const cappedStream = makeStream();
+    await chatHandler({ command: 'brief', prompt: 'Should hit cap', model: lmModels[0] }, {}, cappedStream, {});
+    assert.match(cappedStream.events.markdown[0], /Session token budget reached/);
+    assert.match(cappedStream.events.markdown[0], /Zero-AI commands/);
+    const cappedComposeRes = await fetch(bridgeInfo.url + '/compose', {
+      method: 'POST',
+      headers: { Authorization: 'Bearer ' + bridgeReg.token, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ intent: 'Blocked by cap' }),
+    });
+    assert.equal(cappedComposeRes.status, 400);
+    // Zero-AI /pr remains unrestricted even when AI budget is reached.
+    const prAllowedStream = makeStream();
+    await chatHandler({ command: 'pr', prompt: 'status' }, {}, prAllowedStream, {});
+    assert.match(prAllowedStream.events.markdown[0], /PR watcher/);
+    budgetSetting.value = 0;
+
     await tools.get('contextarium_configure_bridge').invoke({ input: { enabled: false } });
   } finally {
     if (prevReg === undefined) delete process.env.CONTEXTARIUM_BRIDGE_REGISTRY;

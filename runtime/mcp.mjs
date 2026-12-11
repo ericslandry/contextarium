@@ -7,10 +7,11 @@ import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { deleteBoard, listBoards, loadBoard, saveBoard } from './boards.mjs';
-import { readActiveBridge } from './bridges.mjs';
+import { listActiveBridges } from './bridges.mjs';
 import { captureCanvasView } from './capture.mjs';
 import { apiRequest, parsePrCommandInput } from './push.mjs';
-import { findComposition, mergeUpsertEntries, startWorkspaceServer } from './server.mjs';
+import { collectRuntimeMetrics, findComposition, mergeUpsertEntries, startWorkspaceServer } from './server.mjs';
+import { createUsageTracker } from './usage.mjs';
 import { Workspace } from './workspace.mjs';
 
 const execFileAsync = promisify(execFile);
@@ -192,12 +193,13 @@ export const MCP_TOOLS = [
   },
   {
     name: 'sync_pr',
-    description: 'Sync the current branch GitHub pull request (or a specific PR number/URL) directly onto the Contextarium canvas via gh with zero AI calls.',
+    description: 'Sync the current branch GitHub pull request (or a specific PR number/URL) directly onto the Contextarium canvas via gh with zero AI calls, or stop an active PR sync.',
     inputSchema: {
       type: 'object',
       additionalProperties: false,
       properties: {
-        target: { type: 'string', description: 'Optional PR number or GitHub PR URL; omit to auto-detect the current branch PR.' },
+        action: { type: 'string', enum: ['sync', 'stop'], description: 'Action to perform: sync (default) or stop.' },
+        target: { type: 'string', description: 'Optional PR number or GitHub PR URL (or "stop"); omit to auto-detect the current branch PR.' },
         cwd: { type: 'string', description: 'Optional working directory inside the git repository.' },
       },
     },
@@ -216,6 +218,7 @@ export function createMcpHandler({
   let localBridge = null;
   let localPresentation = null;
   let localActivity = { text: 'Ready', kind: 'idle' };
+  const usageTracker = createUsageTracker();
   let captureQueue = Promise.resolve();
   const enqueueCapture = task => {
     const run = captureQueue.then(task, task);
@@ -224,14 +227,18 @@ export function createMcpHandler({
   };
 
   async function tryIdeBridge() {
-    const reg = readActiveBridge({ registryPath: bridgeRegistryPath });
-    if (!reg?.url || !reg?.token) return null;
-    try {
-      const state = await apiRequest(reg.url, reg.token, 'workspace');
-      return { mode: 'ide-bridge', url: reg.url, token: reg.token, state };
-    } catch {
-      return null;
+    const candidates = listActiveBridges({
+      registryPath: bridgeRegistryPath,
+      workspacePath: process.cwd(),
+    });
+    for (const reg of candidates) {
+      if (!reg?.url || !reg?.token) continue;
+      try {
+        const state = await apiRequest(reg.url, reg.token, 'workspace');
+        return { mode: 'ide-bridge', url: reg.url, token: reg.token, state, windowKey: reg.windowKey };
+      } catch {}
     }
+    return null;
   }
 
   async function ensureLocalFallback() {
@@ -276,11 +283,17 @@ export function createMcpHandler({
         workspace: state.workspace,
         presentation: state.presentation ?? localPresentation ?? null,
         diagnostics: state.diagnostics ?? [],
+        ...(state.prContext ? { prContext: state.prContext } : {}),
         capabilities: state.capabilities ?? { capture: true, compose: false },
         ...(state.compose ? { compose: state.compose } : {}),
         savedBoards: listBoards({ boardsDir }).map(({ name: bName, title, savedAt, panelCount, beatCount }) => ({
           name: bName, title, savedAt, panelCount, beatCount,
         })),
+        sessionUsage: {
+          ...usageTracker.snapshot(),
+          billingNote: 'LLM token usage and budgets are managed by your host MCP client; canvas commits are tracked below.',
+        },
+        runtimeMetrics: collectRuntimeMetrics({ server: localServer, registryPath: bridgeRegistryPath }),
         guide: await loadGuide(),
       };
     }
@@ -301,6 +314,13 @@ export function createMcpHandler({
         ...(args.status !== undefined ? { status: args.status } : {}),
       };
       const result = await apiRequest(target.url, target.token, 'commit', payload);
+      if (result?.status === 'committed') {
+        const sourceBytes = upsert.reduce(
+          (sum, item) => sum + (item.html?.length ?? 0) + (item.css?.length ?? 0) + (item.js?.length ?? 0),
+          0,
+        );
+        usageTracker.recordCommit({ panelsWritten: upsert.length, sourceBytes });
+      }
       const updated = await apiRequest(target.url, target.token, 'workspace');
       return {
         ok: true,
@@ -418,7 +438,16 @@ export function createMcpHandler({
     }
 
     if (name === 'sync_pr') {
+      const requestedAction = args.action ?? (String(args.target ?? '').trim().toLowerCase() === 'stop' ? 'stop' : 'sync');
       const target = await resolveTarget();
+      if (requestedAction === 'stop') {
+        await apiRequest(target.url, target.token, 'status', { kind: 'notice', text: 'PR watcher stopped' }).catch(() => {});
+        return {
+          status: 'stopped',
+          mode: target.mode,
+          ...(target.canvasUrl ? { canvasUrl: target.canvasUrl } : {}),
+        };
+      }
       const cwd = typeof args.cwd === 'string' && args.cwd.trim() ? args.cwd.trim() : process.cwd();
       if (!existsSync(cwd) || !statSync(cwd).isDirectory()) {
         throw new Error('Working directory does not exist: ' + cwd);

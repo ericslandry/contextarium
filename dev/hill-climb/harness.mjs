@@ -42,7 +42,7 @@ export async function createExperimentDir({
 }
 
 export function buildExperimentSummary({
-  id,
+  id = '',
   rung = 'Rung 0',
   slug = 'experiment',
   title = null,
@@ -140,8 +140,8 @@ export async function updateHillClimbLog(logPath, summary) {
 }
 
 export async function finalizeExperiment({
-  experimentDir,
-  summary,
+  experimentDir = '',
+  summary = /** @type {any} */ ({}),
   logPath = join(defaultHillClimbRoot, 'LOG.md'),
 } = {}) {
   const normalized = {

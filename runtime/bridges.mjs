@@ -1,7 +1,21 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { randomBytes } from 'node:crypto';
+import {
+  chmodSync,
+  closeSync,
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  openSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  statSync,
+  unlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { homedir } from 'node:os';
-import { isAbsolute, join, resolve } from 'node:path';
+import { dirname, isAbsolute, join, resolve, sep } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { buildGraphCandidate, buildTableCandidate, buildTimelineCandidate } from './graph-renderer.mjs';
 
@@ -27,21 +41,305 @@ export function activeBridgeRegistryPath(override = null, home = null) {
   return override || process.env.CONTEXTARIUM_BRIDGE_REGISTRY || join(contextariumHome(home), 'active-bridge.json');
 }
 
-export function readActiveBridge({ registryPath = null, home = null } = {}) {
-  const file = activeBridgeRegistryPath(registryPath, home);
-  if (!existsSync(file)) return null;
+export function isProcessAlive(pid) {
+  if (!Number.isInteger(pid) || pid <= 0) return false;
   try {
-    const parsed = JSON.parse(readFileSync(file, 'utf8'));
-    if (typeof parsed?.url !== 'string' || typeof parsed?.token !== 'string' || !parsed.token) return null;
-    return {
-      url: assertLoopback(parsed.url),
-      token: parsed.token,
-      sessionId: parsed.sessionId ?? null,
-      updatedAt: parsed.updatedAt ?? null,
-    };
+    process.kill(pid, 0);
+    return true;
+  } catch (err) {
+    return err?.code === 'EPERM';
+  }
+}
+
+function normalizeBridgePath(value) {
+  if (typeof value !== 'string' || !value.trim()) return null;
+  const resolved = resolve(value.trim()).replace(/[\\/]+$/, '');
+  return process.platform === 'win32' ? resolved.toLowerCase() : resolved;
+}
+
+function workspaceMatchScore(entryPath, targetPath) {
+  const a = normalizeBridgePath(entryPath);
+  const b = normalizeBridgePath(targetPath);
+  if (!a || !b) return 0;
+  if (a === b) return 10_000 + a.length;
+  const normSep = process.platform === 'win32' ? '\\' : sep;
+  if (b.startsWith(a + normSep)) return 1_000 + a.length;
+  if (a.startsWith(b + normSep)) return 100 + b.length;
+  return 0;
+}
+
+function sleepSync(ms) {
+  try {
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+  } catch {}
+}
+
+function withRegistryLock(file, fn) {
+  mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
+  const lockPath = file + '.lock';
+  let acquired = false;
+  for (let attempt = 0; attempt < 25; attempt++) {
+    try {
+      const fd = openSync(lockPath, 'wx', 0o600);
+      closeSync(fd);
+      acquired = true;
+      break;
+    } catch (err) {
+      if (err?.code !== 'EEXIST') break;
+      try {
+        const ageMs = Date.now() - statSync(lockPath).mtimeMs;
+        if (ageMs > 5000) unlinkSync(lockPath);
+      } catch {}
+      sleepSync(10);
+    }
+  }
+  try {
+    return fn();
+  } finally {
+    if (acquired) {
+      try { unlinkSync(lockPath); } catch {}
+    }
+  }
+}
+
+function sanitizeWindowEntry(key, raw) {
+  if (!raw || typeof raw !== 'object' || typeof raw.url !== 'string' || typeof raw.token !== 'string' || !raw.token) {
+    return null;
+  }
+  let safeUrl;
+  try {
+    safeUrl = assertLoopback(raw.url);
   } catch {
     return null;
   }
+  const pid = Number.isInteger(raw.pid) && raw.pid > 0 ? raw.pid : null;
+  if (pid !== null && !isProcessAlive(pid)) return null;
+  return {
+    windowKey: key,
+    url: safeUrl,
+    token: raw.token,
+    sessionId: typeof raw.sessionId === 'string' && raw.sessionId ? raw.sessionId : null,
+    pid,
+    host: typeof raw.host === 'string' && raw.host ? raw.host : null,
+    workspacePath: typeof raw.workspacePath === 'string' && raw.workspacePath ? raw.workspacePath : null,
+    updatedAt: typeof raw.updatedAt === 'string' && raw.updatedAt ? raw.updatedAt : null,
+  };
+}
+
+function readRegistryState(file) {
+  if (!existsSync(file)) return { activeKey: null, windows: {} };
+  try {
+    if (lstatSync(file).isSymbolicLink()) return { activeKey: null, windows: {} };
+    const parsed = JSON.parse(readFileSync(file, 'utf8'));
+    if (!parsed || typeof parsed !== 'object') return { activeKey: null, windows: {} };
+    const windows = {};
+    if (parsed.windows && typeof parsed.windows === 'object' && !Array.isArray(parsed.windows)) {
+      for (const [key, entry] of Object.entries(parsed.windows)) {
+        const clean = sanitizeWindowEntry(key, entry);
+        if (clean) {
+          const { windowKey: _wk, ...stored } = clean;
+          windows[key] = stored;
+        }
+      }
+    } else if (typeof parsed.url === 'string' && typeof parsed.token === 'string') {
+      const legacyKey = parsed.pid && parsed.sessionId
+        ? `${parsed.pid}:${parsed.sessionId}`
+        : (parsed.sessionId || parsed.url);
+      const clean = sanitizeWindowEntry(legacyKey, parsed);
+      if (clean) {
+        const { windowKey: _wk, ...stored } = clean;
+        windows[legacyKey] = stored;
+      }
+    }
+    const keys = Object.keys(windows);
+    const activeKey = typeof parsed.activeKey === 'string' && windows[parsed.activeKey]
+      ? parsed.activeKey
+      : (keys[0] ?? null);
+    return { activeKey, windows };
+  } catch {
+    return { activeKey: null, windows: {} };
+  }
+}
+
+function newestWindowKey(windows) {
+  let bestKey = null;
+  let bestTime = -1;
+  for (const [key, entry] of Object.entries(windows)) {
+    const t = entry.updatedAt ? Date.parse(entry.updatedAt) : 0;
+    const score = Number.isFinite(t) ? t : 0;
+    if (bestKey === null || score >= bestTime) {
+      bestKey = key;
+      bestTime = score;
+    }
+  }
+  return bestKey;
+}
+
+function writeRegistryState(file, activeKey, windows) {
+  try {
+    if (lstatSync(file).isSymbolicLink()) return;
+  } catch {}
+  const keys = Object.keys(windows);
+  if (!keys.length) {
+    try { unlinkSync(file); } catch {}
+    return;
+  }
+  const chosenKey = activeKey && windows[activeKey] ? activeKey : newestWindowKey(windows);
+  const active = windows[chosenKey];
+  const payload = {
+    format: 'contextarium-active-bridge',
+    version: 2,
+    activeKey: chosenKey,
+    url: active.url,
+    token: active.token,
+    sessionId: active.sessionId ?? null,
+    pid: active.pid ?? null,
+    host: active.host ?? null,
+    workspacePath: active.workspacePath ?? null,
+    updatedAt: active.updatedAt ?? new Date().toISOString(),
+    windows,
+  };
+  const tmpPath = `${file}.${process.pid}.${randomBytes(6).toString('hex')}.tmp`;
+  writeFileSync(tmpPath, JSON.stringify(payload, null, 2) + '\n', { encoding: 'utf8', mode: 0o600, flag: 'wx' });
+  try { chmodSync(tmpPath, 0o600); } catch {}
+  renameSync(tmpPath, file);
+}
+
+export function registerActiveBridge({
+  registryPath = null,
+  home = null,
+  windowKey = null,
+  url = '',
+  token = '',
+  sessionId = null,
+  pid = process.pid,
+  host = null,
+  workspacePath = null,
+} = {}) {
+  const file = activeBridgeRegistryPath(registryPath, home);
+  const safeUrl = assertLoopback(url);
+  if (typeof token !== 'string' || !token) throw new Error('Bridge token is required');
+  const key = windowKey || `${pid ?? 'proc'}:${sessionId ?? 'session'}:${new URL(safeUrl).port}`;
+  return withRegistryLock(file, () => {
+    const state = readRegistryState(file);
+    for (const [existingKey, existing] of Object.entries(state.windows)) {
+      if (existingKey !== key && existing.url === safeUrl) delete state.windows[existingKey];
+    }
+    state.windows[key] = {
+      url: safeUrl,
+      token,
+      sessionId: sessionId ?? null,
+      pid: Number.isInteger(pid) && pid > 0 ? pid : null,
+      host: host ?? null,
+      workspacePath: workspacePath ?? null,
+      updatedAt: new Date().toISOString(),
+    };
+    writeRegistryState(file, key, state.windows);
+    return key;
+  });
+}
+
+export function touchActiveBridge({ registryPath = null, home = null, windowKey = null, url = null } = {}) {
+  const file = activeBridgeRegistryPath(registryPath, home);
+  if (!existsSync(file)) return false;
+  const safeUrl = url ? assertLoopback(url) : null;
+  return withRegistryLock(file, () => {
+    const state = readRegistryState(file);
+    const targetKey = windowKey && state.windows[windowKey]
+      ? windowKey
+      : (safeUrl ? Object.keys(state.windows).find(k => state.windows[k].url === safeUrl) : null);
+    if (!targetKey) return false;
+    state.windows[targetKey] = {
+      ...state.windows[targetKey],
+      updatedAt: new Date().toISOString(),
+    };
+    writeRegistryState(file, targetKey, state.windows);
+    return true;
+  });
+}
+
+export function unregisterActiveBridge({ registryPath = null, home = null, windowKey = null, url = null } = {}) {
+  const file = activeBridgeRegistryPath(registryPath, home);
+  if (!existsSync(file)) return false;
+  const safeUrl = url ? assertLoopback(url) : null;
+  return withRegistryLock(file, () => {
+    const state = readRegistryState(file);
+    let removed = false;
+    if (windowKey && state.windows[windowKey]) {
+      delete state.windows[windowKey];
+      removed = true;
+    } else if (safeUrl) {
+      for (const [k, entry] of Object.entries(state.windows)) {
+        if (entry.url === safeUrl) {
+          delete state.windows[k];
+          removed = true;
+        }
+      }
+    }
+    if (!removed) return false;
+    const nextActive = state.activeKey && state.windows[state.activeKey]
+      ? state.activeKey
+      : newestWindowKey(state.windows);
+    writeRegistryState(file, nextActive, state.windows);
+    return true;
+  });
+}
+
+export function listActiveBridges({
+  registryPath = null,
+  home = null,
+  workspacePath = null,
+  host = null,
+  windowKey = null,
+} = {}) {
+  const file = activeBridgeRegistryPath(registryPath, home);
+  const { activeKey, windows } = readRegistryState(file);
+  const entries = Object.entries(windows).map(([key, entry]) => ({
+    windowKey: key,
+    ...entry,
+    active: key === activeKey,
+  }));
+  const selector = typeof windowKey === 'string' && windowKey.trim() ? windowKey.trim().toLowerCase() : null;
+  const filtered = selector
+    ? entries.filter(e =>
+        e.windowKey.toLowerCase() === selector ||
+        e.windowKey.toLowerCase().includes(selector) ||
+        (e.host && e.host.toLowerCase() === selector) ||
+        (e.workspacePath && e.workspacePath.toLowerCase().includes(selector)))
+    : entries;
+
+  return filtered.sort((a, b) => {
+    if (selector) {
+      const aExact = a.windowKey.toLowerCase() === selector ? 1 : 0;
+      const bExact = b.windowKey.toLowerCase() === selector ? 1 : 0;
+      if (aExact !== bExact) return bExact - aExact;
+    }
+    if (workspacePath) {
+      const aScore = workspaceMatchScore(a.workspacePath, workspacePath);
+      const bScore = workspaceMatchScore(b.workspacePath, workspacePath);
+      if (aScore !== bScore) return bScore - aScore;
+    }
+    if (host) {
+      const aHost = a.host === host ? 1 : 0;
+      const bHost = b.host === host ? 1 : 0;
+      if (aHost !== bHost) return bHost - aHost;
+    }
+    if (a.active !== b.active) return a.active ? -1 : 1;
+    const aTime = a.updatedAt ? Date.parse(a.updatedAt) : 0;
+    const bTime = b.updatedAt ? Date.parse(b.updatedAt) : 0;
+    return (Number.isFinite(bTime) ? bTime : 0) - (Number.isFinite(aTime) ? aTime : 0);
+  });
+}
+
+export function readActiveBridge({
+  registryPath = null,
+  home = null,
+  workspacePath = null,
+  host = null,
+  windowKey = null,
+} = {}) {
+  const candidates = listActiveBridges({ registryPath, home, workspacePath, host, windowKey });
+  return candidates[0] ?? null;
 }
 
 export function validateBridgeManifest(raw) {
@@ -192,9 +490,9 @@ export async function runBridge({
   maxPolls = Infinity,
   reconnectWaitMs = 1500,
   maxReconnectChecks = 2,
-  api,
+  api = null,
   execCmd = defaultExec,
-  sleep = delay,
+  sleep = ms => delay(ms),
   onError = msg => console.error('Bridge sync error:', msg),
   onExec = (info) => console.error(`Running bridge "${info.name}" (${info.scope}): ${JSON.stringify(info.command)}`),
 } = {}) {
@@ -208,7 +506,7 @@ export async function runBridge({
 
   let active = baseUrl && token
     ? { url: assertLoopback(baseUrl), token }
-    : readActiveBridge({ registryPath, home });
+    : readActiveBridge({ registryPath, home, workspacePath: cwd });
   if (!active) {
     throw new Error('No active Contextarium bridge found. Enable the bridge in Contextarium or pass CONTEXTARIUM_URL and CONTEXTARIUM_TOKEN.');
   }
@@ -231,7 +529,7 @@ export async function runBridge({
 
   const tryReconnect = async failedUrl => {
     for (let attempt = 0; attempt < maxReconnectChecks; attempt++) {
-      const discovered = readActiveBridge({ registryPath, home });
+      const discovered = readActiveBridge({ registryPath, home, workspacePath: cwd });
       if (discovered && (discovered.url !== failedUrl || discovered.token !== active.token)) {
         active = discovered;
         reconnections++;

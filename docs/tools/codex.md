@@ -35,7 +35,7 @@ Use Contextarium to map this repository's entrypoints as a 4-stop Story Beat wal
 Contextarium automatically picks the right local display mode:
 
 1. **Standalone browser mode (no IDE needed):** When no IDE bridge is active, the MCP server launches a local `127.0.0.1` web server and returns a `canvasUrl` (for example `http://127.0.0.1:54321/<id>/`). Open that link in your browser; every follow-up Codex turn updates the tab live over SSE while you pan, zoom, and play Story Beats.
-2. **Attached to an open IDE canvas:** If you already have Contextarium open in VS Code, Antigravity, Cursor, Windsurf, or VSCodium with its loopback bridge turned on (`Contextarium: Toggle Loopback Bridge` or `contextarium.autoEnableBridge: true`), Codex detects `~/.contextarium/active-bridge.json` automatically and streams straight into that IDE tab.
+2. **Attached to an open IDE canvas:** If you already have Contextarium open in VS Code, Antigravity, Cursor, Windsurf, or VSCodium with its loopback bridge turned on (`Contextarium: Toggle Loopback Bridge` or `contextarium.autoEnableBridge: true`), Codex detects `~/.contextarium/active-bridge.json` automatically (matching your working directory across multiple IDE windows) and streams straight into that IDE tab.
 
 ### Saving before you exit
 

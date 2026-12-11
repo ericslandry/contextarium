@@ -1,6 +1,6 @@
 {
   "name": "contextarium",
-  "version": "0.5.51",
+  "version": "0.6.0",
   "description": "A living planetarium for your AI sessions: MCP server and CLI for a zoomable spatial canvas beside your AI chat.",
   "type": "module",
   "license": "MIT",
@@ -45,6 +45,14 @@
     "node": ">=20"
   },
   "scripts": {
-    "test": "node --test tests/*.test.mjs"
+    "test": "node --test --test-concurrency=1 tests/*.test.mjs",
+    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.browser.json",
+    "lint": "biome lint runtime vscode plugins bin dev tests",
+    "check": "npm run typecheck && npm run lint"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.10",
+    "@types/node": "^26.6.12",
+    "typescript": "^7.0.2"
   }
 }

@@ -230,7 +230,7 @@ function toIsoDate(value) {
   return Number.isFinite(parsed) ? new Date(parsed).toISOString().slice(0, 10) : new Date().toISOString().slice(0, 10);
 }
 
-function selectRateRow(modelEntry, { date, totalPromptTokens }) {
+function selectRateRow(modelEntry, { date = null, totalPromptTokens = 0 } = {}) {
   const rates = Array.isArray(modelEntry?.rates) ? modelEntry.rates : [];
   const isoDate = toIsoDate(date);
   const dateMatches = rates.filter(row => {
@@ -253,7 +253,7 @@ function selectRateRow(modelEntry, { date, totalPromptTokens }) {
  * `cacheWrite`, `cacheWrite5m`, `cacheWrite1h`, `outputIncludingReasoning`).
  */
 export function calculateReferenceCost({
-  model,
+  model = null,
   uncachedInput = 0,
   cacheRead = 0,
   cacheWrite = 0,

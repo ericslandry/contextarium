@@ -8,17 +8,27 @@ import { promisify } from 'node:util';
 
 const execFileAsync = promisify(execFile);
 
+function createDeferred() {
+  let resolve, reject;
+  const promise = new Promise((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+}
+
 function resolveAsset(bundledRel, repoRel) {
   const bundled = new URL(bundledRel, import.meta.url);
   return existsSync(bundled) ? bundled : new URL(repoRel, import.meta.url);
 }
 
-const [{ Workspace }, { findComposition, mergeUpsertEntries, startWorkspaceServer }, { sanitizeCandidate }, boardsApi, { parsePrCommandInput }] = await Promise.all([
+const [{ Workspace }, { collectRuntimeMetrics, findComposition, mergeUpsertEntries, startWorkspaceServer }, { sanitizeCandidate }, boardsApi, { parsePrCommandInput }, { createUsageTracker, formatUsageFooter }] = await Promise.all([
   import(resolveAsset('./bundled/runtime/workspace.mjs', '../runtime/workspace.mjs').href),
   import(resolveAsset('./bundled/runtime/server.mjs', '../runtime/server.mjs').href),
   import(resolveAsset('./bundled/runtime/coordinator.mjs', '../runtime/coordinator.mjs').href),
   import(resolveAsset('./bundled/runtime/boards.mjs', '../runtime/boards.mjs').href),
   import(resolveAsset('./bundled/runtime/push.mjs', '../runtime/push.mjs').href),
+  import(resolveAsset('./bundled/runtime/usage.mjs', '../runtime/usage.mjs').href),
 ]);
 
 const defaultExampleUrl = resolveAsset('./bundled/examples/about-contextarium.json', '../docs/examples/about-contextarium.json');
@@ -134,6 +144,7 @@ export function createVscodeController({
   spawnPrWatch = null,
   composeHandler = null,
   onQueueChange = null,
+  workspacePath = null,
   bridgeRegistryPath = process.env.CONTEXTARIUM_BRIDGE_REGISTRY || join(process.env.CONTEXTARIUM_HOME || join(homedir(), '.contextarium'), 'active-bridge.json'),
 } = {}) {
   let workspace = null;
@@ -148,6 +159,7 @@ export function createVscodeController({
   let pendingJob = null;
   let queueTimer = null;
   let jobSeq = 0;
+  const usageTracker = createUsageTracker();
 
   function compositionStatus() {
     return {
@@ -238,7 +250,7 @@ export function createVscodeController({
       label: cleanLabel,
       run,
       controller: new AbortController(),
-      settled: Promise.withResolvers(),
+      settled: createDeferred(),
     };
     pendingJob = job;
     if (activeJob) {
@@ -307,6 +319,7 @@ export function createVscodeController({
         workspace,
         activity: () => activity,
         host,
+        workspacePath,
         loadExample: async () => JSON.parse(await readFile(exampleUrl, 'utf8')),
         bridgeRegistryPath,
         onImport: () => { activity = { text: 'Workspace imported', kind: 'notice' }; },
@@ -377,8 +390,11 @@ export function createVscodeController({
         },
         presentation,
         diagnostics: server?.diagnostics() ?? [],
+        ...(server?.prContext() ? { prContext: server.prContext() } : {}),
         status: activity.text,
         externalBridge: server?.bridgeStatus() ?? { enabled: false, url: null },
+        sessionUsage: usageTracker.snapshot(),
+        runtimeMetrics: collectRuntimeMetrics({ server, registryPath: bridgeRegistryPath }),
         guide: await loadGuide(),
       };
     },
@@ -392,6 +408,26 @@ export function createVscodeController({
     cancelComposition,
 
     compositionStatus,
+
+    sessionUsage() {
+      return usageTracker.snapshot();
+    },
+
+    checkUsageBudget() {
+      return usageTracker.checkBudget();
+    },
+
+    setUsageBudget(opts = {}) {
+      return usageTracker.setBudget(opts);
+    },
+
+    recordUsage(run) {
+      return usageTracker.recordRun(run);
+    },
+
+    formatUsage(runUsage) {
+      return formatUsageFooter(runUsage, usageTracker.snapshot());
+    },
 
     setTheme(theme) {
       const normalized = ['dark', 'light', 'high-contrast', 'high-contrast-light'].includes(theme) ? theme : 'dark';
@@ -451,7 +487,7 @@ export function createVscodeController({
       };
     },
 
-    async controlCanvas({ action, targetId = null, beatIndex = null } = {}) {
+    async controlCanvas({ action = '', targetId = null, beatIndex = null } = {}) {
       await ensureStarted();
       if (!['focus', 'overview', 'play', 'pause', 'step', 'clear'].includes(action)) {
         throw new Error('Provide a valid action: focus, overview, play, pause, step, or clear');
@@ -459,6 +495,7 @@ export function createVscodeController({
       if (action === 'clear') {
         cancelComposition('Workspace cleared');
         stopActivePrWatch();
+        server?.clearPrContext();
         workspace.import({ format: 'contextarium-workspace', version: 1, compositions: [] }, workspace.ticket());
         activity = { text: 'Workspace cleared', kind: 'notice' };
         server.broadcastStatus(activity);
@@ -498,7 +535,7 @@ export function createVscodeController({
       return { status: 'stepped', beatIndex, beat: beats[beatIndex] };
     },
 
-    async configureBridge({ enabled } = {}) {
+    async configureBridge({ enabled = undefined } = {}) {
       await ensureStarted();
       if (enabled === undefined) return server.bridgeStatus();
       if (typeof enabled !== 'boolean') throw new Error('Provide a boolean enabled value or omit to check status');
@@ -507,6 +544,10 @@ export function createVscodeController({
       return enabled
         ? { enabled: true, url: result.url, registryPath: bridgeRegistryPath, pushScript: pushScriptPath, nodeExecutable: process.execPath }
         : { enabled: false, url: null };
+    },
+
+    touchBridge() {
+      return server?.touchBridge?.() ?? false;
     },
 
     async syncPr({ target = '', cwd = process.cwd() } = {}) {
@@ -704,6 +745,7 @@ export function createVscodeController({
       await ensureStarted();
       cancelComposition('Loaded board');
       stopActivePrWatch();
+      server?.clearPrContext();
       const { meta, workspace: doc } = boardsApi.loadBoard(name, { boardsDir });
       const imported = workspace.import(doc, workspace.ticket());
       if (imported.status !== 'committed') throw new Error(`Failed to load board "${meta.name}"`);

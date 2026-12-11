@@ -30,6 +30,13 @@ Contextarium connects to your AI assistant over MCP or a native plugin and rende
 - **Start wide, zoom in when curious.** Overview cards reveal deeper technical detail as you zoom closer, keeping the board calm at a glance.
 - **Local-first and isolated.** Everything runs locally on `127.0.0.1` using your existing AI tool. Rendered panels stay isolated inside the canvas without shell access or host credentials; see [SECURITY.md](SECURITY.md) for the full trust model.
 
+## AI usage, costs & cloud narration
+
+- **AI-powered authoring consumes tokens:** Contextarium is primarily an AI-driven workspace. Prompts like `/cx-brief`, `/cx-lab`, `/cx-compare`, `@contextarium`, or MCP authoring generate custom panels using your connected AI model and **consume tokens or Copilot credits**. Automatic background updates default to `off`, so AI runs happen only when you ask (unless you opt in).
+- **Session telemetry & opt-in budgets:** Track AI runs, estimated tokens, or AIU via `sessionUsage` in `inspect_workspace`, see estimated per-run totals in VS Code chat (`contextarium.showUsageInChat`), and set optional session caps via `contextarium.sessionTokenBudget` (VS Code) or `set_usage_budget` (Copilot app); limits default to unlimited (`0` / `null`) and never block zero-AI workflows. See [Token usage, telemetry & budgets](docs/ADVANCED.md#token-usage-telemetry--budgets).
+- **Zero-AI modes (`0 AI`):** Loading example boards, live GitHub PR syncing (`pr` / `/cx-pr`), `git diff` mapping, persistent `.bridge.json` CLI watchers, named boards, and Silent or Browser-voice HTML exports run locally with zero LLM calls.
+- **Cloud TTS disclosure (`runtime/narrate.py`):** While silent HTML and browser-voice playback stay completely offline, running optional [runtime/narrate.py](runtime/narrate.py) (or `/cx-narrate`) transmits Story Beat narration and caption text to Microsoft Edge's cloud text-to-speech service (`edge-tts`). `/cx-narrate` asks for confirmation first; do not run it on confidential boards.
+
 ## Get started
 
 Pick the guide for the tool you already use. Each one starts with an offline sample board so you can get comfortable navigating before running your first prompt:
@@ -44,3 +51,4 @@ Pick the guide for the tool you already use. Each one starts with an offline sam
 - [**Advanced features**](docs/ADVANCED.md): Live GitHub PR watching, persistent CLI bridges, saved named boards, and offline HTML export.
 - [**Why Contextarium exists**](docs/INTENT.md): The design principles behind human camera control and spatial context.
 - [**Architecture**](docs/ARCHITECTURE.md): How the loopback server, renderer, and host trust boundaries fit together.
+- [**How Contextarium tests itself**](docs/ARCHITECTURE.md#testing--verification): Deterministic tests, `capture_canvas` screenshot checks, doc-parity guards, and the model benchmark harness.

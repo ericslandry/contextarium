@@ -52,8 +52,8 @@ export function analyzeWorkspacePayload(workspaceDoc) {
 }
 
 export async function verifyWorkspaceArtifacts({
-  workspaceDoc,
-  outDir,
+  workspaceDoc = null,
+  outDir = '',
   variantId = 'variant',
   workload = null,
   browserPath = null,
