@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
-import { registerHooks } from 'node:module';
+import * as nodeModule from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -13,16 +13,31 @@ test('native adapter publishes workflow results, reports failures, and recovers 
   const regDir = await mkdtemp(join(tmpdir(), 'contextarium-native-reg-'));
   const regFile = join(regDir, 'active-bridge.json');
   process.env.CONTEXTARIUM_BRIDGE_REGISTRY = regFile;
-  const hooks = registerHooks({
-    resolve(specifier, context, next) {
-      if (specifier === '@github/copilot-sdk/extension') {
-        return { url: new URL('./fixtures/copilot-sdk.mjs', import.meta.url).href, shortCircuit: true };
-      }
-      return next(specifier, context);
-    },
-  });
-  try { await import('../plugins/contextarium/extensions/contextarium/extension.mjs'); }
-  finally { hooks.deregister(); }
+  const fixtureUrl = new URL('./fixtures/copilot-sdk.mjs', import.meta.url).href;
+  if (typeof nodeModule.registerHooks === 'function') {
+    const hooks = nodeModule.registerHooks({
+      resolve(specifier, context, next) {
+        if (specifier === '@github/copilot-sdk/extension') {
+          return { url: fixtureUrl, shortCircuit: true };
+        }
+        return next(specifier, context);
+      },
+    });
+    try { await import('../plugins/contextarium/extensions/contextarium/extension.mjs'); }
+    finally { hooks.deregister(); }
+  } else {
+    nodeModule.register(
+      `data:text/javascript,${encodeURIComponent(
+        `export async function resolve(specifier, context, nextResolve) {
+          if (specifier === '@github/copilot-sdk/extension') {
+            return { url: ${JSON.stringify(fixtureUrl)}, shortCircuit: true };
+          }
+          return nextResolve(specifier, context);
+        }`,
+      )}`,
+    );
+    await import('../plugins/contextarium/extensions/contextarium/extension.mjs');
+  }
 
   const { canvas } = fixture;
   assert.equal(canvas.id, 'contextarium-experiment');

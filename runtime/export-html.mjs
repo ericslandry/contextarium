@@ -10,6 +10,8 @@ const fontFiles = [
 
 const fontDataCache = new Map();
 
+const normalizeEol = text => String(text).replace(/\r\n/g, '\n');
+
 const escapeHtml = text => String(text).replace(/[&<>"']/g, ch => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
 }[ch]));
@@ -45,20 +47,20 @@ const standaloneCsp =
   "base-uri 'none'; " +
   "form-action 'none';";
 
-function stripModuleGlue(source) {
-  return source
+export function stripModuleGlue(source) {
+  return normalizeEol(source)
     .replace(/^\s*import\s+[\s\S]*?\s+from\s+['"]\.\/[^'"]+['"];?\s*$/gm, '')
     .replace(/^\s*export\s+(?=function\b|const\b|let\b|class\b)/gm, '');
 }
 
 export async function exportStandaloneHtml(workspaceDocument, narration = null) {
-  const [template, rawCss, rawEnv, rawSpatial, ...rawModules] = await Promise.all([
+  const [template, rawCss, rawEnv, rawSpatial, ...rawModules] = (await Promise.all([
     readFile(new URL('./index.html', import.meta.url), 'utf8'),
     readFile(new URL('./spatial.css', import.meta.url), 'utf8'),
     readFile(new URL('./environment.mjs', import.meta.url), 'utf8'),
     readFile(new URL('./spatial.mjs', import.meta.url), 'utf8'),
     ...SPATIAL_MODULE_FILES.map(file => readFile(new URL('./' + file, import.meta.url), 'utf8')),
-  ]);
+  ])).map(normalizeEol);
   const css = (await inlineCssFonts(rawCss)).replace(/<\/style/gi, '<\\/style');
   const bundledParts = [rawEnv, ...rawModules, rawSpatial].map(stripModuleGlue);
   const bundleJs = bundledParts.join('\n').replace(/<\/script/gi, '<\\/script');

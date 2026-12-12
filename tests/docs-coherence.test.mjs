@@ -5,7 +5,7 @@ import { dirname, join, resolve } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { syncSkills } from '../dev/sync-skills.mjs';
-import { exportStandaloneHtml } from '../runtime/export-html.mjs';
+import { exportStandaloneHtml, stripModuleGlue } from '../runtime/export-html.mjs';
 import { MCP_TOOLS } from '../runtime/mcp.mjs';
 
 const repoRoot = resolve(fileURLToPath(new URL('..', import.meta.url)));
@@ -240,6 +240,13 @@ test('runtime defaults, walkthroughs, and docs remain host-isolated and free of 
 });
 
 test('docs/examples/ HTML explainers and gallery index.html stay in sync with JSON and runtime', async () => {
+  const spatialSource = await readFile(join(repoRoot, 'runtime', 'spatial.mjs'), 'utf8');
+  assert.equal(
+    stripModuleGlue(spatialSource),
+    stripModuleGlue(spatialSource.replace(/\r?\n/g, '\r\n')),
+    'stripModuleGlue must produce identical output for LF and CRLF inputs',
+  );
+
   const examplesDir = join(repoRoot, 'docs', 'examples');
   const entries = await readdir(examplesDir, { withFileTypes: true });
   const jsonFiles = entries.filter(e => e.isFile() && e.name.endsWith('.json')).map(e => e.name).sort();
